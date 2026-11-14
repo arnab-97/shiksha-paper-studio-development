@@ -9,7 +9,7 @@ export default async function Page() {
 
   const [papers, books, students, assessments] = await Promise.all([
     supabase.from('question_papers').select('id,title,subject,class_level,total_marks,status,question_count,created_at').order('created_at', { ascending: false }).limit(8),
-    supabase.from('textbooks').select('id', { count: 'exact', head: true }),
+    supabase.from('textbooks').select('id,title,subject,class_level,status,page_count,created_at').order('created_at', { ascending: false }),
     supabase.from('students').select('id', { count: 'exact', head: true }),
     supabase.from('assessments').select('id,status', { count: 'exact' }),
   ])
@@ -17,7 +17,7 @@ export default async function Page() {
   return <EducatorWorkspace
     email={user.email ?? 'Educator'}
     papers={papers.data ?? []}
-    textbooksCount={books.count ?? 0}
+    textbooks={books.data ?? []}
     studentsCount={students.count ?? 0}
     assessmentsCount={assessments.count ?? 0}
   />

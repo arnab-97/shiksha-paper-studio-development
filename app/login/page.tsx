@@ -50,7 +50,7 @@ export default function LoginPage() {
           <form className="login-form" onSubmit={handleSubmit}>
             <label htmlFor="email">School email</label>
             <input id="email" type="email" autoComplete="username" placeholder="you@school.edu.in" value={email} onChange={event => setEmail(event.target.value)} required />
-            <div className="password-label"><label htmlFor="password">Password</label><span>Contact your school administrator if you need help.</span></div>
+            <div className="password-label"><label htmlFor="password">Password</label><Link href="/forgot-password" className="password-help-link">Forgot password?</Link></div>
             <div className="password-wrap"><input id="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="Enter your password" value={password} onChange={event => setPassword(event.target.value)} required /><button type="button" className="password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(value => !value)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></div>
             {error && <p className="form-error" role="alert">{error}</p>}
             <button className="primary-button login-submit" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'} <ArrowRight size={17} /></button>

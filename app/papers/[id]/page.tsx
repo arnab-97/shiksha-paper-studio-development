@@ -14,7 +14,7 @@ export default async function PaperReviewPage({ params }: Props) {
 
   const [{ data: paper }, { data: textbooks }, { data: questions }] = await Promise.all([
     supabase.from('question_papers').select('id,title,board,class_level,subject,exam_type,total_marks,duration_minutes,status,question_count').eq('id', id).eq('owner_id', user.id).single(),
-    supabase.from('textbooks').select('id,title,page_count,status').eq('owner_id', user.id).eq('status', 'ready').order('created_at', { ascending: false }),
+    supabase.from('textbooks').select('id,title,board,class_level,subject,medium,page_count,status').eq('owner_id', user.id).eq('status', 'ready').order('created_at', { ascending: false }),
     supabase.from('questions').select('id,question_text,question_type,options,correct_answer,explanation,marking_scheme,marks,difficulty,chapter,topic,source_page,learning_objective,approval_status,verification_status').eq('owner_id', user.id).eq('paper_id', id).order('created_at', { ascending: true }),
   ])
   if (!paper) notFound()

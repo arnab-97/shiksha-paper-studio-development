@@ -414,6 +414,12 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .generate-button { width: 100%; min-height: 39px; }
 .blueprint-empty { display: flex; gap: 8px; padding: 11px; border-radius: 8px; color: #806f4f; background: #fff9ee; font-size: 9px; line-height: 1.6; }
 .blueprint-empty svg { flex: 0 0 auto; margin-top: 1px; }
+.source-upload { padding: 10px; border: 1px solid #e7ecf1; border-radius: 8px; background: #fbfcfe; }
+.source-upload summary { color: #526b85; font-size: 9px; font-weight: 650; cursor: pointer; }
+.source-upload-form { display: grid; gap: 9px; margin-top: 11px; }
+.source-upload-form .file-drop { margin-top: 0; }
+.source-upload-meta { margin: 0; color: #7d8b99; font-size: 8px; line-height: 1.5; }
+.source-upload-form .primary-button { min-height: 34px; }
 .generated-section { min-height: 350px; }
 .generated-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .generated-heading .primary-button { min-height: 33px; padding: 0 10px; font-size: 9px; }

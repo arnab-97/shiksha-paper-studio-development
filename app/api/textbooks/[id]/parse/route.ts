@@ -49,7 +49,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       const pageTexts = await Promise.all(pagesToProcess.map(async pageNumber => {
         const page = await pdf.getPage(pageNumber)
         const content = await page.getTextContent()
-        const text = content.items.map(item => 'str' in item ? item.str : '').join(' ').trim()
+        const text = content.items.map(item => 'str' in item ? `${item.str}${item.hasEOL ? '\n' : ' '}` : '').join('').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
         return { page_number: pageNumber, text }
       }))
       const textPageMap = pageTexts.filter(page => page.text.length > 40)
@@ -77,12 +77,16 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     return NextResponse.json({ error: 'Extraction failed. Check NVIDIA model access and retry; no generated questions were saved.' }, { status: 502 })
   }
 
-  if (!extracted.length) return NextResponse.json({ error: 'No readable pages were found.' }, { status: 422 })
+  const readablePages = extracted.filter(page => page.extraction_status === 'complete' && page.extracted_text.trim())
+  if (!readablePages.length) {
+    await supabase.from('textbooks').update({ status: 'failed', page_count: 0 }).eq('id', textbook.id).eq('owner_id', user.id)
+    return NextResponse.json({ error: 'No readable pages were found. Try a sharper scan or a text-based PDF.' }, { status: 422 })
+  }
   const pagesToSave = extracted.map(page => ({ ...page, textbook_id: textbook.id }))
   const { error: pageSaveError } = await supabase.from('textbook_pages').upsert(pagesToSave, { onConflict: 'textbook_id,page_number' })
   if (pageSaveError) return NextResponse.json({ error: 'Extracted pages could not be saved.' }, { status: 500 })
-  const { error: updateError } = await supabase.from('textbooks').update({ status: 'ready', page_count: pageCount }).eq('id', textbook.id).eq('owner_id', user.id)
+  const { error: updateError } = await supabase.from('textbooks').update({ status: 'ready', page_count: readablePages.length }).eq('id', textbook.id).eq('owner_id', user.id)
   if (updateError) return NextResponse.json({ error: 'Pages were extracted, but the textbook status could not be updated.' }, { status: 500 })
 
-  return NextResponse.json({ status: 'ready', pageCount, parsedPages: extracted.filter(page => page.extraction_status === 'complete').length, processedPages: extracted.length, truncated: wasTruncated, limit: MAX_PAGES }, { status: 200 })
+  return NextResponse.json({ status: 'ready', pageCount, parsedPages: readablePages.length, processedPages: extracted.length, truncated: wasTruncated, limit: MAX_PAGES }, { status: 200 })
 }

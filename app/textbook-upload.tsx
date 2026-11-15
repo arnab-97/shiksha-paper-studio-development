@@ -26,18 +26,24 @@ export function TextbookUpload({ onComplete }: Props) {
     setError(false)
     setMessage('')
     const body = new FormData(form)
+    let savedToLibrary = false
     try {
       const response = await fetch('/api/textbooks', { method: 'POST', body })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Upload failed. Try again.')
-      setMessage('Added to your private library. Text extraction is not enabled yet.')
+      savedToLibrary = true
+      const parseResponse = await fetch(`/api/textbooks/${result.textbook.id}/parse`, { method: 'POST' })
+      const parseResult = await parseResponse.json()
+      if (!parseResponse.ok) throw new Error(parseResult.error || 'The document was saved, but extraction could not finish.')
+      setMessage(`${parseResult.parsedPages} readable pages extracted and ready for question generation.${parseResult.truncated ? ` First ${parseResult.limit} of ${parseResult.pageCount} file pages were processed.` : ''}`)
       form.reset()
-      router.refresh()
       onComplete?.()
     } catch (reason) {
       setError(true)
-      setMessage(reason instanceof Error ? reason.message : 'Upload failed. Try again.')
+      const detail = reason instanceof Error ? reason.message : 'Upload failed. Try again.'
+      setMessage(savedToLibrary ? `Saved to your library, but extraction did not finish: ${detail}` : detail)
     } finally {
+      router.refresh()
       setBusy(false)
     }
   }

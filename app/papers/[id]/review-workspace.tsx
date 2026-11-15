@@ -1,16 +1,77 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AlertCircle, Check, CircleHelp, LoaderCircle, Save, Sparkles } from 'lucide-react'
 
 type Paper = { id: string; title: string; board: string; class_level: number; subject: string; exam_type: string; total_marks: number; duration_minutes: number; status: string; question_count: number }
-type Textbook = { id: string; title: string; page_count: number; status: string }
+type Textbook = { id: string; title: string; board: string; class_level: number; subject: string; medium: string; page_count: number; status: string }
 type Question = { id: string; question_text: string; question_type: string; options: unknown; correct_answer: string | null; explanation: string | null; marking_scheme: string | null; marks: number; difficulty: string; chapter: string | null; topic: string | null; source_page: number | null; learning_objective: string | null; approval_status: string; verification_status: string }
 const types = ['MCQ', 'Short answer', 'Long answer', 'True/False', 'Fill in the blank', 'Assertion-Reason', 'Match the following', 'Case-based']
 
+function PaperSourceUpload({ paper, onReady, onLibraryChange }: { paper: Paper; onReady: (textbook: Textbook) => void; onLibraryChange: () => void }) {
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [title, setTitle] = useState('')
+  const [medium, setMedium] = useState('English')
+  const [file, setFile] = useState<File | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const [isError, setIsError] = useState(false)
+
+  async function upload() {
+    if (!file) {
+      setIsError(true)
+      setMessage('Choose a PDF or page image first.')
+      return
+    }
+    setBusy(true)
+    setIsError(false)
+    setMessage('')
+    let saved = false
+    try {
+      const body = new FormData()
+      body.set('file', file)
+      body.set('title', title.trim() || file.name.replace(/\.[^.]+$/, ''))
+      body.set('board', paper.board)
+      body.set('class_level', String(paper.class_level))
+      body.set('subject', paper.subject)
+      body.set('medium', medium)
+      const response = await fetch('/api/textbooks', { method: 'POST', body })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'The document could not be uploaded.')
+      saved = true
+      const parseResponse = await fetch(`/api/textbooks/${result.textbook.id}/parse`, { method: 'POST' })
+      const parseResult = await parseResponse.json()
+      if (!parseResponse.ok || !parseResult.parsedPages) throw new Error(parseResult.error || 'No readable pages were extracted.')
+      onReady({ ...result.textbook, board: paper.board, class_level: paper.class_level, subject: paper.subject, medium, page_count: parseResult.parsedPages, status: 'ready' })
+      onLibraryChange()
+      setMessage(`${parseResult.parsedPages} readable pages extracted${parseResult.truncated ? ` (first ${parseResult.limit} of ${parseResult.pageCount} file pages)` : ''}. This source is selected for your paper.`)
+      setTitle('')
+      setFile(null)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    } catch (error) {
+      setIsError(true)
+      const detail = error instanceof Error ? error.message : 'Upload or extraction failed.'
+      setMessage(saved ? `Saved to your library, but extraction did not finish: ${detail}` : detail)
+      if (saved) onLibraryChange()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <details className="source-upload"><summary>Or upload a PDF or page image for this paper</summary><div className="source-upload-form">
+    <label className="form-field">Document title <span className="student-edit-hint">Optional</span><input value={title} onChange={event => setTitle(event.target.value)} maxLength={160} placeholder="Uses the filename if left blank" /></label>
+    <label className="form-field">Textbook language<select value={medium} onChange={event => setMedium(event.target.value)}><option>English</option><option>Hindi</option><option>Bengali</option><option>Other</option></select></label>
+    <p className="source-upload-meta">This upload will be tagged {paper.board} · Class {paper.class_level} · {paper.subject} and extracted immediately.</p>
+    <label className="file-drop"><span><strong>Choose source file</strong><small>PDF, JPEG or PNG · up to 25 MB</small></span><input ref={fileInputRef} type="file" accept="application/pdf,image/jpeg,image/png" onChange={event => setFile(event.target.files?.[0] ?? null)} /></label>
+    {message && <p className={isError ? 'upload-message error' : 'upload-message'} role={isError ? 'alert' : 'status'}>{message}</p>}
+    <button className="primary-button" type="button" onClick={upload} disabled={busy}>{busy ? 'Uploading and extracting…' : 'Upload and extract source'}</button>
+  </div></details>
+}
+
 export function PaperReviewWorkspace({ paper, textbooks, initialQuestions }: { paper: Paper; textbooks: Textbook[]; initialQuestions: Question[] }) {
   const router = useRouter()
+  const [availableTextbooks, setAvailableTextbooks] = useState(textbooks)
   const [textbookId, setTextbookId] = useState(textbooks[0]?.id ?? '')
   const [questionCount, setQuestionCount] = useState(10)
   const [difficulty, setDifficulty] = useState({ easy: 30, moderate: 50, difficult: 20 })
@@ -25,8 +86,16 @@ export function PaperReviewWorkspace({ paper, textbooks, initialQuestions }: { p
   useEffect(() => {
     setQuestions(initialQuestions)
     setDecisions(Object.fromEntries(initialQuestions.map(question => [question.id, question.approval_status as 'approved' | 'rejected' | 'pending'])))
-    if (!textbookId && textbooks[0]) setTextbookId(textbooks[0].id)
-  }, [initialQuestions, textbooks, textbookId])
+  }, [initialQuestions])
+
+  useEffect(() => {
+    setAvailableTextbooks(textbooks)
+    setTextbookId(current => current || textbooks[0]?.id || '')
+  }, [textbooks])
+
+  const matchingTextbooks = availableTextbooks.filter(textbook =>
+    textbook.class_level === paper.class_level && textbook.subject.trim().toLocaleLowerCase() === paper.subject.trim().toLocaleLowerCase(),
+  )
 
   async function generate(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -81,15 +150,17 @@ export function PaperReviewWorkspace({ paper, textbooks, initialQuestions }: { p
 
   return <div className="review-layout">
     <section className="blueprint-card"><div className="blueprint-title"><span className="blueprint-icon"><Sparkles size={17} /></span><div><h2>Question blueprint</h2><p>Ground questions in an extracted textbook chapter.</p></div></div>
-      {!textbooks.length ? <div className="blueprint-empty"><AlertCircle size={16} /><span>No parsed source material yet. Upload a textbook in your library, then extract its pages before generating questions.</span></div> : <form className="blueprint-form" onSubmit={generate}>
-        <label className="form-field">Source textbook<select value={textbookId} onChange={event => setTextbookId(event.target.value)} required>{textbooks.map(textbook => <option value={textbook.id} key={textbook.id}>{textbook.title} · {textbook.page_count} pages</option>)}</select></label>
+      <form className="blueprint-form" onSubmit={generate}>
+        <label className="form-field">Source textbook<select value={textbookId} onChange={event => setTextbookId(event.target.value)} required><option value="">Choose a matching source</option>{matchingTextbooks.map(textbook => <option value={textbook.id} key={textbook.id}>{textbook.title} · Class {textbook.class_level} · {textbook.subject} · {textbook.page_count} pages</option>)}</select></label>
+        {!matchingTextbooks.length && <div className="blueprint-empty"><AlertCircle size={16} /><span>No extracted library source matches Class {paper.class_level} {paper.subject}. Upload a PDF or page image below, or add a matching textbook in the library.</span></div>}
+        <PaperSourceUpload paper={paper} onReady={textbook => { setAvailableTextbooks(current => [textbook, ...current]); setTextbookId(textbook.id) }} onLibraryChange={() => router.refresh()} />
         <label className="form-field">Question count<input type="number" value={questionCount} min={1} max={30} onChange={event => setQuestionCount(Number(event.target.value))} /></label>
         <div className="form-field blueprint-wide"><span>Question formats</span><div className="type-chips">{types.map(type => <label className={`type-chip ${selectedTypes.includes(type) ? 'type-chip-selected' : ''}`} key={type}><input type="checkbox" checked={selectedTypes.includes(type)} onChange={() => toggleType(type)} />{type}</label>)}</div></div>
         <div className="form-field blueprint-wide"><span>Difficulty mix <small>Must total 100%</small></span><div className="difficulty-grid">{(['easy', 'moderate', 'difficult'] as const).map(level => <label key={level} className="difficulty-input"><span>{level}</span><div><input type="number" min={0} max={100} value={difficulty[level]} onChange={event => setDifficulty(current => ({ ...current, [level]: Number(event.target.value) }))} /><span>%</span></div></label>)}</div><span className={`difficulty-total ${difficulty.easy + difficulty.moderate + difficulty.difficult === 100 ? '' : 'invalid-total'}`}>Total: {difficulty.easy + difficulty.moderate + difficulty.difficult}%</span></div>
         <div className="blueprint-note"><CircleHelp size={15} /><span>Generated questions cite extracted source pages. AI quality checks are a second pass, not a substitute for your review.</span></div>
         {message && <p className={isError ? 'form-error' : 'inline-success'} role={isError ? 'alert' : 'status'}>{message}</p>}
         <button className="primary-button generate-button" type="submit" disabled={generating || !textbookId || selectedTypes.length === 0 || difficulty.easy + difficulty.moderate + difficulty.difficult !== 100}>{generating ? <><LoaderCircle size={15} className="spin" /> Analyzing source and drafting…</> : <><Sparkles size={15} /> Generate questions for review</>}</button>
-      </form>}
+      </form>
     </section>
     <section className="generated-section"><div className="generated-heading"><div><h2>Review questions</h2><p>{questions.length} generated · {questions.filter(question => question.approval_status === 'approved').length} approved · {questions.filter(question => question.approval_status === 'pending').length} awaiting review</p></div>{questions.length > 0 && <button className="primary-button" onClick={saveReview} disabled={saving}>{saving ? <LoaderCircle size={14} className="spin" /> : <Save size={14} />}{saving ? 'Saving…' : 'Save decisions'}</button>}</div>
       {message && <p className={`review-message ${isError ? 'form-error' : 'inline-success'}`} role={isError ? 'alert' : 'status'}>{message}</p>}

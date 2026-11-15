@@ -11,8 +11,26 @@ export default async function Page() {
     supabase.from('question_papers').select('id,title,subject,class_level,total_marks,status,question_count,created_at').order('created_at', { ascending: false }).limit(8),
     supabase.from('textbooks').select('id,title,subject,class_level,status,page_count,created_at').order('created_at', { ascending: false }),
     supabase.from('students').select('id,student_id,full_name,class_level,section,email,is_active,created_at').order('class_level').order('section').order('full_name'),
-    supabase.from('assessments').select('id,status', { count: 'exact' }),
+    supabase.from('assessments').select('id,title,paper_id,status,starts_at,ends_at,access_code_expires_at,results_released,created_at', { count: 'exact' }).order('created_at', { ascending: false }),
   ])
+
+  const assessmentIds = (assessments.data ?? []).map(assessment => assessment.id)
+  const [{ data: assignments }, { data: attempts }, { data: paperDetails }] = await Promise.all([
+    assessmentIds.length ? supabase.from('assessment_assignments').select('assessment_id').in('assessment_id', assessmentIds) : Promise.resolve({ data: [] as { assessment_id: string }[] }),
+    assessmentIds.length ? supabase.from('student_attempts').select('assessment_id,status').in('assessment_id', assessmentIds) : Promise.resolve({ data: [] as { assessment_id: string; status: string }[] }),
+    supabase.from('question_papers').select('id,class_level,status').eq('owner_id', user.id),
+  ])
+  const assignmentCounts = new Map<string, number>()
+  const attemptCounts = new Map<string, number>()
+  for (const row of assignments ?? []) assignmentCounts.set(row.assessment_id, (assignmentCounts.get(row.assessment_id) ?? 0) + 1)
+  for (const row of attempts ?? []) attemptCounts.set(row.assessment_id, (attemptCounts.get(row.assessment_id) ?? 0) + 1)
+  const paperById = new Map((paperDetails ?? []).map(paper => [paper.id, paper]))
+  const managedAssessments = (assessments.data ?? []).map(assessment => ({
+    ...assessment,
+    assignment_count: assignmentCounts.get(assessment.id) ?? 0,
+    attempts_count: attemptCounts.get(assessment.id) ?? 0,
+    paper_class_level: paperById.get(assessment.paper_id)?.class_level ?? null,
+  }))
 
   return <EducatorWorkspace
     email={user.email ?? 'Educator'}
@@ -21,5 +39,6 @@ export default async function Page() {
     students={students.data ?? []}
     studentsCount={students.data?.length ?? 0}
     assessmentsCount={assessments.count ?? 0}
+    assessments={managedAssessments}
   />
 }

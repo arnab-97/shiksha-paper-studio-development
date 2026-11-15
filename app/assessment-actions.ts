@@ -1,0 +1,106 @@
+'use server'
+
+import { createHash, randomBytes } from 'node:crypto'
+import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
+import { createClient } from '@/lib/supabase/server'
+
+const uuidPattern = /^[0-9a-f-]{36}$/i
+const hashCode = (value: string) => createHash('sha256').update(value.trim().toUpperCase()).digest('hex')
+
+async function educator() {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/login')
+  return { supabase, user }
+}
+
+export async function createAssessment(_state: { error?: string; success?: boolean }, formData: FormData) {
+  const { supabase, user } = await educator()
+  const paperId = String(formData.get('paper_id') ?? '')
+  const title = String(formData.get('title') ?? '').trim()
+  const startsAtValue = String(formData.get('starts_at') ?? '')
+  const endsAtValue = String(formData.get('ends_at') ?? '')
+  const startsAt = startsAtValue ? new Date(startsAtValue) : null
+  const endsAt = endsAtValue ? new Date(endsAtValue) : null
+  if (!uuidPattern.test(paperId) || title.length < 2 || title.length > 160) return { error: 'Choose an approved paper and enter a valid title.' }
+  if ((startsAt && !Number.isFinite(startsAt.getTime())) || (endsAt && !Number.isFinite(endsAt.getTime())) || (startsAt && startsAt.getTime() <= Date.now()) || (endsAt && endsAt.getTime() <= Date.now()) || (startsAt && endsAt && startsAt >= endsAt)) return { error: 'Choose a valid future assessment window.' }
+
+  const [{ data: paper }, { count: approvedCount, error: questionError }] = await Promise.all([
+    supabase.from('question_papers').select('id,status').eq('id', paperId).eq('owner_id', user.id).maybeSingle(),
+    supabase.from('questions').select('id', { count: 'exact', head: true }).eq('paper_id', paperId).eq('owner_id', user.id).eq('approval_status', 'approved'),
+  ])
+  if (!paper || paper.status !== 'approved' || questionError || !approvedCount) return { error: 'Only a paper with educator-approved questions can become an online assessment.' }
+  const { error } = await supabase.from('assessments').insert({ owner_id: user.id, paper_id: paperId, title, mode: 'online', status: 'draft', starts_at: startsAt?.toISOString() ?? null, ends_at: endsAt?.toISOString() ?? null })
+  if (error) return { error: 'The assessment could not be created. Please try again.' }
+  revalidatePath('/')
+  return { success: true }
+}
+
+export async function createAssessmentAccessCode(_state: { error?: string; code?: string; assessmentId?: string }, formData: FormData) {
+  const { supabase, user } = await educator()
+  const assessmentId = String(formData.get('assessment_id') ?? '')
+  const expiresAtRaw = String(formData.get('expires_at') ?? '')
+  const expiresAt = expiresAtRaw ? new Date(expiresAtRaw) : null
+  if (!uuidPattern.test(assessmentId) || (expiresAt && (!Number.isFinite(expiresAt.getTime()) || expiresAt.getTime() <= Date.now()))) return { error: 'Choose a future code expiry time.' }
+
+  const code = randomBytes(8).toString('base64url').toUpperCase()
+  const { data, error } = await supabase.from('assessments').update({ access_code_hash: hashCode(code), access_code_expires_at: expiresAt?.toISOString() ?? null }).eq('id', assessmentId).eq('owner_id', user.id).in('status', ['draft', 'scheduled', 'live']).select('id').maybeSingle()
+  if (error || !data) return { error: 'The access code could not be created.' }
+  revalidatePath('/')
+  return { code, assessmentId }
+}
+
+export async function assignStudents(formData: FormData) {
+  const { supabase, user } = await educator()
+  const assessmentId = String(formData.get('assessment_id') ?? '')
+  const studentIds = [...new Set(formData.getAll('student_id').map(String))]
+  if (!uuidPattern.test(assessmentId) || !studentIds.length || studentIds.length > 100 || studentIds.some(id => !uuidPattern.test(id))) return
+
+  const [{ data: assessment }, { data: students }] = await Promise.all([
+    supabase.from('assessments').select('id,paper_id').eq('id', assessmentId).eq('owner_id', user.id).maybeSingle(),
+    supabase.from('students').select('id,is_active,owner_id,class_level').eq('owner_id', user.id).in('id', studentIds),
+  ])
+  if (!assessment || !students || students.length !== studentIds.length || students.some(student => !student.is_active)) return
+  const { data: paper } = await supabase.from('question_papers').select('class_level').eq('id', assessment.paper_id).eq('owner_id', user.id).maybeSingle()
+  if (!paper || students.some(student => student.class_level !== paper.class_level)) return
+  const { error } = await supabase.from('assessment_assignments').upsert(studentIds.map(student_id => ({ assessment_id: assessmentId, student_id, assigned_by: user.id })), { onConflict: 'assessment_id,student_id', ignoreDuplicates: true })
+  if (!error) revalidatePath('/')
+}
+
+export async function publishAssessment(formData: FormData) {
+  const { supabase, user } = await educator()
+  const assessmentId = String(formData.get('assessment_id') ?? '')
+  if (!uuidPattern.test(assessmentId)) return
+  const { data: assessment } = await supabase.from('assessments').select('id,paper_id,access_code_hash,starts_at').eq('id', assessmentId).eq('owner_id', user.id).maybeSingle()
+  if (!assessment?.access_code_hash) return
+  const [{ count: assignmentCount }, { count: questionCount }, { data: paper }] = await Promise.all([
+    supabase.from('assessment_assignments').select('id', { count: 'exact', head: true }).eq('assessment_id', assessmentId),
+    supabase.from('questions').select('id', { count: 'exact', head: true }).eq('paper_id', assessment.paper_id).eq('owner_id', user.id).eq('approval_status', 'approved'),
+    supabase.from('question_papers').select('status').eq('id', assessment.paper_id).eq('owner_id', user.id).maybeSingle(),
+  ])
+  if (!assignmentCount || !questionCount || paper?.status !== 'approved') return
+  const scheduled = Boolean(assessment.starts_at && new Date(assessment.starts_at).getTime() > Date.now())
+  await supabase.from('assessments').update({ status: scheduled ? 'scheduled' : 'live' }).eq('id', assessmentId).eq('owner_id', user.id)
+  revalidatePath('/')
+}
+
+export async function closeAssessment(formData: FormData) {
+  const { supabase, user } = await educator()
+  const id = String(formData.get('assessment_id') ?? '')
+  if (!uuidPattern.test(id)) return
+  await supabase.from('assessments').update({ status: 'closed', access_code_hash: null }).eq('id', id).eq('owner_id', user.id)
+  revalidatePath('/')
+}
+
+export async function releaseAssessmentResults(formData: FormData) {
+  const { supabase, user } = await educator()
+  const id = String(formData.get('assessment_id') ?? '')
+  if (!uuidPattern.test(id)) return
+  const { data: assessment } = await supabase.from('assessments').select('id').eq('id', id).eq('owner_id', user.id).eq('status', 'closed').maybeSingle()
+  if (!assessment) return
+  const { data: attempts } = await supabase.from('student_attempts').select('status').eq('assessment_id', id)
+  if (!attempts?.length || attempts.some(attempt => attempt.status !== 'evaluated')) return
+  await supabase.from('assessments').update({ results_released: true }).eq('id', id).eq('owner_id', user.id).eq('status', 'closed')
+  revalidatePath('/')
+}

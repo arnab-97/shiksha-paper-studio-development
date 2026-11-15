@@ -161,6 +161,15 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .credential-notice code { padding: 6px 8px; border: 1px solid #e4eee7; border-radius: 6px; color: #344d3e; background: white; font-size: 10px; overflow-wrap: anywhere; }
 .student-action-cell { display: grid; gap: 7px; }
 .student-action-cell form { display: contents; }
+.student-management-actions { display: grid; align-content: start; gap: 7px; min-width: 142px; }
+.student-management-actions > form { display: grid; justify-items: start; gap: 7px; }
+.student-edit-form { display: grid; grid-template-columns: repeat(2, minmax(130px, 1fr)); gap: 9px; min-width: 360px; margin-top: 4px; padding: 12px; border: 1px solid #e5eaf0; border-radius: 9px; background: #fbfcfe; }
+.student-edit-form .form-field { min-width: 0; }
+.student-edit-form input, .student-edit-form select { width: 100%; min-width: 0; }
+.student-edit-hint { color: #8a96a3; font-size: 9px; font-weight: 400; }
+.student-edit-password-hint, .student-edit-form .form-error, .student-edit-success { grid-column: 1 / -1; margin: 0; }
+.student-edit-success { color: #3e795e; font-size: 10px; }
+.student-delete-button { color: #a34e4e; }
 .student-toggle { min-height: 29px; padding: 0 9px; font-size: 9px; }
 .roster-empty { min-height: 155px; }
 .roster-security-note { display: flex; align-items: center; gap: 7px; margin: 13px 2px 0; color: #82908e; font-size: 9px; }

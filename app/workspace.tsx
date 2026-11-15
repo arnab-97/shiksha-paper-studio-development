@@ -3,7 +3,7 @@
 import { useActionState, useState } from 'react'
 import Link from 'next/link'
 import { BookOpen, BookOpenCheck, Boxes, BrainCircuit, Check, ChevronDown, CircleHelp, Clock3, FileCheck2, FilePlus2, FileText, GraduationCap, LayoutDashboard, Library, LogOut, Menu, Plus, Search, Settings2, ShieldCheck, Sparkles, Users, X } from 'lucide-react'
-import { createPaper, createStudent, resetStudentPassword, setStudentActive, signOut } from './actions'
+import { createPaper, createStudent, deleteStudent, resetStudentPassword, setStudentActive, signOut, updateStudent } from './actions'
 import { TextbookUpload } from './textbook-upload'
 import { ParseTextbookButton } from './parse-textbook-button'
 import { AiConnectionCheck } from './ai-connection-check'
@@ -117,13 +117,43 @@ function PasswordResetForm({ student }: { student: Student }) {
   return <div className="student-action-cell"><form action={action}><input type="hidden" name="id" value={student.id} /><button className="text-button" type="submit" disabled={pending}>{pending ? 'Resetting…' : 'Reset password'}</button></form><CredentialNotice state={state} /></div>
 }
 
+function StudentManagementActions({ student }: { student: Student }) {
+  const [editing, setEditing] = useState(false)
+  const [updateState, updateAction, updatePending] = useActionState<{ error?: string; success?: boolean }, FormData>(updateStudent, {})
+  const [deleteState, deleteAction, deletePending] = useActionState<{ error?: string; success?: boolean }, FormData>(deleteStudent, {})
+
+  return <div className="student-management-actions">
+    <button className="text-button" type="button" aria-expanded={editing} onClick={() => setEditing(value => !value)}>{editing ? 'Close editor' : 'Edit details'}</button>
+    {editing && <form action={updateAction} className="student-edit-form">
+      <input type="hidden" name="id" value={student.id} />
+      <label className="form-field">Student ID<input name="student_id" defaultValue={student.student_id} required minLength={2} maxLength={40} pattern="[A-Za-z0-9_-]{2,40}" /></label>
+      <label className="form-field">Student name<input name="full_name" defaultValue={student.full_name} required minLength={2} maxLength={120} /></label>
+      <label className="form-field">Class<select name="class_level" defaultValue={String(student.class_level)}>{Array.from({ length: 12 }, (_, index) => <option key={index + 1} value={index + 1}>Class {index + 1}</option>)}</select></label>
+      <label className="form-field">Section<input name="section" defaultValue={student.section} required maxLength={10} /></label>
+      <label className="form-field">Email<input name="email" type="email" defaultValue={student.email ?? ''} maxLength={254} /></label>
+      <label className="form-field">New password <span className="student-edit-hint">Optional</span><input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} /></label>
+      <label className="form-field">Confirm password<input name="password_confirmation" type="password" autoComplete="new-password" minLength={12} maxLength={128} /></label>
+      <p className="student-edit-hint student-edit-password-hint">Leave both password fields blank to keep the current password. Passwords are stored as salted hashes.</p>
+      {updateState.error && <p className="form-error" role="alert">{updateState.error}</p>}
+      {updateState.success && <p className="student-edit-success" role="status">Student details saved.</p>}
+      <button className="primary-button student-add-button" type="submit" disabled={updatePending}>{updatePending ? 'Saving…' : 'Save changes'}</button>
+    </form>}
+    <form action={deleteAction} onSubmit={event => { if (!window.confirm(`Permanently delete ${student.full_name}? Students with assessment history will be deactivated instead to preserve results.`)) event.preventDefault() }}>
+      <input type="hidden" name="id" value={student.id} />
+      <button className="text-button student-delete-button" type="submit" disabled={deletePending}>{deletePending ? 'Removing…' : 'Delete student'}</button>
+      {deleteState.error && <p className="form-error" role="alert">{deleteState.error}</p>}
+      {deleteState.success && <p className="student-edit-success" role="status">Student deleted.</p>}
+    </form>
+  </div>
+}
+
 function StudentRoster({ students, studentsCount }: { students: Student[]; studentsCount: number }) {
   const [state, action, pending] = useActionState<CredentialState, FormData>(createStudent, {})
   return <div className="student-roster-stack"><section className="module-card"><div className="section-heading"><div><h2>Student roster</h2><p>{studentsCount} student {studentsCount === 1 ? 'account' : 'accounts'} · scoped to your school</p></div><span className="coming-soon-pill">PASSWORDS STORED AS HASHES</span></div>
     <form action={action} className="student-create-form"><label className="form-field"><span>Student name</span><input name="full_name" required minLength={2} maxLength={120} placeholder="Full name" /></label><label className="form-field"><span>Student ID</span><input name="student_id" required pattern="[A-Za-z0-9_-]{2,40}" placeholder="e.g. STU-1042" /></label><label className="form-field"><span>Class</span><select name="class_level" defaultValue="8">{Array.from({ length: 12 }, (_, index) => <option key={index + 1} value={index + 1}>Class {index + 1}</option>)}</select></label><label className="form-field"><span>Section</span><input name="section" defaultValue="A" required maxLength={10} /></label><label className="form-field"><span>Email <small>Optional</small></span><input name="email" type="email" maxLength={254} placeholder="student@example.com" /></label><button className="primary-button student-add-button" type="submit" disabled={pending}><Plus size={15} />{pending ? 'Adding…' : 'Add student'}</button>
       <CredentialNotice state={state} />
     </form>
-    {students.length ? <div className="paper-table-wrap"><table className="paper-table student-table"><thead><tr><th>Student</th><th>Student ID</th><th>Class</th><th>Status</th><th>Credentials</th><th>Access</th></tr></thead><tbody>{students.map(student => <tr key={student.id}><td><div className="paper-name"><span className="paper-file-icon"><GraduationCap size={16} /></span><div><strong>{student.full_name}</strong><small>{student.email || 'No email provided'}</small></div></div></td><td>{student.student_id}</td><td>Class {student.class_level} · {student.section}</td><td><span className={`status-pill ${student.is_active ? 'status-approved' : 'status-draft'}`}>{student.is_active ? 'Active' : 'Inactive'}</span></td><td><PasswordResetForm student={student} /></td><td><form action={setStudentActive}><input type="hidden" name="id" value={student.id} /><input type="hidden" name="is_active" value={String(!student.is_active)} /><button className="secondary-button student-toggle" type="submit">{student.is_active ? 'Deactivate' : 'Activate'}</button></form></td></tr>)}</tbody></table></div> : <div className="module-empty roster-empty"><span className="empty-icon"><Users size={20} /></span><h3>Your roster starts with the first student</h3><p>Add a student above. A strong random password is generated and shown only once.</p></div>}
+    {students.length ? <div className="paper-table-wrap"><table className="paper-table student-table"><thead><tr><th>Student</th><th>Student ID</th><th>Class</th><th>Status</th><th>Credentials</th><th>Access</th><th>Manage</th></tr></thead><tbody>{students.map(student => <tr key={student.id}><td><div className="paper-name"><span className="paper-file-icon"><GraduationCap size={16} /></span><div><strong>{student.full_name}</strong><small>{student.email || 'No email provided'}</small></div></div></td><td>{student.student_id}</td><td>Class {student.class_level} · {student.section}</td><td><span className={`status-pill ${student.is_active ? 'status-approved' : 'status-draft'}`}>{student.is_active ? 'Active' : 'Inactive'}</span></td><td><PasswordResetForm student={student} /></td><td><form action={setStudentActive}><input type="hidden" name="id" value={student.id} /><input type="hidden" name="is_active" value={String(!student.is_active)} /><button className="secondary-button student-toggle" type="submit">{student.is_active ? 'Deactivate' : 'Activate'}</button></form></td><td><StudentManagementActions student={student} /></td></tr>)}</tbody></table></div> : <div className="module-empty roster-empty"><span className="empty-icon"><Users size={20} /></span><h3>Your roster starts with the first student</h3><p>Add a student above. A strong random password is generated and shown only once.</p></div>}
     <p className="roster-security-note"><ShieldCheck size={15} /> Student passwords are salted and hashed before storage. Never share credentials over public channels.</p>
   </section></div>
 }

@@ -5,8 +5,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 const ADMIN_EMAIL = 'arnabmanna738@gmail.com'
 const responseHeaders = { 'Cache-Control': 'no-store', 'Pragma': 'no-cache' }
 
-function tokenMatches(provided: unknown, expected: string | undefined) {
-  if (typeof provided !== 'string' || !expected || Buffer.byteLength(expected) < 32) return false
+function tokenMatches(provided: unknown, expected: string) {
+  if (typeof provided !== 'string') return false
   const providedBuffer = Buffer.from(provided)
   const expectedBuffer = Buffer.from(expected)
   return providedBuffer.length === expectedBuffer.length && timingSafeEqual(providedBuffer, expectedBuffer)
@@ -14,8 +14,12 @@ function tokenMatches(provided: unknown, expected: string | undefined) {
 
 export async function POST(request: Request) {
   const payload = await request.json().catch(() => null) as { token?: unknown; password?: unknown } | null
-  if (!tokenMatches(payload?.token, process.env.ADMIN_BOOTSTRAP_TOKEN)) {
-    return NextResponse.json({ error: 'Setup authorization failed.' }, { status: 401, headers: responseHeaders })
+  const expectedToken = process.env.ADMIN_BOOTSTRAP_SECRET
+  if (!expectedToken || Buffer.byteLength(expectedToken) < 32) {
+    return NextResponse.json({ error: 'Secure setup token is not configured yet. Refresh this page after configuring ADMIN_BOOTSTRAP_SECRET.' }, { status: 503, headers: responseHeaders })
+  }
+  if (!tokenMatches(payload?.token, expectedToken)) {
+    return NextResponse.json({ error: 'That setup token does not match the configured value.' }, { status: 401, headers: responseHeaders })
   }
 
   if (typeof payload?.password !== 'string' || payload.password.length < 12 || payload.password.length > 128) {

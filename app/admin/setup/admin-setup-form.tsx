@@ -78,7 +78,7 @@ export function AdminSetupForm() {
                 {error && <p className="form-error" role="alert">{error}</p>}
                 <button className="primary-button login-submit" type="submit" disabled={busy}>{busy ? 'Creating account…' : 'Create admin account'} <ArrowRight size={17} /></button>
               </form>
-              <p className="login-note">After setup, remove <code>ADMIN_BOOTSTRAP_TOKEN</code> from the project environment. <Link href="/login">Back to sign in</Link></p>
+              <p className="login-note">After setup, remove <code>ADMIN_BOOTSTRAP_SECRET</code> from the project environment. <Link href="/login">Back to sign in</Link></p>
             </>
           )}
         </div>

@@ -50,12 +50,17 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const { data: validQuestions } = questionIds.length ? await loaded.admin.from('questions').select('id').eq('owner_id', loaded.assessment.owner_id).eq('paper_id', loaded.assessment.paper_id).eq('approval_status', 'approved').in('id', questionIds) : { data: [] }
   if ((validQuestions?.length ?? 0) !== questionIds.length) return NextResponse.json({ error: 'One or more questions are unavailable.' }, { status: 400 })
 
-  for (const item of updates) {
-    const { data: existing } = await loaded.admin.from('student_responses').select('id').eq('attempt_id', loaded.attempt.id).eq('question_id', String(item.questionId)).maybeSingle()
-    const write = existing
-      ? await loaded.admin.from('student_responses').update({ response: item.response, updated_at: new Date().toISOString() }).eq('id', existing.id).eq('attempt_id', loaded.attempt.id)
-      : await loaded.admin.from('student_responses').insert({ attempt_id: loaded.attempt.id, question_id: String(item.questionId), response: item.response })
-    if (write.error) return NextResponse.json({ error: 'Some answers could not be saved. Please retry.' }, { status: 500 })
+  if (updates.length) {
+    const { error } = await loaded.admin.from('student_responses').upsert(
+      updates.map(item => ({
+        attempt_id: loaded.attempt!.id,
+        question_id: String(item.questionId),
+        response: item.response,
+        updated_at: new Date().toISOString(),
+      })),
+      { onConflict: 'attempt_id,question_id' },
+    )
+    if (error) return NextResponse.json({ error: 'Some answers could not be saved. Please retry.' }, { status: 500 })
   }
   return NextResponse.json({ saved: updates.length }, { headers: { 'Cache-Control': 'no-store' } })
 }

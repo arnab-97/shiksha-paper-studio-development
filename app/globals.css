@@ -148,6 +148,27 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .module-empty h3 { margin: 0; color: #34485e; font-size: 13px; font-weight: 650; }
 .module-empty p { max-width: 425px; margin: 7px 0 14px; color: #8794a2; font-size: 10px; line-height: 1.6; }
 .coming-soon-pill { padding: 6px 8px; border: 1px solid #ede7d9; border-radius: 20px; color: #947846; background: #fffaf0; font-size: 8px; letter-spacing: .5px; font-weight: 700; }
+.student-roster-stack { display: grid; gap: 14px; }
+.student-create-form { display: grid; grid-template-columns: 1.4fr 1fr .8fr .7fr 1.3fr auto; align-items: end; gap: 10px; margin: 0 0 17px; padding: 14px; border: 1px solid #e9eef4; border-radius: 10px; background: #fbfcfe; }
+.student-create-form .form-field { min-width: 0; }
+.student-create-form .form-field small { color: #9aa5b2; font-weight: 400; }
+.student-add-button { min-height: 37px; white-space: nowrap; }
+.student-create-form > .credential-notice { grid-column: 1 / -1; }
+.credential-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 9px 16px; padding: 11px 12px; border: 1px solid #dcece3; border-radius: 8px; background: #f5fbf7; }
+.credential-notice > div { display: grid; gap: 3px; }
+.credential-notice strong { color: #376b54; font-size: 10px; }
+.credential-notice span { color: #738b7d; font-size: 9px; }
+.credential-notice code { padding: 6px 8px; border: 1px solid #e4eee7; border-radius: 6px; color: #344d3e; background: white; font-size: 10px; overflow-wrap: anywhere; }
+.student-action-cell { display: grid; gap: 7px; }
+.student-action-cell form { display: contents; }
+.student-toggle { min-height: 29px; padding: 0 9px; font-size: 9px; }
+.roster-empty { min-height: 155px; }
+.roster-security-note { display: flex; align-items: center; gap: 7px; margin: 13px 2px 0; color: #82908e; font-size: 9px; }
+.roster-security-note svg { flex: 0 0 auto; color: #5e9077; }
+.student-table td { height: auto; min-height: 55px; }
+.student-table .secondary-button:disabled, .student-table .text-button:disabled { opacity: .55; cursor: wait; }
+@media (max-width: 1100px) { .student-create-form { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .student-create-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .student-add-button { grid-column: 1 / -1; } .module-card:has(.student-table) { padding: 14px; } }
 .settings-card { display: flex; align-items: flex-start; gap: 14px; min-height: auto; padding: 22px; }
 .settings-icon { display: grid; place-items: center; width: 38px; height: 38px; flex: 0 0 auto; border-radius: 10px; color: #567db0; background: #eff5fc; }
 .settings-card h2 { margin: 1px 0 7px; color: #273a4e; font-size: 14px; }

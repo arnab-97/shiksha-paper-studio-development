@@ -17,8 +17,12 @@ export function ForgotPasswordForm() {
     setError('')
 
     try {
+      const appOrigin = new URL(window.location.origin)
+      const isLocalPreview = appOrigin.hostname === 'localhost' || appOrigin.hostname === '127.0.0.1'
       const redirectTo = new URL(
-        process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL ?? `${window.location.origin}/auth/callback`,
+        isLocalPreview && process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL
+          ? process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL
+          : new URL('/auth/callback', appOrigin).toString(),
       )
       redirectTo.searchParams.set('next', '/auth/reset-password')
 

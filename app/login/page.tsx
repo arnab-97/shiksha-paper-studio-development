@@ -8,7 +8,7 @@ import { ArrowRight, BookOpenCheck, Eye, EyeOff, ShieldCheck } from 'lucide-reac
 
 export default function LoginPage() {
   const router = useRouter()
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState('arnabmanna203@gmail.com')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
@@ -55,7 +55,7 @@ export default function LoginPage() {
             {error && <p className="form-error" role="alert">{error}</p>}
             <button className="primary-button login-submit" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'} <ArrowRight size={17} /></button>
           </form>
-          <p className="login-note">Access is managed by your school. Public registration is disabled.</p><p className="login-note">First-time administrator? <Link href="/admin/setup">Set up admin access</Link></p><p className="login-note">A student? <Link href="/student/login">Sign in to the student portal</Link></p>
+          <p className="login-note">Access is managed by your school. Public registration is disabled.</p><p className="login-note">Admin password setup or recovery? <Link href="/admin/setup">Set admin password</Link></p><p className="login-note">A student? <Link href="/student/login">Sign in to the student portal</Link></p>
         </div>
         <span className="login-copyright">© 2026 Shiksha Paper Studio</span>
       </section>

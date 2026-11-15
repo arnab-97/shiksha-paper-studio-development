@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 
-const ADMIN_EMAIL = 'arnabmanna738@gmail.com'
+const ADMIN_EMAIL = 'arnabmanna203@gmail.com'
 const responseHeaders = { 'Cache-Control': 'no-store', 'Pragma': 'no-cache' }
 
 function tokenMatches(provided: unknown, expected: string) {

@@ -67,7 +67,7 @@ export function AdminSetupForm() {
           ) : (
             <>
               <h2>Create your admin access</h2>
-              <p className="login-intro">This creates the first administrator for <strong>arnabmanna738@gmail.com</strong>. Choose a new password; do not reuse the one shared in chat.</p>
+              <p className="login-intro">This creates the first administrator for <strong>arnabmanna203@gmail.com</strong>. Choose a new password; do not reuse the one shared in chat.</p>
               <form className="login-form" onSubmit={handleSubmit}>
                 <label htmlFor="bootstrap-token">One-time setup token</label>
                 <input id="bootstrap-token" type="password" autoComplete="off" value={token} onChange={event => setToken(event.target.value)} required />

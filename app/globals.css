@@ -395,6 +395,13 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .blueprint-title h2, .generated-heading h2 { margin: 0; color: #2b3f54; font-size: 13px; font-weight: 650; }
 .blueprint-title p, .generated-heading p { margin: 4px 0 0; color: #8a96a4; font-size: 9px; }
 .blueprint-form { display: flex; flex-direction: column; gap: 12px; }
+.creation-mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 0 0 14px; padding: 4px; border: 1px solid #e7ecf1; border-radius: 9px; background: #f7f9fb; }
+.creation-mode-switch button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; border: 0; border-radius: 6px; color: #738194; background: transparent; font: inherit; font-size: 9px; font-weight: 600; cursor: pointer; }
+.creation-mode-switch .creation-mode-active { color: #3b70b2; background: #fff; box-shadow: 0 1px 4px #20354a14; }
+.manual-intro { margin: 0; color: #778596; font-size: 9px; line-height: 1.55; }
+.manual-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.manual-question-form textarea { width: 100%; min-height: 38px; padding: 9px 10px; border: 1px solid #e2e7ed; border-radius: 7px; color: #34485e; background: #fff; font: inherit; font-size: 11px; font-weight: 400; line-height: 1.5; resize: vertical; }
+.manual-question-form textarea::placeholder { color: #aab3bd; }
 .blueprint-wide { width: 100%; }
 .blueprint-wide > span:first-child { color: #586a7d; font-size: 10px; font-weight: 600; }
 .blueprint-wide > span small { margin-left: 4px; color: #9aa5b1; font-size: 8px; font-weight: 400; }

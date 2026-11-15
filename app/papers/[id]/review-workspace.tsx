@@ -69,6 +69,65 @@ function PaperSourceUpload({ paper, onReady, onLibraryChange }: { paper: Paper; 
   </div></details>
 }
 
+function ManualQuestionForm({ paperId, onSaved }: { paperId: string; onSaved: (count: number) => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const values = new FormData(form)
+    const type = String(values.get('question_type'))
+    const options = type === 'MCQ'
+      ? String(values.get('options') || '').split('\n').map(value => value.trim()).filter(Boolean).map((text, index) => ({ label: String.fromCharCode(65 + index), text }))
+      : []
+    setBusy(true)
+    setError('')
+    try {
+      const response = await fetch(`/api/papers/${paperId}/questions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          question_text: values.get('question_text'), question_type: type, options,
+          correct_answer: values.get('correct_answer'), explanation: values.get('explanation'),
+          marking_scheme: values.get('marking_scheme'), marks: Number(values.get('marks')),
+          difficulty: values.get('difficulty'), chapter: values.get('chapter'), topic: values.get('topic'),
+          learning_objective: values.get('learning_objective'),
+        }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Question could not be saved.')
+      form.reset()
+      onSaved(result.questionCount)
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : 'Question could not be saved.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <form className="blueprint-form manual-question-form" onSubmit={submit}>
+    <p className="manual-intro">Write a question yourself. It will be added as a draft and must be reviewed before the paper can be finalized.</p>
+    <label className="form-field blueprint-wide">Question<textarea name="question_text" required minLength={8} maxLength={3000} rows={4} placeholder="Enter the question" /></label>
+    <div className="manual-form-grid">
+      <label className="form-field">Question format<select name="question_type">{types.map(type => <option key={type}>{type}</option>)}</select></label>
+      <label className="form-field">Marks<input name="marks" type="number" min="0.25" max="100" step="0.25" defaultValue="1" required /></label>
+      <label className="form-field">Difficulty<select name="difficulty"><option>Easy</option><option>Moderate</option><option>Difficult</option></select></label>
+    </div>
+    <label className="form-field blueprint-wide">Answer options <small>For MCQ only; enter one option per line (at least two).</small><textarea name="options" rows={3} placeholder={'First option\nSecond option'} /></label>
+    <label className="form-field blueprint-wide">Suggested answer<input name="correct_answer" maxLength={3000} placeholder="Answer or expected response" /></label>
+    <label className="form-field blueprint-wide">Explanation <small>Optional</small><textarea name="explanation" rows={2} maxLength={4000} /></label>
+    <label className="form-field blueprint-wide">Marking scheme <small>Optional</small><textarea name="marking_scheme" rows={2} maxLength={4000} /></label>
+    <div className="manual-form-grid">
+      <label className="form-field">Chapter <small>Optional</small><input name="chapter" maxLength={180} /></label>
+      <label className="form-field">Topic <small>Optional</small><input name="topic" maxLength={180} /></label>
+    </div>
+    <label className="form-field blueprint-wide">Learning objective <small>Optional</small><input name="learning_objective" maxLength={500} placeholder="What should students demonstrate?" /></label>
+    {error && <p className="form-error" role="alert">{error}</p>}
+    <button className="primary-button generate-button" type="submit" disabled={busy}>{busy ? <><LoaderCircle size={15} className="spin" /> Saving question…</> : <><Save size={15} /> Add question to paper</>}</button>
+  </form>
+}
+
 export function PaperReviewWorkspace({ paper, textbooks, initialQuestions }: { paper: Paper; textbooks: Textbook[]; initialQuestions: Question[] }) {
   const router = useRouter()
   const [availableTextbooks, setAvailableTextbooks] = useState(textbooks)
@@ -76,6 +135,7 @@ export function PaperReviewWorkspace({ paper, textbooks, initialQuestions }: { p
   const [questionCount, setQuestionCount] = useState(10)
   const [difficulty, setDifficulty] = useState({ easy: 30, moderate: 50, difficult: 20 })
   const [selectedTypes, setSelectedTypes] = useState<string[]>(['MCQ', 'Short answer'])
+  const [creationMode, setCreationMode] = useState<'ai' | 'manual'>('ai')
   const [questions, setQuestions] = useState(initialQuestions)
   const [decisions, setDecisions] = useState<Record<string, 'approved' | 'rejected' | 'pending'>>({})
   const [generating, setGenerating] = useState(false)
@@ -134,7 +194,7 @@ export function PaperReviewWorkspace({ paper, textbooks, initialQuestions }: { p
       const response = await fetch(`/api/papers/${paper.id}/questions`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ decisions: pendingDecisions }) })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Review decisions could not be saved.')
-      setMessage(`${result.saved} review decisions saved. Paper status: ${result.paperStatus}.`)
+      setMessage(`${result.saved} review decisions saved. Paper status: ${result.paperStatus}. Marks: ${result.marksTotal} / ${result.targetMarks}.${result.marksComplete ? '' : ' The paper needs the exact total before approval.'}`)
       router.refresh()
     } catch (error) {
       setIsError(true)
@@ -149,8 +209,9 @@ export function PaperReviewWorkspace({ paper, textbooks, initialQuestions }: { p
   }
 
   return <div className="review-layout">
-    <section className="blueprint-card"><div className="blueprint-title"><span className="blueprint-icon"><Sparkles size={17} /></span><div><h2>Question blueprint</h2><p>Ground questions in an extracted textbook chapter.</p></div></div>
-      <form className="blueprint-form" onSubmit={generate}>
+    <section className="blueprint-card"><div className="blueprint-title"><span className="blueprint-icon"><Sparkles size={17} /></span><div><h2>Create questions</h2><p>Generate a source-grounded draft or write questions yourself.</p></div></div>
+      <div className="creation-mode-switch" role="group" aria-label="Question creation method"><button type="button" className={creationMode === 'ai' ? 'creation-mode-active' : ''} aria-pressed={creationMode === 'ai'} onClick={() => setCreationMode('ai')}><Sparkles size={14} /> With AI</button><button type="button" className={creationMode === 'manual' ? 'creation-mode-active' : ''} aria-pressed={creationMode === 'manual'} onClick={() => setCreationMode('manual')}>Write manually</button></div>
+      {creationMode === 'ai' ? <form className="blueprint-form" onSubmit={generate}>
         <label className="form-field">Source textbook<select value={textbookId} onChange={event => setTextbookId(event.target.value)} required><option value="">Choose a matching source</option>{matchingTextbooks.map(textbook => <option value={textbook.id} key={textbook.id}>{textbook.title} · Class {textbook.class_level} · {textbook.subject} · {textbook.page_count} pages</option>)}</select></label>
         {!matchingTextbooks.length && <div className="blueprint-empty"><AlertCircle size={16} /><span>No ready source matches this paper yet. Choose or upload a Class {paper.class_level} {paper.subject} document below. Textbooks are matched by class and subject so generated questions stay on topic.</span></div>}
         <PaperSourceUpload paper={paper} onReady={textbook => { setAvailableTextbooks(current => [textbook, ...current]); setTextbookId(textbook.id) }} onLibraryChange={() => router.refresh()} />
@@ -160,11 +221,11 @@ export function PaperReviewWorkspace({ paper, textbooks, initialQuestions }: { p
         <div className="blueprint-note"><CircleHelp size={15} /><span>Generated questions cite extracted source pages. AI quality checks are a second pass, not a substitute for your review.</span></div>
         {message && <p className={isError ? 'form-error' : 'inline-success'} role={isError ? 'alert' : 'status'}>{message}</p>}
         <button className="primary-button generate-button" type="submit" disabled={generating || !textbookId || selectedTypes.length === 0 || difficulty.easy + difficulty.moderate + difficulty.difficult !== 100}>{generating ? <><LoaderCircle size={15} className="spin" /> Analyzing source and drafting…</> : <><Sparkles size={15} /> Generate questions for review</>}</button>
-      </form>
+      </form> : <ManualQuestionForm paperId={paper.id} onSaved={count => { setMessage(`Manual question added. This paper now has ${count} questions, all awaiting review.`); setIsError(false); router.refresh() }} />}
     </section>
-    <section className="generated-section"><div className="generated-heading"><div><h2>Review questions</h2><p>{questions.length} generated · {questions.filter(question => question.approval_status === 'approved').length} approved · {questions.filter(question => question.approval_status === 'pending').length} awaiting review</p></div>{questions.length > 0 && <button className="primary-button" onClick={saveReview} disabled={saving}>{saving ? <LoaderCircle size={14} className="spin" /> : <Save size={14} />}{saving ? 'Saving…' : 'Save decisions'}</button>}</div>
+    <section className="generated-section"><div className="generated-heading"><div><h2>Review questions</h2><p>{questions.length} questions · {questions.reduce((total, question) => total + Number(question.marks), 0)} / {paper.total_marks} marks · {questions.filter(question => question.approval_status === 'approved').length} approved · {questions.filter(question => question.approval_status === 'pending').length} awaiting review</p></div>{questions.length > 0 && <button className="primary-button" onClick={saveReview} disabled={saving}>{saving ? <LoaderCircle size={14} className="spin" /> : <Save size={14} />}{saving ? 'Saving…' : 'Save decisions'}</button>}</div>
       {message && <p className={`review-message ${isError ? 'form-error' : 'inline-success'}`} role={isError ? 'alert' : 'status'}>{message}</p>}
-      {!questions.length ? <div className="questions-empty"><span><CircleHelp size={18} /></span><strong>Your questions will appear here</strong><p>Choose a parsed textbook source, set the blueprint and generate a draft to review.</p></div> : <div className="question-list">{questions.map((question, index) => {
+      {!questions.length ? <div className="questions-empty"><span><CircleHelp size={18} /></span><strong>Your questions will appear here</strong><p>Generate questions with AI from a parsed source, or switch to manual mode to write your own.</p></div> : <div className="question-list">{questions.map((question, index) => {
         const options = Array.isArray(question.options) ? question.options as Array<{ label?: string; text?: string }> : []
         const decision = decisions[question.id] ?? (question.approval_status === 'rejected' ? 'rejected' : 'approved')
         return <article className="question-card" key={question.id}><div className="question-card-top"><span className="question-number">Q{index + 1}</span><span className="question-type-label">{question.question_type}</span><span className={`difficulty-label difficulty-${question.difficulty.toLowerCase()}`}>{question.difficulty}</span><span className="question-marks">{question.marks} {question.marks === 1 ? 'mark' : 'marks'}</span></div><p className="question-copy">{question.question_text}</p>{options.length > 0 && <ol className="answer-options">{options.map((option, optionIndex) => <li key={`${option.label ?? ''}-${optionIndex}`}><strong>{option.label ?? String.fromCharCode(65 + optionIndex)}.</strong> {option.text ?? ''}</li>)}</ol>}<div className="question-answer"><strong>Suggested answer</strong><p>{question.correct_answer || 'Not supplied'}</p>{question.explanation && <p>{question.explanation}</p>}{question.marking_scheme && <p><strong>Marking:</strong> {question.marking_scheme}</p>}</div><div className="question-meta"><span>{question.chapter || question.topic || 'Source aligned'}</span><span>Page {question.source_page ?? '—'}</span><span>{question.learning_objective || 'Learning objective unavailable'}</span></div><div className="question-review-bar"><span className={`status-pill status-${question.approval_status}`}>{question.approval_status.replace('_', ' ')}</span><div className="review-choice-group"><button type="button" className={`review-choice ${decision === 'approved' ? 'review-choice-approve' : ''}`} onClick={() => setDecisions(current => ({ ...current, [question.id]: 'approved' }))}><Check size={13} /> Approve</button><button type="button" className={`review-choice ${decision === 'rejected' ? 'review-choice-reject' : ''}`} onClick={() => setDecisions(current => ({ ...current, [question.id]: 'rejected' }))}>Reject</button><button type="button" className={`review-choice ${decision === 'pending' ? 'review-choice-pending' : ''}`} onClick={() => setDecisions(current => ({ ...current, [question.id]: 'pending' }))}>Keep pending</button></div></div></article>

@@ -29,10 +29,9 @@ export async function createPaper(formData: FormData) {
   const subject = String(formData.get('subject') ?? '').trim()
   const examType = String(formData.get('exam_type') ?? '').trim()
   const classLevel = Number(formData.get('class_level'))
-  const totalMarks = Number(formData.get('total_marks'))
   const durationMinutes = Number(formData.get('duration_minutes'))
 
-  if (!title || !board || !subject || !examType || !Number.isInteger(classLevel) || classLevel < 1 || classLevel > 12 || !Number.isInteger(totalMarks) || totalMarks < 1 || totalMarks > 1000 || !Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 1440) {
+  if (!title || !board || !subject || !examType || !Number.isInteger(classLevel) || classLevel < 1 || classLevel > 12 || !Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 1440) {
     return { error: 'Please check the paper details and try again.' }
   }
 
@@ -43,7 +42,7 @@ export async function createPaper(formData: FormData) {
     class_level: classLevel,
     subject,
     exam_type: examType,
-    total_marks: totalMarks,
+    total_marks: 1,
     duration_minutes: durationMinutes,
     status: 'draft',
     question_count: 0,

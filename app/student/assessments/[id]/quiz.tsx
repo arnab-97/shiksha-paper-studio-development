@@ -27,7 +27,9 @@ function optionValues(value: unknown) {
     if (option && typeof option === 'object') {
       const item = option as Record<string, unknown>
       const answer = String(item.value ?? item.id ?? item.label ?? item.text ?? index + 1)
-      return { value: answer, label: String(item.label ?? item.text ?? item.value ?? answer) }
+      const label = String(item.label ?? String.fromCharCode(65 + index))
+      const text = String(item.text ?? item.value ?? '')
+      return { value: String(item.value ?? item.id ?? label), label: text ? `${label}. ${text}` : label }
     }
     return { value: String(index + 1), label: String(option) }
   })

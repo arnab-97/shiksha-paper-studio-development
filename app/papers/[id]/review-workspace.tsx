@@ -132,9 +132,9 @@ export function PaperReviewWorkspace({ paper, textbooks, initialQuestions }: { p
   const router = useRouter()
   const [availableTextbooks, setAvailableTextbooks] = useState(textbooks)
   const [textbookId, setTextbookId] = useState(textbooks[0]?.id ?? '')
-  const [questionCount, setQuestionCount] = useState(10)
+  const [blueprint, setBlueprint] = useState<Record<string, { count: number; marks: number }>>(() => Object.fromEntries(types.map(type => [type, { count: type === 'MCQ' ? 10 : 0, marks: type === 'MCQ' ? 1 : 2 }])))
   const [difficulty, setDifficulty] = useState({ easy: 30, moderate: 50, difficult: 20 })
-  const [selectedTypes, setSelectedTypes] = useState<string[]>(['MCQ', 'Short answer'])
+  const questionCount = Object.values(blueprint).reduce((total, item) => total + item.count, 0)
   const [creationMode, setCreationMode] = useState<'ai' | 'manual'>('ai')
   const [questions, setQuestions] = useState(initialQuestions)
   const [decisions, setDecisions] = useState<Record<string, 'approved' | 'rejected' | 'pending'>>({})
@@ -166,7 +166,7 @@ export function PaperReviewWorkspace({ paper, textbooks, initialQuestions }: { p
       const response = await fetch('/api/ai/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ paperId: paper.id, textbookId, questionCount, questionTypes: selectedTypes, difficulty }),
+        body: JSON.stringify({ paperId: paper.id, textbookId, blueprint, difficulty }),
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Question generation failed.')
@@ -194,7 +194,7 @@ export function PaperReviewWorkspace({ paper, textbooks, initialQuestions }: { p
       const response = await fetch(`/api/papers/${paper.id}/questions`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ decisions: pendingDecisions }) })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Review decisions could not be saved.')
-      setMessage(`${result.saved} review decisions saved. Paper status: ${result.paperStatus}. Marks: ${result.marksTotal} / ${result.targetMarks}.${result.marksComplete ? '' : ' The paper needs the exact total before approval.'}`)
+      setMessage(`${result.saved} review decisions saved. Paper status: ${result.paperStatus}. Total: ${result.marksTotal} marks.`)
       router.refresh()
     } catch (error) {
       setIsError(true)
@@ -204,10 +204,6 @@ export function PaperReviewWorkspace({ paper, textbooks, initialQuestions }: { p
     }
   }
 
-  function toggleType(type: string) {
-    setSelectedTypes(current => current.includes(type) ? current.filter(item => item !== type) : [...current, type])
-  }
-
   return <div className="review-layout">
     <section className="blueprint-card"><div className="blueprint-title"><span className="blueprint-icon"><Sparkles size={17} /></span><div><h2>Create questions</h2><p>Generate a source-grounded draft or write questions yourself.</p></div></div>
       <div className="creation-mode-switch" role="group" aria-label="Question creation method"><button type="button" className={creationMode === 'ai' ? 'creation-mode-active' : ''} aria-pressed={creationMode === 'ai'} onClick={() => setCreationMode('ai')}><Sparkles size={14} /> With AI</button><button type="button" className={creationMode === 'manual' ? 'creation-mode-active' : ''} aria-pressed={creationMode === 'manual'} onClick={() => setCreationMode('manual')}>Write manually</button></div>
@@ -215,12 +211,11 @@ export function PaperReviewWorkspace({ paper, textbooks, initialQuestions }: { p
         <label className="form-field">Source textbook<select value={textbookId} onChange={event => setTextbookId(event.target.value)} required><option value="">Choose a matching source</option>{matchingTextbooks.map(textbook => <option value={textbook.id} key={textbook.id}>{textbook.title} · Class {textbook.class_level} · {textbook.subject} · {textbook.page_count} pages</option>)}</select></label>
         {!matchingTextbooks.length && <div className="blueprint-empty"><AlertCircle size={16} /><span>No ready source matches this paper yet. Choose or upload a Class {paper.class_level} {paper.subject} document below. Textbooks are matched by class and subject so generated questions stay on topic.</span></div>}
         <PaperSourceUpload paper={paper} onReady={textbook => { setAvailableTextbooks(current => [textbook, ...current]); setTextbookId(textbook.id) }} onLibraryChange={() => router.refresh()} />
-        <label className="form-field">Question count<input type="number" value={questionCount} min={1} max={30} onChange={event => setQuestionCount(Number(event.target.value))} /></label>
-        <div className="form-field blueprint-wide"><span>Question formats</span><div className="type-chips">{types.map(type => <label className={`type-chip ${selectedTypes.includes(type) ? 'type-chip-selected' : ''}`} key={type}><input type="checkbox" checked={selectedTypes.includes(type)} onChange={() => toggleType(type)} />{type}</label>)}</div></div>
+        <div className="form-field blueprint-wide"><span>Choose question types, counts and marks</span><div className="difficulty-grid">{types.map(type => <div className="difficulty-input" key={type}><span>{type}{type === 'MCQ' ? ' · 1 mark each' : ''}</span><div><label className="sr-only" htmlFor={`count-${type}`}>{type} question count</label><input id={`count-${type}`} aria-label={`${type} question count`} type="number" min={0} max={30} value={blueprint[type].count} onChange={event => setBlueprint(current => ({ ...current, [type]: { ...current[type], count: Math.max(0, Math.min(30, Number(event.target.value) || 0)) } }))} /><span>questions</span>{type !== 'MCQ' && <><label className="sr-only" htmlFor={`marks-${type}`}>{type} marks per question</label><input id={`marks-${type}`} aria-label={`${type} marks per question`} type="number" min={1} max={100} step="1" value={blueprint[type].marks} onChange={event => setBlueprint(current => ({ ...current, [type]: { ...current[type], marks: Math.max(1, Math.min(100, Number(event.target.value) || 1)) } }))} /><span>marks each</span></>}</div></div>)}</div><span className="difficulty-total">{questionCount} questions · {Object.entries(blueprint).reduce((total, [type, item]) => total + item.count * (type === 'MCQ' ? 1 : item.marks), 0)} total marks</span></div>
         <div className="form-field blueprint-wide"><span>Difficulty mix <small>Must total 100%</small></span><div className="difficulty-grid">{(['easy', 'moderate', 'difficult'] as const).map(level => <label key={level} className="difficulty-input"><span>{level}</span><div><input type="number" min={0} max={100} value={difficulty[level]} onChange={event => setDifficulty(current => ({ ...current, [level]: Number(event.target.value) }))} /><span>%</span></div></label>)}</div><span className={`difficulty-total ${difficulty.easy + difficulty.moderate + difficulty.difficult === 100 ? '' : 'invalid-total'}`}>Total: {difficulty.easy + difficulty.moderate + difficulty.difficult}%</span></div>
         <div className="blueprint-note"><CircleHelp size={15} /><span>Generated questions cite extracted source pages. AI quality checks are a second pass, not a substitute for your review.</span></div>
         {message && <p className={isError ? 'form-error' : 'inline-success'} role={isError ? 'alert' : 'status'}>{message}</p>}
-        <button className="primary-button generate-button" type="submit" disabled={generating || !textbookId || selectedTypes.length === 0 || difficulty.easy + difficulty.moderate + difficulty.difficult !== 100}>{generating ? <><LoaderCircle size={15} className="spin" /> Analyzing source and drafting…</> : <><Sparkles size={15} /> Generate questions for review</>}</button>
+        <button className="primary-button generate-button" type="submit" disabled={generating || !textbookId || questionCount < 1 || questionCount > 30 || difficulty.easy + difficulty.moderate + difficulty.difficult !== 100}>{generating ? <><LoaderCircle size={15} className="spin" /> Analyzing source and drafting…</> : <><Sparkles size={15} /> Generate questions for review</>}</button>
       </form> : <ManualQuestionForm paperId={paper.id} onSaved={count => { setMessage(`Manual question added. This paper now has ${count} questions, all awaiting review.`); setIsError(false); router.refresh() }} />}
     </section>
     <section className="generated-section"><div className="generated-heading"><div><h2>Review questions</h2><p>{questions.length} questions · {questions.reduce((total, question) => total + Number(question.marks), 0)} / {paper.total_marks} marks · {questions.filter(question => question.approval_status === 'approved').length} approved · {questions.filter(question => question.approval_status === 'pending').length} awaiting review</p></div>{questions.length > 0 && <div className="review-bulk-actions">{questions.some(question => question.approval_status !== 'approved' || decisions[question.id] !== 'approved') && <button className="secondary-button" type="button" onClick={() => { const allApproved = questions.map(question => ({ id: question.id, status: 'approved' as const })); setDecisions(Object.fromEntries(questions.map(question => [question.id, 'approved']))); void saveReview(allApproved) }} disabled={saving}>{saving ? <LoaderCircle size={14} className="spin" /> : <Check size={14} />}Approve all {questions.length}</button>}<button className="primary-button" onClick={() => void saveReview()} disabled={saving}>{saving ? <LoaderCircle size={14} className="spin" /> : <Save size={14} />}{saving ? 'Saving…' : 'Save decisions'}</button></div>}</div>

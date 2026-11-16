@@ -64,9 +64,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   }).select('id').single()
   if (saveError || !saved) return NextResponse.json({ error: 'The question could not be saved.' }, { status: 500 })
 
-  const { data: questions, error: countError } = await supabase.from('questions').select('id').eq('paper_id', paperId).eq('owner_id', user.id)
+  const { data: questions, error: countError } = await supabase.from('questions').select('id,marks').eq('paper_id', paperId).eq('owner_id', user.id)
   if (countError) return NextResponse.json({ error: 'Question saved, but paper totals could not be updated.' }, { status: 500 })
+  const totalMarks = (questions ?? []).reduce((total, item) => total + Number(item.marks), 0)
   const { error: updateError } = await supabase.from('question_papers').update({
+    total_marks: totalMarks,
     question_count: questions?.length ?? 0,
     status: 'review',
     updated_at: new Date().toISOString(),
@@ -94,16 +96,13 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   }).eq('id', decision.id).eq('paper_id', paperId).eq('owner_id', user.id)))
   if (updates.some(result => result.error)) return NextResponse.json({ error: 'Some review decisions could not be saved. Refresh and check each question.' }, { status: 500 })
 
-  const [{ data: allQuestions, error: stateError }, { data: paper, error: targetError }] = await Promise.all([
-    supabase.from('questions').select('approval_status,marks').eq('paper_id', paperId).eq('owner_id', user.id),
-    supabase.from('question_papers').select('total_marks').eq('id', paperId).eq('owner_id', user.id).single(),
-  ])
-  if (stateError || targetError || !paper) return NextResponse.json({ error: 'Decisions were saved, but the paper state could not be updated.' }, { status: 500 })
+  const { data: allQuestions, error: stateError } = await supabase.from('questions').select('approval_status,marks').eq('paper_id', paperId).eq('owner_id', user.id)
+  if (stateError) return NextResponse.json({ error: 'Decisions were saved, but the paper state could not be updated.' }, { status: 500 })
   const marksTotal = (allQuestions ?? []).reduce((total, question) => total + Number(question.marks), 0)
   const allApproved = Boolean(allQuestions?.length) && allQuestions!.every(question => question.approval_status === 'approved')
-  const paperStatus = allApproved && Math.abs(marksTotal - paper.total_marks) < 0.001 ? 'approved' : 'review'
-  const { error: paperError } = await supabase.from('question_papers').update({ status: paperStatus, question_count: allQuestions?.length ?? 0, updated_at: new Date().toISOString() }).eq('id', paperId).eq('owner_id', user.id)
-  if (paperError) return NextResponse.json({ error: 'Review decisions were saved, but the paper status could not be updated.' }, { status: 500 })
+  const paperStatus = allApproved ? 'approved' : 'review'
+  const { error: paperError } = await supabase.from('question_papers').update({ status: paperStatus, question_count: allQuestions?.length ?? 0, total_marks: marksTotal, updated_at: new Date().toISOString() }).eq('id', paperId).eq('owner_id', user.id)
+  if (paperError) return NextResponse.json({ error: 'Review decisions were saved, but the paper state could not be updated.' }, { status: 500 })
 
-  return NextResponse.json({ saved: parsed.data.decisions.length, paperStatus, marksTotal, targetMarks: paper.total_marks, marksComplete: Math.abs(marksTotal - paper.total_marks) < 0.001 })
+  return NextResponse.json({ saved: parsed.data.decisions.length, paperStatus, marksTotal, targetMarks: marksTotal, marksComplete: true })
 }

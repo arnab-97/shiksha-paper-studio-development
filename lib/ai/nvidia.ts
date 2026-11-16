@@ -44,22 +44,40 @@ export async function nvidiaChat({ model, messages, maxTokens = 4096, json = fal
           model,
           messages,
           max_tokens: maxTokens,
+          chat_template_kwargs: { enable_thinking: false },
           ...(json ? { response_format: { type: 'json_object' } } : {}),
         }),
         cache: 'no-store',
         signal: AbortSignal.timeout(timeoutMs),
       })
       if (response.ok) {
-        const result = await response.json() as { choices?: Array<{ message?: { content?: string } }> }
-        const content = result.choices?.[0]?.message?.content
-        if (typeof content !== 'string' || !content.trim()) throw new NvidiaServiceError('NVIDIA returned an empty response.', 502)
-        return content
-      }
-      lastStatus = response.status
-      if (![429, 500, 502, 503, 504].includes(response.status) || attempt === 2) {
-        if ([401, 403].includes(response.status)) throw new NvidiaServiceError('NVIDIA authentication was rejected. Check the server-side key and model access.', response.status)
-        if (response.status === 429) throw new NvidiaServiceError('NVIDIA rate limit reached. Please retry shortly.', 429)
-        throw new NvidiaServiceError('NVIDIA could not complete the request.', response.status)
+        const result = await response.json() as {
+          choices?: Array<{
+            finish_reason?: string | null
+            message?: { content?: string | Array<{ type?: string; text?: string }> | null }
+          }>
+        }
+        const choice = result.choices?.[0]
+        const rawContent = choice?.message?.content
+        const content = typeof rawContent === 'string'
+          ? rawContent
+          : Array.isArray(rawContent)
+            ? rawContent.map(part => part.type === 'text' ? part.text ?? '' : '').join('')
+            : ''
+        if (content.trim()) return content
+
+        lastStatus = 502
+        if (attempt === 2) {
+          const finishReason = choice?.finish_reason ? ` (finish reason: ${choice.finish_reason})` : ''
+          throw new NvidiaServiceError(`NVIDIA completed the request without final text${finishReason}.`, 502)
+        }
+      } else {
+        lastStatus = response.status
+        if (![429, 500, 502, 503, 504].includes(response.status) || attempt === 2) {
+          if ([401, 403].includes(response.status)) throw new NvidiaServiceError('NVIDIA authentication was rejected. Check the server-side key and model access.', response.status)
+          if (response.status === 429) throw new NvidiaServiceError('NVIDIA rate limit reached. Please retry shortly.', 429)
+          throw new NvidiaServiceError('NVIDIA could not complete the request.', response.status)
+        }
       }
     } catch (error) {
       if (error instanceof NvidiaServiceError) throw error

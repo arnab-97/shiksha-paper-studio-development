@@ -51,21 +51,24 @@ export async function createAssessmentAccessCode(_state: { error?: string; code?
   return { code, assessmentId }
 }
 
-export async function assignStudents(formData: FormData) {
+export async function assignStudents(_state: { error?: string; success?: string }, formData: FormData) {
   const { supabase, user } = await educator()
   const assessmentId = String(formData.get('assessment_id') ?? '')
   const studentIds = [...new Set(formData.getAll('student_id').map(String))]
-  if (!uuidPattern.test(assessmentId) || !studentIds.length || studentIds.length > 100 || studentIds.some(id => !uuidPattern.test(id))) return
+  if (!uuidPattern.test(assessmentId) || !studentIds.length || studentIds.length > 500 || studentIds.some(id => !uuidPattern.test(id))) return { error: 'Select at least one student to assign.' }
 
   const [{ data: assessment }, { data: students }] = await Promise.all([
-    supabase.from('assessments').select('id,paper_id').eq('id', assessmentId).eq('owner_id', user.id).maybeSingle(),
+    supabase.from('assessments').select('id,paper_id,status').eq('id', assessmentId).eq('owner_id', user.id).maybeSingle(),
     supabase.from('students').select('id,is_active,owner_id,class_level').eq('owner_id', user.id).in('id', studentIds),
   ])
-  if (!assessment || !students || students.length !== studentIds.length || students.some(student => !student.is_active)) return
+  if (!assessment || !students || students.length !== studentIds.length || students.some(student => !student.is_active)) return { error: 'One or more selected students are no longer eligible.' }
+  if (assessment.status === 'closed') return { error: 'Closed assessments cannot receive new students.' }
   const { data: paper } = await supabase.from('question_papers').select('class_level').eq('id', assessment.paper_id).eq('owner_id', user.id).maybeSingle()
-  if (!paper || students.some(student => student.class_level !== paper.class_level)) return
+  if (!paper || students.some(student => student.class_level !== paper.class_level)) return { error: 'Students must be active and in the paper class.' }
   const { error } = await supabase.from('assessment_assignments').upsert(studentIds.map(student_id => ({ assessment_id: assessmentId, student_id, assigned_by: user.id })), { onConflict: 'assessment_id,student_id', ignoreDuplicates: true })
-  if (!error) revalidatePath('/')
+  if (error) return { error: 'Students could not be assigned. Please try again.' }
+  revalidatePath('/')
+  return { success: `${studentIds.length} student${studentIds.length === 1 ? '' : 's'} assigned.` }
 }
 
 export async function publishAssessment(formData: FormData) {

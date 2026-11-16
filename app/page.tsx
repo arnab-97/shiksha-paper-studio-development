@@ -16,7 +16,7 @@ export default async function Page() {
 
   const assessmentIds = (assessments.data ?? []).map(assessment => assessment.id)
   const [{ data: assignments }, { data: attempts }, { data: paperDetails }] = await Promise.all([
-    assessmentIds.length ? supabase.from('assessment_assignments').select('assessment_id').in('assessment_id', assessmentIds) : Promise.resolve({ data: [] as { assessment_id: string }[] }),
+    assessmentIds.length ? supabase.from('assessment_assignments').select('assessment_id,student_id').in('assessment_id', assessmentIds) : Promise.resolve({ data: [] as { assessment_id: string; student_id: string }[] }),
     assessmentIds.length ? supabase.from('student_attempts').select('assessment_id,status').in('assessment_id', assessmentIds) : Promise.resolve({ data: [] as { assessment_id: string; status: string }[] }),
     supabase.from('question_papers').select('id,class_level,status').eq('owner_id', user.id),
   ])
@@ -28,6 +28,7 @@ export default async function Page() {
   const managedAssessments = (assessments.data ?? []).map(assessment => ({
     ...assessment,
     assignment_count: assignmentCounts.get(assessment.id) ?? 0,
+    assigned_student_ids: (assignments ?? []).filter(row => row.assessment_id === assessment.id).map(row => row.student_id),
     attempts_count: attemptCounts.get(assessment.id) ?? 0,
     paper_class_level: paperById.get(assessment.paper_id)?.class_level ?? null,
   }))

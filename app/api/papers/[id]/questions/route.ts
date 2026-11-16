@@ -17,7 +17,7 @@ const manualQuestionSchema = z.object({
 })
 
 const reviewSchema = z.object({
-  decisions: z.array(z.object({ id: z.string().uuid(), status: z.enum(['approved', 'rejected', 'pending']) })).min(1).max(30),
+  decisions: z.array(z.object({ id: z.string().uuid(), status: z.enum(['approved', 'rejected', 'pending']) })).min(1).max(200),
 }).refine(value => new Set(value.decisions.map(decision => decision.id)).size === value.decisions.length, { message: 'Question IDs must be unique.' })
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {

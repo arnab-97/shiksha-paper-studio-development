@@ -2,13 +2,13 @@
 
 import { useActionState } from 'react'
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
-import { Check, Clipboard, FileCheck2, KeyRound, Plus, Users } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Check, Clipboard, FileCheck2, KeyRound, Plus, Printer, Users } from 'lucide-react'
 import { assignStudents, closeAssessment, createAssessment, createAssessmentAccessCode, publishAssessment, releaseAssessmentResults } from './assessment-actions'
 
 type Paper = { id: string; title: string; class_level: number; status: string }
 type Student = { id: string; full_name: string; student_id: string; class_level: number; section: string; is_active: boolean }
-type Assessment = { id: string; title: string; paper_id: string; status: string; starts_at: string | null; ends_at: string | null; access_code_expires_at: string | null; results_released: boolean; assignment_count: number; attempts_count: number; paper_class_level: number | null }
+type Assessment = { id: string; title: string; paper_id: string; status: string; starts_at: string | null; ends_at: string | null; access_code_expires_at: string | null; results_released: boolean; assignment_count: number; assigned_student_ids: string[]; attempts_count: number; paper_class_level: number | null }
 
 function CreateAssessmentForm({ papers }: { papers: Paper[] }) {
   const [state, action, pending] = useActionState<{ error?: string; success?: boolean }, FormData>(createAssessment, {})
@@ -41,14 +41,30 @@ function AccessCodeForm({ assessmentId }: { assessmentId: string }) {
   </form>
 }
 
-function AssignmentForm({ assessment, students }: { assessment: Assessment; students: Student[] }) {
-  const eligible = students.filter(student => student.is_active && (assessment.paper_class_level == null || student.class_level === assessment.paper_class_level))
-  return <form action={assignStudents} className="assessment-assignment-form">
+function AssignmentForm({ assessment, students, readOnly = false }: { assessment: Assessment; students: Student[]; readOnly?: boolean }) {
+  const [state, action, pending] = useActionState<{ error?: string; success?: string }, FormData>(assignStudents, {})
+  const [search, setSearch] = useState('')
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const assigned = new Set(assessment.assigned_student_ids)
+  const eligible = students.filter(student => (student.is_active || assigned.has(student.id)) && (assessment.paper_class_level == null || student.class_level === assessment.paper_class_level))
+  const visible = eligible.filter(student => `${student.full_name} ${student.student_id} ${student.section}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
+
+  useEffect(() => setSelected(new Set()), [assessment.assigned_student_ids])
+
+  return <form action={action} className="assessment-assignment-form">
     <input type="hidden" name="assessment_id" value={assessment.id} />
     <fieldset><legend><Users size={14} /> Assign students <span>{assessment.assignment_count} assigned</span></legend>
-      {eligible.length ? <div className="assessment-student-options">{eligible.map(student => <label key={student.id}><input type="checkbox" name="student_id" value={student.id} /><span>{student.full_name}<small>{student.student_id} · Class {student.class_level} {student.section}</small></span></label>)}</div> : <p className="assessment-subtle">No active students are available for this paper&apos;s class.</p>}
+      {eligible.length ? <>
+        <div className="assignment-tools"><label className="assignment-search"><span className="sr-only">Search students to assign</span><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search by name, ID or section" /></label><div>{!readOnly && <><button className="text-button" type="button" onClick={() => setSelected(new Set([...selected, ...visible.filter(student => !assigned.has(student.id)).map(student => student.id)]))}>Select visible</button><button className="text-button" type="button" onClick={() => setSelected(new Set())}>Clear selection</button></>}</div></div>
+        <div className="assessment-student-options">{visible.map(student => {
+          const isAssigned = assigned.has(student.id)
+          return <label className={isAssigned ? 'student-option-assigned' : ''} key={student.id}><input type="checkbox" name="student_id" value={student.id} checked={isAssigned || selected.has(student.id)} disabled={isAssigned || readOnly} onChange={event => setSelected(current => { const next = new Set(current); event.target.checked ? next.add(student.id) : next.delete(student.id); return next })} /><span>{student.full_name}<small>{student.student_id} · Class {student.class_level} {student.section}{isAssigned ? ' · Assigned' : ''}</small></span></label>
+        })}{!visible.length && <p className="assessment-subtle">No students match this search.</p>}</div>
+        <p className="assignment-selection-count" aria-live="polite">{selected.size} selected to add</p>
+      </> : <p className="assessment-subtle">No active students are available for this paper&apos;s class.</p>}
     </fieldset>
-    {eligible.length > 0 && <button className="text-button" type="submit">Assign selected students <span aria-hidden="true">→</span></button>}
+    {state.error && <p className="form-error" role="alert">{state.error}</p>}{state.success && <p className="assessment-success" role="status"><Check size={14} />{state.success}</p>}
+    {!readOnly && eligible.length > 0 && <button className="text-button" type="submit" disabled={pending || selected.size === 0}>{pending ? 'Assigning…' : 'Assign selected students'} <span aria-hidden="true">→</span></button>}
   </form>
 }
 
@@ -58,11 +74,12 @@ export function AssessmentManagement({ assessments, papers, students }: { assess
     <section className="module-card"><div className="section-heading"><div><h2>Create an online assessment</h2><p>Only educator-approved papers can be scheduled, assigned and shared.</p></div></div><CreateAssessmentForm papers={papers.filter(paper => paper.status === 'approved')} /></section>
     {assessments.length ? assessments.map(assessment => <article className="module-card assessment-card" key={assessment.id}>
       <div className="assessment-card-heading"><div><span className="eyebrow">ONLINE ASSESSMENT</span><h2>{assessment.title}</h2><p>{assessment.assignment_count} assigned · {assessment.attempts_count} attempts</p></div><span className={`status-pill status-${assessment.status}`}>{assessment.status}</span></div>
-      <AccessCodeForm assessmentId={assessment.id} />
-      <AssignmentForm assessment={assessment} students={students} />
+      {assessment.status !== 'closed' && <AccessCodeForm assessmentId={assessment.id} />}
+      <AssignmentForm assessment={assessment} students={students} readOnly={assessment.status === 'closed'} />
       <div className="assessment-card-actions">
-        {assessment.status === 'draft' && <form action={async formData => { await publishAssessment(formData); router.refresh() }}><input type="hidden" name="assessment_id" value={assessment.id} /><button className="primary-button" type="submit">Publish to assigned students</button></form>}
+        {assessment.status === 'draft' && <form action={async formData => { await publishAssessment(formData); router.refresh() }}><input type="hidden" name="assessment_id" value={assessment.id} /><button className="primary-button" type="submit" disabled={assessment.assignment_count === 0} title={assessment.assignment_count === 0 ? 'Assign students before publishing.' : undefined}>Publish to assigned students</button></form>}
         {(assessment.status === 'live' || assessment.status === 'scheduled') && <form action={async formData => { await closeAssessment(formData); router.refresh() }}><input type="hidden" name="assessment_id" value={assessment.id} /><button className="secondary-button" type="submit">{assessment.status === 'scheduled' ? 'Cancel scheduled assessment' : 'Close assessment'}</button></form>}
+        <a className="secondary-button" href={`/assessments/${assessment.id}/paper`}><Printer size={14} /> Print / Save exam PDF</a>
         <a className="text-button" href={`/assessments/${assessment.id}/results`}>Review attempts <span aria-hidden="true">→</span></a>
         {assessment.status === 'closed' && !assessment.results_released && <form action={async formData => { await releaseAssessmentResults(formData); router.refresh() }}><input type="hidden" name="assessment_id" value={assessment.id} /><button className="secondary-button" type="submit">Release results</button></form>}
         {assessment.results_released && <span className="assessment-success"><Check size={14} /> Results released</span>}

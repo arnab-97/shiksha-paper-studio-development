@@ -35,7 +35,14 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       continue
     }
     const correct = normalize(question.correct_answer)
-    const answer = normalize(response?.response)
+    const responseValue = response?.response
+    const responseObject = responseValue && typeof responseValue === 'object' && !Array.isArray(responseValue) ? responseValue as Record<string, unknown> : null
+    const uploadedWork = Array.isArray(responseObject?.answerFiles) && responseObject.answerFiles.length > 0
+    if (uploadedWork) {
+      hasManualQuestions = true
+      continue
+    }
+    const answer = normalize(typeof responseObject?.text === 'string' ? responseObject.text : responseValue)
     const options = Array.isArray(question.options) ? question.options : []
     const selectedIndex = options.findIndex((option, index) => {
       if (typeof option === 'string') return normalize(option) === answer || String(index + 1) === answer || String.fromCharCode(65 + index).toLowerCase() === answer

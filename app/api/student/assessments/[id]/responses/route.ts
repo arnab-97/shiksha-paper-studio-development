@@ -39,7 +39,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const body = await request.json().catch(() => null) as { responses?: unknown } | null
   if (!Array.isArray(body?.responses) || body.responses.length > 200) return NextResponse.json({ error: 'Responses are invalid.' }, { status: 400 })
   const updates = body.responses as Array<{ questionId?: unknown; response?: unknown }>
-  if (updates.some(item => typeof item.questionId !== 'string' || !validId(item.questionId) || item.response === undefined || JSON.stringify(item.response).length > 10_000)) return NextResponse.json({ error: 'Responses are invalid.' }, { status: 400 })
+  if (updates.some(item => typeof item.questionId !== 'string' || !validId(item.questionId) || item.response === undefined || JSON.stringify(item.response).length > 12_000)) return NextResponse.json({ error: 'Responses are invalid.' }, { status: 400 })
   if (new Set(updates.map(item => item.questionId)).size !== updates.length) return NextResponse.json({ error: 'Question IDs must be unique.' }, { status: 400 })
 
   const loaded = await loadAttempt(id, session.studentId)
@@ -50,12 +50,34 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const { data: validQuestions } = questionIds.length ? await loaded.admin.from('questions').select('id').eq('owner_id', loaded.assessment.owner_id).eq('paper_id', loaded.assessment.paper_id).eq('approval_status', 'approved').in('id', questionIds) : { data: [] }
   if ((validQuestions?.length ?? 0) !== questionIds.length) return NextResponse.json({ error: 'One or more questions are unavailable.' }, { status: 400 })
 
+  const ownerPrefix = `${loaded.assessment.owner_id}/assessment-submissions/${id}/${session.studentId}/${loaded.attempt.id}/`
+  const sanitizedUpdates = updates.map(item => {
+    const questionId = String(item.questionId)
+    const value = item.response
+    if (typeof value === 'string') return { question_id: questionId, response: value }
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+    const object = value as Record<string, unknown>
+    const text = typeof object.text === 'string' ? object.text.slice(0, 10_000) : ''
+    const files = Array.isArray(object.answerFiles) ? object.answerFiles : []
+    if (files.length > 8 || files.some(file => {
+      if (!file || typeof file !== 'object') return true
+      const path = (file as Record<string, unknown>).path
+      return typeof path !== 'string' || !path.startsWith(`${ownerPrefix}${questionId}/`)
+    })) return null
+    const answerFiles = files.map(file => {
+      const image = file as Record<string, unknown>
+      return { path: String(image.path), fileName: typeof image.fileName === 'string' ? image.fileName.slice(0, 180) : 'Answer file', mimeType: ['application/pdf', 'image/jpeg', 'image/png'].includes(String(image.mimeType)) ? String(image.mimeType) : 'application/octet-stream' }
+    })
+    return { question_id: questionId, response: { text, answerFiles } }
+  })
+  if (sanitizedUpdates.some(item => item === null)) return NextResponse.json({ error: 'Answer text or uploaded file references are invalid.' }, { status: 400 })
+
   if (updates.length) {
     const { error } = await loaded.admin.from('student_responses').upsert(
-      updates.map(item => ({
+      sanitizedUpdates.map(item => ({
         attempt_id: loaded.attempt!.id,
-        question_id: String(item.questionId),
-        response: item.response,
+        question_id: item!.question_id,
+        response: item!.response,
         updated_at: new Date().toISOString(),
       })),
       { onConflict: 'attempt_id,question_id' },

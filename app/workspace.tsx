@@ -13,7 +13,7 @@ import { AssessmentManagement } from './assessment-management'
 type Paper = { id: string; title: string; subject: string; class_level: number; total_marks: number; status: string; question_count: number; created_at: string }
 type Textbook = { id: string; title: string; subject: string; class_level: number; status: string; page_count: number; created_at: string }
 type Student = { id: string; student_id: string; full_name: string; class_level: number; section: string; email: string | null; is_active: boolean; created_at: string }
-type Assessment = { id: string; title: string; paper_id: string; status: string; starts_at: string | null; ends_at: string | null; access_code_expires_at: string | null; results_released: boolean; created_at: string; assignment_count: number; attempts_count: number; paper_class_level: number | null }
+type Assessment = { id: string; title: string; paper_id: string; status: string; starts_at: string | null; ends_at: string | null; access_code_expires_at: string | null; results_released: boolean; created_at: string; assignment_count: number; assigned_student_ids: string[]; attempts_count: number; paper_class_level: number | null }
 type Props = { email: string; papers: Paper[]; textbooks: Textbook[]; students: Student[]; studentsCount: number; assessmentsCount: number; assessments: Assessment[] }
 type FormState = { error?: string; success?: boolean }
 

@@ -2,10 +2,23 @@
 
 import { FormEvent, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Check, Clock3, LoaderCircle, Send } from 'lucide-react'
+import { Check, Clock3, LoaderCircle, Printer, Send } from 'lucide-react'
 
 type Question = { id: string; question_text: string; question_type: string; options: unknown; marks: number }
+type UploadedFile = { path: string; fileName: string; mimeType: string }
+type AnswerObject = { text: string; answerFiles: UploadedFile[] }
 type Props = { assessmentId: string; title: string; durationMinutes: number; startedAt: string; questions: Question[]; initialResponses: Array<{ question_id: string; response: unknown }> }
+
+function answerText(value: unknown) {
+  if (typeof value === 'string') return value
+  if (value && typeof value === 'object' && 'text' in value && typeof value.text === 'string') return value.text
+  return ''
+}
+
+function answerFiles(value: unknown): UploadedFile[] {
+  if (!value || typeof value !== 'object' || !('answerFiles' in value) || !Array.isArray(value.answerFiles)) return []
+  return value.answerFiles.filter((file): file is UploadedFile => !!file && typeof file === 'object' && typeof file.path === 'string' && typeof file.fileName === 'string' && typeof file.mimeType === 'string')
+}
 
 function optionValues(value: unknown) {
   if (!Array.isArray(value)) return []
@@ -34,6 +47,7 @@ export function StudentQuiz({ assessmentId, title, durationMinutes, startedAt, q
   const [secondsLeft, setSecondsLeft] = useState(() => Math.max(0, Math.floor((new Date(startedAt).getTime() + durationMinutes * 60_000 - Date.now()) / 1000)))
   const [saving, setSaving] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [uploading, setUploading] = useState<Record<string, boolean>>({})
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
 
@@ -52,7 +66,10 @@ export function StudentQuiz({ assessmentId, title, durationMinutes, startedAt, q
   }
 
   function changeAnswer(questionId: string, value: unknown) {
-    const next = { ...latest.current, [questionId]: value }
+    const current = latest.current[questionId]
+    const files = answerFiles(current)
+    const answer = typeof value === 'string' && files.length ? { text: value, answerFiles: files } : value
+    const next = { ...latest.current, [questionId]: answer }
     latest.current = next
     setAnswers(next)
     setMessage('Saving…')
@@ -60,9 +77,39 @@ export function StudentQuiz({ assessmentId, title, durationMinutes, startedAt, q
     saveTimers.current[questionId] = setTimeout(() => { void saveAll(next) }, 650)
   }
 
+  async function uploadAnswerFiles(questionId: string, files: FileList | null) {
+    if (!files?.length) return
+    setUploading(current => ({ ...current, [questionId]: true }))
+    setError('')
+    let uploadedCount = 0
+    try {
+      for (const file of Array.from(files)) {
+        if (file.size > 20 * 1024 * 1024) throw new Error(`${file.name} is over the 20 MB upload limit.`)
+        const body = new FormData()
+        body.set('questionId', questionId)
+        body.set('file', file)
+        const response = await fetch(`/api/student/assessments/${assessmentId}/uploads`, { method: 'POST', body })
+        const result = await response.json().catch(() => ({}))
+        if (!response.ok) throw new Error(result.error || 'The answer file could not be uploaded.')
+        const current = latest.current[questionId]
+        const nextAnswer: AnswerObject = { text: answerText(current), answerFiles: result.answerFiles }
+        const next = { ...latest.current, [questionId]: nextAnswer }
+        latest.current = next
+        setAnswers(next)
+        uploadedCount += 1
+      }
+      setMessage(`${uploadedCount} answer file${uploadedCount === 1 ? '' : 's'} uploaded and saved`)
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : 'The answer file could not be uploaded.')
+    } finally {
+      setUploading(current => ({ ...current, [questionId]: false }))
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (submitting) return
+    if (Object.values(uploading).some(Boolean)) { setError('Wait for answer uploads to finish before submitting.'); return }
     setSubmitting(true)
     setError('')
     Object.values(saveTimers.current).forEach(timer => clearTimeout(timer))
@@ -89,10 +136,10 @@ export function StudentQuiz({ assessmentId, title, durationMinutes, startedAt, q
     return () => clearInterval(timer)
   }, [durationMinutes, startedAt])
 
-  return <main className="student-quiz-page"><header className="quiz-header"><a className="brand-lockup" href="/student/assessments"><span className="brand-symbol"><Check size={17} /></span><span>shiksha<span className="brand-muted">.studio</span></span></a><div className={`quiz-timer ${secondsLeft < 300 ? 'quiz-timer-warning' : ''}`} aria-live="polite"><Clock3 size={16} /><span>{formatTime(secondsLeft)}</span></div></header><div className="quiz-content"><div className="quiz-title-row"><div><span className="eyebrow">ONLINE ASSESSMENT</span><h1>{title}</h1><p>{questions.length} questions · {durationMinutes} minutes</p></div><span className="quiz-save-state" role="status">{saving ? <LoaderCircle className="spin" size={14} /> : <Check size={14} />}{saving ? 'Saving answers' : message || 'Autosave enabled'}</span></div>
+  return <main className="student-quiz-page"><header className="quiz-header"><a className="brand-lockup" href="/student/assessments"><span className="brand-symbol"><Check size={17} /></span><span>shiksha<span className="brand-muted">.studio</span></span></a><div className="quiz-header-actions"><button className="secondary-button quiz-print-button" type="button" onClick={() => window.print()}><Printer size={14} /> Print / Save exam PDF</button><div className={`quiz-timer ${secondsLeft < 300 ? 'quiz-timer-warning' : ''}`} aria-live="polite"><Clock3 size={16} /><span>{formatTime(secondsLeft)}</span></div></div></header><div className="quiz-content"><div className="quiz-title-row"><div><span className="eyebrow">ONLINE ASSESSMENT</span><h1>{title}</h1><p>{questions.length} questions · {durationMinutes} minutes · print a copy to write answers by hand</p></div><span className="quiz-save-state" role="status">{saving ? <LoaderCircle className="spin" size={14} /> : <Check size={14} />}{saving ? 'Saving answers' : message || 'Autosave enabled'}</span></div>
     <form ref={formRef} onSubmit={submit} className="quiz-form">{questions.map((question, index) => {
       const options = optionValues(question.options)
       const answer = answers[question.id]
-      return <section className="quiz-question" key={question.id}><div className="quiz-question-heading"><span>QUESTION {index + 1}</span><span>{question.marks} {Number(question.marks) === 1 ? 'mark' : 'marks'}</span></div><h2>{question.question_text}</h2>{options.length ? <fieldset className="quiz-options"><legend className="sr-only">Choose an answer for question {index + 1}</legend>{options.map(option => <label key={`${question.id}-${option.value}`}><input type="radio" name={`question-${question.id}`} checked={answer === option.value} onChange={() => changeAnswer(question.id, option.value)} /><span>{option.label}</span></label>)}</fieldset> : <label className="quiz-answer-field"><span className="sr-only">Your answer to question {index + 1}</span><textarea rows={4} maxLength={10000} value={typeof answer === 'string' ? answer : ''} onChange={event => changeAnswer(question.id, event.target.value)} placeholder="Write your answer here…" /> </label>}</section>
+      return <section className="quiz-question" key={question.id}><div className="quiz-question-heading"><span>QUESTION {index + 1}</span><span>{question.marks} {Number(question.marks) === 1 ? 'mark' : 'marks'}</span></div><h2>{question.question_text}</h2>{options.length ? <fieldset className="quiz-options"><legend className="sr-only">Choose an answer for question {index + 1}</legend>{options.map(option => <label key={`${question.id}-${option.value}`}><input type="radio" name={`question-${question.id}`} checked={answer === option.value} onChange={() => changeAnswer(question.id, option.value)} /><span>{option.label}</span></label>)}</fieldset> : <div className="quiz-written-answer"><label className="quiz-answer-field"><span className="sr-only">Your typed answer to question {index + 1}</span><textarea rows={4} maxLength={10000} value={answerText(answer)} onChange={event => changeAnswer(question.id, event.target.value)} placeholder="Write your answer here, or upload a photo of your handwritten work…" /></label><div className="quiz-print-answer-lines" aria-hidden="true">{Array.from({ length: Math.min(8, Math.max(2, Math.ceil(Number(question.marks) * 1.5))) }, (_, lineIndex) => <span key={lineIndex} />)}</div><label className="answer-upload-control"><span>{uploading[question.id] ? 'Uploading answer…' : answerFiles(answer).length >= 8 ? 'Upload limit reached' : 'Upload handwritten answer'}</span><small>PDF, JPG or PNG · up to 20 MB total per question</small><input type="file" accept="application/pdf,image/jpeg,image/png" multiple disabled={uploading[question.id] || submitting || answerFiles(answer).length >= 8} onChange={event => { void uploadAnswerFiles(question.id, event.target.files); event.currentTarget.value = '' }} /></label>{answerFiles(answer).length > 0 && <ul className="uploaded-answer-files">{answerFiles(answer).map(file => <li key={file.path}><Check size={13} />{file.fileName}</li>)}</ul>}</div>}</section>
     })}{error && <p className="form-error quiz-error" role="alert">{error}</p>}<div className="quiz-submit-row"><p>Review your answers before submitting. You cannot change them after submission.</p><button className="primary-button" type="submit" disabled={submitting}>{submitting ? 'Submitting…' : 'Submit assessment'} <Send size={15} /></button></div></form></div></main>
 }

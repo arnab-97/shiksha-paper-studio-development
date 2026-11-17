@@ -1,7 +1,7 @@
 const API_BASE_URL = (process.env.NVIDIA_BASE_URL || 'https://integrate.api.nvidia.com/v1').replace(/\/$/, '')
 export const MODEL_IDS = {
   generation: process.env.NVIDIA_GENERATION_MODEL || 'nvidia/nemotron-3.5-super-vl-120b-a12b',
-  parser: process.env.NVIDIA_PARSER_MODEL || 'nvidia/nemotron-parse-2.0',
+  parser: process.env.NVIDIA_PARSER_MODEL || 'nvidia/nemotron-3.5-super-vl-120b-a12b',
   fast: process.env.NVIDIA_FAST_MODEL || 'nvidia/nemotron-3.5-lightning-30b-a3b',
 }
 

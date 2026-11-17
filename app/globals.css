@@ -410,9 +410,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .type-chip-selected { border-color: #d4e3f5; color: #3b70b2; background: #f3f7fd; }
 .type-chip input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .type-chip:focus-within { outline: 2px solid #8db9fb; outline-offset: 2px; }
-.difficulty-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 7px; margin-top: 7px; }
-.difficulty-input { display: flex; flex-direction: column; gap: 5px; color: #83909e; font-size: 8px; text-transform: capitalize; }
-.difficulty-input > div { display: flex; align-items: center; gap: 4px; height: 33px; padding: 0 7px; border: 1px solid #e5e9ee; border-radius: 7px; color: #8693a0; }
+.difficulty-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-top: 7px; }
+.question-type-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.difficulty-input { display: flex; flex-direction: column; gap: 5px; min-width: 0; color: #83909e; font-size: 8px; text-transform: capitalize; }
+.difficulty-input > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; min-width: 0; min-height: 33px; padding: 5px 7px; border: 1px solid #e5e9ee; border-radius: 7px; color: #8693a0; }
 .difficulty-input input { width: 100%; min-width: 0; border: 0; outline: 0; color: #445b71; background: transparent; font-size: 10px; }
 .difficulty-total { display: block; margin-top: 5px; color: #62836e; font-size: 8px; text-align: right; }
 .invalid-total { color: #b34a4a; }

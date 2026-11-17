@@ -28,7 +28,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Sign in required.' }, { status: 401 })
-  if (!process.env.NVIDIA_API_KEY) return NextResponse.json({ error: 'The document parser is not configured.' }, { status: 503 })
+  if (!process.env.NVIDIA_API_KEY && !process.env.GCP_API_KEY) return NextResponse.json({ error: 'The document parser is not configured.' }, { status: 503 })
 
   const { data: textbook, error: textbookError } = await supabase.from('textbooks').select('id,title,file_path,file_type,status').eq('id', id).eq('owner_id', user.id).single()
   if (textbookError || !textbook || !textbook.file_path) return NextResponse.json({ error: 'The textbook was not found.' }, { status: 404 })

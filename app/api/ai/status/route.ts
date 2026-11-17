@@ -6,7 +6,10 @@ export async function GET() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Sign in required.' }, { status: 401 })
-  if (!process.env.NVIDIA_API_KEY) return NextResponse.json({ configured: false, models: MODEL_IDS })
+  if (!process.env.NVIDIA_API_KEY) {
+    const geminiReady = Boolean(process.env.GCP_API_KEY)
+    return NextResponse.json({ configured: geminiReady, connected: geminiReady, provider: geminiReady ? 'Gemini fallback' : undefined, fallback: geminiReady, models: MODEL_IDS, error: geminiReady ? 'NVIDIA is not configured; Gemini fallback is ready.' : undefined })
+  }
 
   try {
     const result = await nvidiaRequest<{ data?: Array<{ id?: string }> }>('/models')
@@ -22,6 +25,7 @@ export async function GET() {
       },
     })
   } catch {
-    return NextResponse.json({ configured: true, connected: false, models: MODEL_IDS, error: 'NVIDIA could not be reached. Check the API key and model access.' }, { status: 502 })
+    const geminiReady = Boolean(process.env.GCP_API_KEY)
+    return NextResponse.json({ configured: true, connected: geminiReady, provider: geminiReady ? 'Gemini fallback' : 'NVIDIA', fallback: geminiReady, models: MODEL_IDS, error: geminiReady ? 'NVIDIA could not be reached; generation can fall back to Gemini.' : 'NVIDIA could not be reached and no Gemini fallback key is configured.' }, { status: geminiReady ? 200 : 502 })
   }
 }

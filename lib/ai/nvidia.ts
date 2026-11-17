@@ -5,7 +5,7 @@ export const MODEL_IDS = {
   fast: process.env.NVIDIA_FAST_MODEL || 'nvidia/nemotron-3.5-lightning-30b-a3b',
 }
 
-type Message = { role: 'system' | 'user'; content: string | Array<{ type: string; text?: string; image_url?: { url: string } }> }
+type Message = { role: 'system' | 'user' | 'assistant'; content: string | Array<{ type: string; text?: string; image_url?: { url: string } }> }
 
 type ChatOptions = { model: string; messages: Message[]; maxTokens?: number; json?: boolean; timeoutMs?: number }
 
@@ -30,7 +30,7 @@ export async function nvidiaRequest<T>(path: string): Promise<T> {
   return response.json() as Promise<T>
 }
 
-export async function nvidiaChat({ model, messages, maxTokens = 4096, json = false, timeoutMs = 90_000 }: ChatOptions): Promise<string> {
+async function nvidiaChatPrimary({ model, messages, maxTokens = 4096, json = false, timeoutMs = 90_000 }: ChatOptions): Promise<string> {
   const key = process.env.NVIDIA_API_KEY
   if (!key) throw new NvidiaServiceError('NVIDIA_API_KEY is not configured.', 503)
   let lastStatus = 0
@@ -87,6 +87,72 @@ export async function nvidiaChat({ model, messages, maxTokens = 4096, json = fal
   }
 
   throw new NvidiaServiceError('NVIDIA service is temporarily unavailable.', lastStatus || 503)
+}
+
+async function geminiGenerate(messages: Message[], maxTokens: number, json = false) {
+  const key = process.env.GCP_API_KEY
+  if (!key) throw new NvidiaServiceError('Gemini fallback is not configured.', 503)
+  const contents = messages.filter(message => message.role !== 'system').map(message => ({
+    role: message.role === 'assistant' ? 'model' : 'user',
+    parts: (typeof message.content === 'string' ? [{ type: 'text', text: message.content }] : message.content).map(part => {
+      if (part.type === 'image_url' && part.image_url?.url) {
+        const match = part.image_url.url.match(/^data:(image\/[\w.+-]+);base64,(.+)$/)
+        if (match) return { inlineData: { mimeType: match[1], data: match[2] } }
+      }
+      return { text: part.text ?? '' }
+    }),
+  }))
+  const systemInstruction = messages.filter(message => message.role === 'system').map(message => typeof message.content === 'string' ? message.content : '').join('\n\n')
+  const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify({
+      contents,
+      ...(systemInstruction ? { systemInstruction: { parts: [{ text: systemInstruction }] } } : {}),
+      generationConfig: { maxOutputTokens: maxTokens, ...(json ? { responseMimeType: 'application/json' } : {}) },
+    }),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(90_000),
+  })
+  if (!response.ok) throw new NvidiaServiceError('Gemini fallback could not complete the request.', response.status)
+  const result = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }
+  const text = result.candidates?.[0]?.content?.parts?.map(part => part.text ?? '').join('') ?? ''
+  if (!text.trim()) throw new NvidiaServiceError('Gemini fallback returned no text.', 502)
+  return text
+}
+
+export async function nvidiaChat(options: ChatOptions): Promise<string> {
+  try {
+    return await nvidiaChatPrimary(options)
+  } catch (nvidiaError) {
+    try {
+      return await geminiGenerate(options.messages, options.maxTokens ?? 4096, options.json)
+    } catch {
+      if (nvidiaError instanceof Error) throw nvidiaError
+      throw new NvidiaServiceError('AI providers are temporarily unavailable.', 503)
+    }
+  }
+}
+
+export async function geminiGroundedSearch(prompt: string) {
+  const key = process.env.GCP_API_KEY
+  if (!key) throw new NvidiaServiceError('Topic-based generation requires the Gemini API key to be configured.', 503)
+  const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], tools: [{ googleSearch: {} }] }),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(90_000),
+  })
+  if (!response.ok) throw new NvidiaServiceError('Gemini web research could not complete the request.', response.status)
+  const result = await response.json() as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> }; groundingMetadata?: { groundingChunks?: Array<{ web?: { title?: string; uri?: string } }> } }>
+  }
+  const candidate = result.candidates?.[0]
+  const text = candidate?.content?.parts?.map(part => part.text ?? '').join('') ?? ''
+  const sources = (candidate?.groundingMetadata?.groundingChunks ?? []).flatMap(chunk => chunk.web?.uri ? [{ title: chunk.web.title ?? chunk.web.uri, uri: chunk.web.uri }] : [])
+  if (!text.trim() || !sources.length) throw new NvidiaServiceError('Gemini did not return grounded web sources for this topic. Try a more specific topic.', 502)
+  return { text, sources: Array.from(new Map(sources.map(source => [source.uri, source])).values()).slice(0, 8) }
 }
 
 export function extractJsonObject(content: string) {

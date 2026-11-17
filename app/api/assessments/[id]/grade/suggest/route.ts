@@ -38,7 +38,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Sign in required.' }, { status: 401 })
-  if (!process.env.NVIDIA_API_KEY) return NextResponse.json({ error: 'AI answer review is not configured.' }, { status: 503 })
+  if (!process.env.NVIDIA_API_KEY && !process.env.GCP_API_KEY) return NextResponse.json({ error: 'AI answer review is not configured.' }, { status: 503 })
   const parsed = requestSchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: 'Choose a valid student attempt and question.' }, { status: 400 })
   const { attemptId, questionId } = parsed.data

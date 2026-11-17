@@ -4,7 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { MODEL_IDS, nvidiaChat } from '@/lib/ai/nvidia'
 
 export const maxDuration = 300
-const MAX_PAGES = 12
+const MAX_PAGES = 30
 const PAGE_PROMPT = '<predict_bbox><predict_classes><output_markdown><predict_text_in_pic> Extract all readable educational content from this textbook page. Preserve headings, equations, table structure, exercise numbers and page language. Return the extracted content faithfully; do not summarize, answer questions, or add information not printed on the page.'
 
 async function extractPage(imageBytes: Uint8Array, contentType: string) {

@@ -17,7 +17,7 @@ export function ParseTextbookButton({ textbookId, status }: { textbookId: string
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Could not extract pages.')
       router.refresh()
-      const note = result.truncated ? ` First ${result.limit} pages were processed.` : ''
+      const note = result.truncated ? ` Only the first ${result.limit} of ${result.pageCount} pages were processed.` : ''
       setError(`${result.parsedPages} pages are ready for paper generation.${note}`)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not extract pages.')

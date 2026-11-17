@@ -1,5 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  experimental: { agentUpgrade: 'security' },
   serverExternalPackages: ['@napi-rs/canvas'],
   images: {
     unoptimized: true,

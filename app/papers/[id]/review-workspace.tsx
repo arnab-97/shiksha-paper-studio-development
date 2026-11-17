@@ -2,14 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertCircle, Check, CircleHelp, LoaderCircle, Save, Sparkles } from 'lucide-react'
+import { AlertCircle, Check, CircleHelp, LoaderCircle, Save, Sparkles, Trash2 } from 'lucide-react'
 
 type Paper = { id: string; title: string; board: string; class_level: number; subject: string; exam_type: string; total_marks: number; duration_minutes: number; status: string; question_count: number }
 type Textbook = { id: string; title: string; board: string; class_level: number; subject: string; medium: string; page_count: number; status: string }
 type Question = { id: string; question_text: string; question_type: string; options: unknown; correct_answer: string | null; explanation: string | null; marking_scheme: string | null; marks: number; difficulty: string; chapter: string | null; topic: string | null; source_page: number | null; learning_objective: string | null; approval_status: string; verification_status: string }
 const types = ['MCQ', 'Short answer', 'Long answer', 'True/False', 'Fill in the blank', 'Assertion-Reason', 'Match the following', 'Case-based']
 
-function PaperSourceUpload({ paper, onReady, onLibraryChange }: { paper: Paper; onReady: (textbook: Textbook) => void; onLibraryChange: () => void }) {
+function PaperSourceUpload({ paper, onReady, onLibraryChange, purpose = 'source' }: { paper: Paper; onReady: (textbook: Textbook) => void; onLibraryChange: () => void; purpose?: 'source' | 'question-paper' }) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [title, setTitle] = useState('')
   const [medium, setMedium] = useState('English')
@@ -45,7 +45,7 @@ function PaperSourceUpload({ paper, onReady, onLibraryChange }: { paper: Paper; 
       if (!parseResponse.ok || !parseResult.parsedPages) throw new Error(parseResult.error || 'No readable pages were extracted.')
       onReady({ ...result.textbook, board: paper.board, class_level: paper.class_level, subject: paper.subject, medium, page_count: parseResult.parsedPages, status: 'ready' })
       onLibraryChange()
-      setMessage(`${parseResult.parsedPages} readable pages extracted${parseResult.truncated ? ` (first ${parseResult.limit} of ${parseResult.pageCount} file pages)` : ''}. This source is selected for your paper.`)
+      setMessage(purpose === 'question-paper' ? `${parseResult.parsedPages} readable of ${parseResult.processedPages} processed PDF pages extracted${parseResult.truncated ? `; only the first ${parseResult.limit} of ${parseResult.pageCount} file pages were processed` : ''}. The PDF is ready to import as draft questions.` : `${parseResult.parsedPages} readable pages extracted${parseResult.truncated ? ` (first ${parseResult.limit} of ${parseResult.pageCount} file pages)` : ''}. This source is selected for your paper.`)
       setTitle('')
       setFile(null)
       if (fileInputRef.current) fileInputRef.current.value = ''
@@ -59,13 +59,13 @@ function PaperSourceUpload({ paper, onReady, onLibraryChange }: { paper: Paper; 
     }
   }
 
-  return <details className="source-upload"><summary>Or upload a PDF or page image for this paper</summary><div className="source-upload-form">
+  return <details className="source-upload"><summary>{purpose === 'question-paper' ? 'Upload an existing exam PDF' : 'Or upload a PDF or page image for this paper'}</summary><div className="source-upload-form">
     <label className="form-field">Document title <span className="student-edit-hint">Optional</span><input value={title} onChange={event => setTitle(event.target.value)} maxLength={160} placeholder="Uses the filename if left blank" /></label>
-    <label className="form-field">Textbook language<select value={medium} onChange={event => setMedium(event.target.value)}><option>English</option><option>Hindi</option><option>Bengali</option><option>Other</option></select></label>
-    <p className="source-upload-meta">This upload will be tagged {paper.board} · Class {paper.class_level} · {paper.subject} and extracted immediately.</p>
-    <label className="file-drop"><span><strong>Choose source file</strong><small>PDF, JPEG or PNG · up to 25 MB</small></span><input ref={fileInputRef} type="file" accept="application/pdf,image/jpeg,image/png" onChange={event => setFile(event.target.files?.[0] ?? null)} /></label>
+    <label className="form-field">{purpose === 'question-paper' ? 'PDF language' : 'Textbook language'}<select value={medium} onChange={event => setMedium(event.target.value)}><option>English</option><option>Hindi</option><option>Bengali</option><option>Other</option></select></label>
+    <p className="source-upload-meta">{purpose === 'question-paper' ? 'The private PDF will be extracted, then imported questions will remain unapproved until you review them.' : `This upload will be tagged ${paper.board} · Class ${paper.class_level} · ${paper.subject} and extracted immediately.`}</p>
+    <label className="file-drop"><span><strong>Choose source file</strong><small>{purpose === 'question-paper' ? 'PDF only · up to 25 MB' : 'PDF, JPEG or PNG · up to 25 MB'}</small></span><input ref={fileInputRef} type="file" accept={purpose === 'question-paper' ? 'application/pdf' : 'application/pdf,image/jpeg,image/png'} onChange={event => setFile(event.target.files?.[0] ?? null)} /></label>
     {message && <p className={isError ? 'upload-message error' : 'upload-message'} role={isError ? 'alert' : 'status'}>{message}</p>}
-    <button className="primary-button" type="button" onClick={upload} disabled={busy}>{busy ? 'Uploading and extracting…' : 'Upload and extract source'}</button>
+    <button className="primary-button" type="button" onClick={upload} disabled={busy}>{busy ? 'Uploading and extracting…' : purpose === 'question-paper' ? 'Upload and extract PDF' : 'Upload and extract source'}</button>
   </div></details>
 }
 
@@ -135,7 +135,9 @@ export function PaperReviewWorkspace({ paper, textbooks, initialQuestions }: { p
   const [blueprint, setBlueprint] = useState<Record<string, { count: number; marks: number }>>(() => Object.fromEntries(types.map(type => [type, { count: type === 'MCQ' ? 10 : 0, marks: type === 'MCQ' ? 1 : 2 }])))
   const [difficulty, setDifficulty] = useState({ easy: 30, moderate: 50, difficult: 20 })
   const questionCount = Object.values(blueprint).reduce((total, item) => total + item.count, 0)
-  const [creationMode, setCreationMode] = useState<'ai' | 'manual'>('ai')
+  const [creationMode, setCreationMode] = useState<'ai' | 'manual' | 'import'>('ai')
+  const [importSource, setImportSource] = useState<Textbook | null>(null)
+  const [importing, setImporting] = useState(false)
   const [generationMode, setGenerationMode] = useState<'textbook' | 'topic'>('textbook')
   const [topicPrompt, setTopicPrompt] = useState('')
   const [questions, setQuestions] = useState(initialQuestions)
@@ -182,6 +184,50 @@ export function PaperReviewWorkspace({ paper, textbooks, initialQuestions }: { p
     }
   }
 
+  async function importExistingQuestions() {
+    if (!importSource || importing || questions.length > 0) return
+    setImporting(true)
+    setMessage('')
+    setIsError(false)
+    try {
+      const response = await fetch(`/api/papers/${paper.id}/import-questions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ textbookId: importSource.id }),
+      })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || 'Questions could not be imported from this PDF.')
+      setMessage(`${result.importedCount} questions imported · ${result.totalMarks} total marks. Review the wording and marks; reject and remove any incorrect extraction before approval.${result.questionsWithoutAnswers ? ` ${result.questionsWithoutAnswers} have no printed answer key and will need manual grading after submission.` : ''} Then create an assessment and assign only the intended student in Online assessments.`)
+      router.refresh()
+    } catch (error) {
+      setIsError(true)
+      setMessage(error instanceof Error ? error.message : 'Questions could not be imported from this PDF.')
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  async function removeRejectedQuestion(questionId: string) {
+    if (!window.confirm('Remove this rejected question from the draft?')) return
+    setSaving(true)
+    setMessage('')
+    setIsError(false)
+    try {
+      const response = await fetch(`/api/papers/${paper.id}/questions`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ questionId }) })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || 'The rejected question could not be removed.')
+      setQuestions(current => current.filter(question => question.id !== questionId))
+      setDecisions(current => { const next = { ...current }; delete next[questionId]; return next })
+      setMessage(`Rejected question removed. Paper status: ${result.paperStatus}.`)
+      router.refresh()
+    } catch (error) {
+      setIsError(true)
+      setMessage(error instanceof Error ? error.message : 'The rejected question could not be removed.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   async function saveReview(decisionsOverride?: Array<{ id: string; status: 'approved' | 'rejected' | 'pending' }>) {
     const pendingDecisions = decisionsOverride ?? questions.filter(question => decisions[question.id] && question.approval_status !== decisions[question.id]).map(question => ({ id: question.id, status: decisions[question.id] }))
     if (!pendingDecisions.length) {
@@ -207,9 +253,9 @@ export function PaperReviewWorkspace({ paper, textbooks, initialQuestions }: { p
   }
 
   return <div className="review-layout">
-    <section className="blueprint-card"><div className="blueprint-title"><span className="blueprint-icon"><Sparkles size={17} /></span><div><h2>Create questions</h2><p>Generate a source-grounded draft or write questions yourself.</p></div></div>
-      <div className="creation-mode-switch" role="group" aria-label="Question creation method"><button type="button" className={creationMode === 'ai' ? 'creation-mode-active' : ''} aria-pressed={creationMode === 'ai'} onClick={() => setCreationMode('ai')}><Sparkles size={14} /> With AI</button><button type="button" className={creationMode === 'manual' ? 'creation-mode-active' : ''} aria-pressed={creationMode === 'manual'} onClick={() => setCreationMode('manual')}>Write manually</button></div>
-      {creationMode === 'ai' ? <form className="blueprint-form" onSubmit={generate}>
+    <section className="blueprint-card"><div className="blueprint-title"><span className="blueprint-icon"><Sparkles size={17} /></span><div><h2>Create questions</h2><p>Generate, import an exam PDF, or write questions yourself.</p></div></div>
+      <div className="creation-mode-switch" role="group" aria-label="Question creation method"><button type="button" className={creationMode === 'ai' ? 'creation-mode-active' : ''} aria-pressed={creationMode === 'ai'} onClick={() => setCreationMode('ai')}><Sparkles size={14} /> With AI</button><button type="button" className={creationMode === 'import' ? 'creation-mode-active' : ''} aria-pressed={creationMode === 'import'} onClick={() => setCreationMode('import')}>Import PDF</button><button type="button" className={creationMode === 'manual' ? 'creation-mode-active' : ''} aria-pressed={creationMode === 'manual'} onClick={() => setCreationMode('manual')}>Write manually</button></div>
+      {creationMode === 'import' ? <div className="blueprint-form"><p className="manual-intro">Import the questions already printed in an exam PDF. AI only transcribes the source; it does not invent missing questions or answer keys. Imported questions stay unapproved until you review them.</p>{questions.length > 0 ? <div className="blueprint-empty"><AlertCircle size={16} /><span>This paper already has questions. Create a new draft to import a complete PDF without duplicating or mixing questions.</span></div> : importSource ? <><p className="source-upload-meta">Selected PDF: {importSource.title} · {importSource.page_count} readable pages</p><button className="secondary-button" type="button" onClick={() => setImportSource(null)} disabled={importing}>Choose a different PDF</button><button className="primary-button generate-button" type="button" onClick={() => void importExistingQuestions()} disabled={importing}>{importing ? <><LoaderCircle size={15} className="spin" /> Importing questions…</> : 'Import existing questions'}</button></> : <PaperSourceUpload paper={paper} purpose="question-paper" onReady={textbook => setImportSource(textbook)} onLibraryChange={() => router.refresh()} />}</div> : creationMode === 'manual' ? <ManualQuestionForm paperId={paper.id} onSaved={count => { setMessage(`Manual question added. This paper now has ${count} questions, all awaiting review.`); setIsError(false); router.refresh() }} /> : <form className="blueprint-form" onSubmit={generate}>
         <label className="form-field">Question source<select value={generationMode} onChange={event => setGenerationMode(event.target.value as 'textbook' | 'topic')}><option value="textbook">Use a textbook or uploaded material</option><option value="topic">Research a topic online (no material)</option></select></label>
         {generationMode === 'textbook' ? <>
           <label className="form-field">Source textbook<select value={textbookId} onChange={event => setTextbookId(event.target.value)} required><option value="">Choose a matching source</option>{matchingTextbooks.map(textbook => <option value={textbook.id} key={textbook.id}>{textbook.title} · Class {textbook.class_level} · {textbook.subject} · {textbook.page_count} pages</option>)}</select></label>
@@ -221,14 +267,14 @@ export function PaperReviewWorkspace({ paper, textbooks, initialQuestions }: { p
         <div className="blueprint-note"><CircleHelp size={15} /><span>{generationMode === 'topic' ? 'Questions are grounded in current web research, with source links included for review.' : 'Generated questions cite extracted source pages.'} AI quality checks are a second pass, not a substitute for your review.</span></div>
         {message && <p className={isError ? 'form-error' : 'inline-success'} role={isError ? 'alert' : 'status'}>{message}</p>}
         <button className="primary-button generate-button" type="submit" disabled={generating || (generationMode === 'textbook' ? !textbookId : topicPrompt.trim().length < 4) || questionCount < 1 || questionCount > 30 || difficulty.easy + difficulty.moderate + difficulty.difficult !== 100}>{generating ? <><LoaderCircle size={15} className="spin" /> Analyzing source and drafting…</> : <><Sparkles size={15} /> Generate questions for review</>}</button>
-      </form> : <ManualQuestionForm paperId={paper.id} onSaved={count => { setMessage(`Manual question added. This paper now has ${count} questions, all awaiting review.`); setIsError(false); router.refresh() }} />}
+      </form>}
     </section>
     <section className="generated-section"><div className="generated-heading"><div><h2>Review questions</h2><p>{questions.length} questions · {questions.reduce((total, question) => total + Number(question.marks), 0)} / {paper.total_marks} marks · {questions.filter(question => question.approval_status === 'approved').length} approved · {questions.filter(question => question.approval_status === 'pending').length} awaiting review</p></div>{questions.length > 0 && <div className="review-bulk-actions">{questions.some(question => question.approval_status !== 'approved' || decisions[question.id] !== 'approved') && <button className="secondary-button" type="button" onClick={() => { const allApproved = questions.map(question => ({ id: question.id, status: 'approved' as const })); setDecisions(Object.fromEntries(questions.map(question => [question.id, 'approved']))); void saveReview(allApproved) }} disabled={saving}>{saving ? <LoaderCircle size={14} className="spin" /> : <Check size={14} />}Approve all {questions.length}</button>}<button className="primary-button" onClick={() => void saveReview()} disabled={saving}>{saving ? <LoaderCircle size={14} className="spin" /> : <Save size={14} />}{saving ? 'Saving…' : 'Save decisions'}</button></div>}</div>
       {message && <p className={`review-message ${isError ? 'form-error' : 'inline-success'}`} role={isError ? 'alert' : 'status'}>{message}</p>}
-      {!questions.length ? <div className="questions-empty"><span><CircleHelp size={18} /></span><strong>Your questions will appear here</strong><p>Generate questions with AI from a parsed source, or switch to manual mode to write your own.</p></div> : <div className="question-list">{questions.map((question, index) => {
+      {!questions.length ? <div className="questions-empty"><span><CircleHelp size={18} /></span><strong>Your questions will appear here</strong><p>Generate questions with AI, import an existing exam PDF, or switch to manual mode to write your own.</p></div> : <div className="question-list">{questions.map((question, index) => {
         const options = Array.isArray(question.options) ? question.options as Array<{ label?: string; text?: string }> : []
         const decision = decisions[question.id] ?? (question.approval_status === 'rejected' ? 'rejected' : 'approved')
-        return <article className="question-card" key={question.id}><div className="question-card-top"><span className="question-number">Q{index + 1}</span><span className="question-type-label">{question.question_type}</span><span className={`difficulty-label difficulty-${question.difficulty.toLowerCase()}`}>{question.difficulty}</span><span className="question-marks">{question.marks} {question.marks === 1 ? 'mark' : 'marks'}</span></div><p className="question-copy">{question.question_text}</p>{options.length > 0 && <ol className="answer-options">{options.map((option, optionIndex) => <li key={`${option.label ?? ''}-${optionIndex}`}><strong>{option.label ?? String.fromCharCode(65 + optionIndex)}.</strong> {option.text ?? ''}</li>)}</ol>}<div className="question-answer"><strong>Suggested answer</strong><p>{question.correct_answer || 'Not supplied'}</p>{question.explanation && <p>{question.explanation}</p>}{question.marking_scheme && <p><strong>Marking:</strong> {question.marking_scheme}</p>}</div><div className="question-meta"><span>{question.chapter || question.topic || 'Source aligned'}</span><span>Page {question.source_page ?? '—'}</span><span>{question.learning_objective || 'Learning objective unavailable'}</span></div><div className="question-review-bar"><span className={`status-pill status-${question.approval_status}`}>{question.approval_status.replace('_', ' ')}</span><div className="review-choice-group"><button type="button" className={`review-choice ${decision === 'approved' ? 'review-choice-approve' : ''}`} onClick={() => setDecisions(current => ({ ...current, [question.id]: 'approved' }))}><Check size={13} /> Approve</button><button type="button" className={`review-choice ${decision === 'rejected' ? 'review-choice-reject' : ''}`} onClick={() => setDecisions(current => ({ ...current, [question.id]: 'rejected' }))}>Reject</button><button type="button" className={`review-choice ${decision === 'pending' ? 'review-choice-pending' : ''}`} onClick={() => setDecisions(current => ({ ...current, [question.id]: 'pending' }))}>Keep pending</button></div></div></article>
+        return <article className="question-card" key={question.id}><div className="question-card-top"><span className="question-number">Q{index + 1}</span><span className="question-type-label">{question.question_type}</span><span className={`difficulty-label difficulty-${question.difficulty.toLowerCase()}`}>{question.difficulty}</span><span className="question-marks">{question.marks} {question.marks === 1 ? 'mark' : 'marks'}</span></div><p className="question-copy">{question.question_text}</p>{options.length > 0 && <ol className="answer-options">{options.map((option, optionIndex) => <li key={`${option.label ?? ''}-${optionIndex}`}><strong>{option.label ?? String.fromCharCode(65 + optionIndex)}.</strong> {option.text ?? ''}</li>)}</ol>}<div className="question-answer"><strong>Suggested answer</strong><p>{question.correct_answer || 'Not supplied'}</p>{question.explanation && <p>{question.explanation}</p>}{question.marking_scheme && <p><strong>Marking:</strong> {question.marking_scheme}</p>}</div><div className="question-meta"><span>{question.chapter || question.topic || 'Source aligned'}</span><span>Page {question.source_page ?? '—'}</span><span>{question.learning_objective || 'Learning objective unavailable'}</span></div><div className="question-review-bar"><span className={`status-pill status-${question.approval_status}`}>{question.approval_status.replace('_', ' ')}</span><div className="review-choice-group"><button type="button" className={`review-choice ${decision === 'approved' ? 'review-choice-approve' : ''}`} onClick={() => setDecisions(current => ({ ...current, [question.id]: 'approved' }))}><Check size={13} /> Approve</button><button type="button" className={`review-choice ${decision === 'rejected' ? 'review-choice-reject' : ''}`} onClick={() => setDecisions(current => ({ ...current, [question.id]: 'rejected' }))}>Reject</button><button type="button" className={`review-choice ${decision === 'pending' ? 'review-choice-pending' : ''}`} onClick={() => setDecisions(current => ({ ...current, [question.id]: 'pending' }))}>Keep pending</button></div>{question.approval_status === 'rejected' && decision === 'rejected' && <button type="button" className="review-choice review-choice-reject" onClick={() => void removeRejectedQuestion(question.id)} disabled={saving} aria-label={`Remove rejected question ${index + 1}`}><Trash2 size={13} /> Remove</button>}</div></article>
       })}</div>}
     </section>
   </div>

@@ -1,6 +1,7 @@
 'use client'
 
 import { useActionState, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { BookOpen, BookOpenCheck, Boxes, BrainCircuit, Check, ChevronDown, CircleHelp, Clock3, FileCheck2, FilePlus2, FileText, GraduationCap, LayoutDashboard, Library, LogOut, Menu, Plus, Search, Settings2, ShieldCheck, Sparkles, Users, X } from 'lucide-react'
 import { createPaper, createStudent, deleteStudent, resetStudentPassword, setStudentActive, signOut, updateStudent } from './actions'
@@ -54,7 +55,9 @@ function CreatePaperForm({ onClose }: { onClose: () => void }) {
 function ArrowIcon() { return <span aria-hidden="true">→</span> }
 
 export function EducatorWorkspace({ email, papers, textbooks, students, studentsCount, assessmentsCount, assessments }: Props) {
-  const [active, setActive] = useState('Overview')
+  const searchParams = useSearchParams()
+  const requestedSection = searchParams.get('section')
+  const [active, setActive] = useState(() => navigation.some(item => item.label === requestedSection) ? requestedSection! : 'Overview')
   const [modalOpen, setModalOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const firstName = email.split('@')[0].split(/[._-]/)[0]

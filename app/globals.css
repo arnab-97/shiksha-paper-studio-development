@@ -177,7 +177,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .student-table td { height: auto; min-height: 55px; }
 .assessment-management { display: grid; gap: 14px; }
 .assessment-create-form { display: grid; grid-template-columns: minmax(180px, 1.2fr) minmax(180px, 1.2fr) minmax(150px, .8fr) minmax(150px, .8fr) auto; align-items: end; gap: 11px; }
-.assessment-create-form .form-error, .assessment-success { grid-column: 1 / -1; }
+  .create-student-assessment { min-height: auto; margin-top: 18px; }
+  .create-student-assessment .assessment-create-form { display: flex; flex-direction: column; align-items: stretch; gap: 11px; }
+  .assessment-window-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
+  .assessment-create-form .form-error, .assessment-success { grid-column: 1 / -1; }
 .assessment-success { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: #3e795e; font-size: 10px; }
 .assessment-notice { display: flex; align-items: flex-start; gap: 9px; padding: 12px; border: 1px solid #e7edf4; border-radius: 9px; color: #778697; background: #fafbfd; font-size: 10px; line-height: 1.55; }
 .assessment-notice svg { flex: 0 0 auto; color: #6488b0; }
@@ -268,7 +271,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .grading-controls input { height: 34px; width: 100%; padding: 0 9px; border: 1px solid #e2e7ed; border-radius: 7px; color: #34485e; font-size: 10px; }
 .grading-submit-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 13px; color: #718475; font-size: 9px; }
 @media (max-width: 850px) { .assessment-create-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .assessment-create-form > button { min-height: 37px; } .assessment-student-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 640px) { .assessment-create-form, .assessment-code-form, .student-code-form { grid-template-columns: 1fr; } .assessment-student-options, .student-assessment-grid { grid-template-columns: 1fr; } .assessment-card-actions { align-items: flex-start; flex-direction: column; } .student-portal-header { padding: 0 14px; } .student-portal-content { padding: 27px 14px 45px; } .student-portal-header > div { gap: 8px; } .student-greeting { display: none; } .quiz-content { padding: 21px 13px 42px; } .quiz-title-row { align-items: flex-start; flex-direction: column; } .quiz-submit-row { align-items: flex-start; flex-direction: column; } .grading-question { grid-template-columns: 1fr; } .student-result-card { align-items: flex-start; flex-wrap: wrap; } .student-result-card > strong { margin-left: 46px; } }
+@media (max-width: 640px) { .assessment-create-form, .assessment-code-form, .student-code-form, .assessment-window-fields { grid-template-columns: 1fr; } .assessment-student-options, .student-assessment-grid { grid-template-columns: 1fr; } .assessment-card-actions { align-items: flex-start; flex-direction: column; } .student-portal-header { padding: 0 14px; } .student-portal-content { padding: 27px 14px 45px; } .student-portal-header > div { gap: 8px; } .student-greeting { display: none; } .quiz-content { padding: 21px 13px 42px; } .quiz-title-row { align-items: flex-start; flex-direction: column; } .quiz-submit-row { align-items: flex-start; flex-direction: column; } .grading-question { grid-template-columns: 1fr; } .student-result-card { align-items: flex-start; flex-wrap: wrap; } .student-result-card > strong { margin-left: 46px; } }
 
 .student-table .secondary-button:disabled, .student-table .text-button:disabled { opacity: .55; cursor: wait; }
 @media (max-width: 1100px) { .student-create-form { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -395,7 +398,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .blueprint-title h2, .generated-heading h2 { margin: 0; color: #2b3f54; font-size: 13px; font-weight: 650; }
 .blueprint-title p, .generated-heading p { margin: 4px 0 0; color: #8a96a4; font-size: 9px; }
 .blueprint-form { display: flex; flex-direction: column; gap: 12px; }
-.creation-mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 0 0 14px; padding: 4px; border: 1px solid #e7ecf1; border-radius: 9px; background: #f7f9fb; }
+.creation-mode-switch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 0 0 14px; padding: 4px; border: 1px solid #e7ecf1; border-radius: 9px; background: #f7f9fb; }
 .creation-mode-switch button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; border: 0; border-radius: 6px; color: #738194; background: transparent; font: inherit; font-size: 9px; font-weight: 600; cursor: pointer; }
 .creation-mode-switch .creation-mode-active { color: #3b70b2; background: #fff; box-shadow: 0 1px 4px #20354a14; }
 .manual-intro { margin: 0; color: #778596; font-size: 9px; line-height: 1.55; }

@@ -28,7 +28,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   let hasManualQuestions = false
   for (const question of questions ?? []) {
     const response = responses?.find(item => item.question_id === question.id)
-    const type = question.question_type.toLowerCase().replace(/[ -]/g, '_')
+    const type = question.question_type.toLowerCase().replace(/[ /-]/g, '_')
     const automatic = ['multiple_choice', 'mcq', 'true_false', 'truefalse', 'fill_in_the_blank', 'fill_blank'].includes(type)
     if (!automatic || question.correct_answer === null) {
       hasManualQuestions = true

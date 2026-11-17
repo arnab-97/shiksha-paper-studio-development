@@ -19,6 +19,7 @@ const manualQuestionSchema = z.object({
 const reviewSchema = z.object({
   decisions: z.array(z.object({ id: z.string().uuid(), status: z.enum(['approved', 'rejected', 'pending']) })).min(1).max(200),
 }).refine(value => new Set(value.decisions.map(decision => decision.id)).size === value.decisions.length, { message: 'Question IDs must be unique.' })
+const deleteSchema = z.object({ questionId: z.string().uuid() })
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id: paperId } = await context.params
@@ -105,4 +106,34 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   if (paperError) return NextResponse.json({ error: 'Review decisions were saved, but the paper state could not be updated.' }, { status: 500 })
 
   return NextResponse.json({ saved: parsed.data.decisions.length, paperStatus, marksTotal, targetMarks: marksTotal, marksComplete: true })
+}
+
+export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
+  const { id: paperId } = await context.params
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Sign in required.' }, { status: 401 })
+  const parsed = deleteSchema.safeParse(await request.json().catch(() => null))
+  if (!parsed.success) return NextResponse.json({ error: 'Choose a rejected question to remove.' }, { status: 400 })
+
+  const { data: paper, error: paperError } = await supabase.from('question_papers').select('id,status').eq('id', paperId).eq('owner_id', user.id).maybeSingle()
+  if (paperError || !paper) return NextResponse.json({ error: 'The selected paper was not found.' }, { status: 404 })
+  if (paper.status === 'approved' || paper.status === 'published') return NextResponse.json({ error: 'Finalized papers cannot be changed.' }, { status: 409 })
+
+  const { data: question, error: questionError } = await supabase.from('questions').select('id,approval_status').eq('id', parsed.data.questionId).eq('paper_id', paperId).eq('owner_id', user.id).maybeSingle()
+  if (questionError || !question) return NextResponse.json({ error: 'The question was not found.' }, { status: 404 })
+  if (question.approval_status !== 'rejected') return NextResponse.json({ error: 'Only a question already marked rejected can be removed.' }, { status: 409 })
+
+  const { error: deleteError } = await supabase.from('questions').delete().eq('id', question.id).eq('paper_id', paperId).eq('owner_id', user.id)
+  if (deleteError) return NextResponse.json({ error: 'The rejected question could not be removed.' }, { status: 500 })
+  const { data: remaining, error: remainingError } = await supabase.from('questions').select('approval_status,marks').eq('paper_id', paperId).eq('owner_id', user.id)
+  if (remainingError) return NextResponse.json({ error: 'The question was removed, but paper totals could not be refreshed.' }, { status: 500 })
+
+  const marksTotal = (remaining ?? []).reduce((total, item) => total + Number(item.marks), 0)
+  const allApproved = Boolean(remaining?.length) && remaining!.every(item => item.approval_status === 'approved')
+  const paperStatus = allApproved ? 'approved' : remaining?.length ? 'review' : 'draft'
+  const { error: updateError } = await supabase.from('question_papers').update({ question_count: remaining?.length ?? 0, total_marks: marksTotal, status: paperStatus, updated_at: new Date().toISOString() }).eq('id', paperId).eq('owner_id', user.id)
+  if (updateError) return NextResponse.json({ error: 'The question was removed, but the paper status could not be updated.' }, { status: 500 })
+
+  return NextResponse.json({ deleted: true, questionCount: remaining?.length ?? 0, paperStatus, marksTotal })
 }

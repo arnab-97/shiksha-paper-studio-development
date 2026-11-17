@@ -37,6 +37,51 @@ export async function createAssessment(_state: { error?: string; success?: boole
   return { success: true }
 }
 
+export async function createStudentAssessment(_state: { error?: string; success?: boolean; assessmentId?: string; studentName?: string }, formData: FormData) {
+  const { supabase, user } = await educator()
+  const paperId = String(formData.get('paper_id') ?? '')
+  const studentId = String(formData.get('student_id') ?? '')
+  const title = String(formData.get('title') ?? '').trim()
+  const startsAtValue = String(formData.get('starts_at') ?? '')
+  const endsAtValue = String(formData.get('ends_at') ?? '')
+  const startsAt = startsAtValue ? new Date(startsAtValue) : null
+  const endsAt = endsAtValue ? new Date(endsAtValue) : null
+
+  if (!uuidPattern.test(paperId) || !uuidPattern.test(studentId) || title.length < 2 || title.length > 160) return { error: 'Choose a student and enter a valid exam title.' }
+  if ((startsAt && (!Number.isFinite(startsAt.getTime()) || startsAt.getTime() <= Date.now())) || (endsAt && (!Number.isFinite(endsAt.getTime()) || endsAt.getTime() <= Date.now())) || (startsAt && endsAt && startsAt >= endsAt)) return { error: 'Choose a valid future exam window.' }
+
+  const { data: paper } = await supabase.from('question_papers').select('id,status,class_level').eq('id', paperId).eq('owner_id', user.id).maybeSingle()
+  if (!paper || paper.status !== 'approved') return { error: 'Approve the paper and all its questions before creating an exam.' }
+  const [{ count: approvedCount, error: questionError }, { data: student }] = await Promise.all([
+    supabase.from('questions').select('id', { count: 'exact', head: true }).eq('paper_id', paperId).eq('owner_id', user.id).eq('approval_status', 'approved'),
+    supabase.from('students').select('id,full_name,class_level,is_active').eq('id', studentId).eq('owner_id', user.id).maybeSingle(),
+  ])
+  if (questionError || !approvedCount) return { error: 'This paper needs approved questions before it can become an exam.' }
+  if (!student?.is_active || Number(student.class_level) !== Number(paper.class_level)) return { error: 'Choose an active student in this paper’s class.' }
+
+  const { data: assessment, error: assessmentError } = await supabase.from('assessments').insert({
+    owner_id: user.id,
+    paper_id: paperId,
+    title,
+    mode: 'online',
+    status: 'draft',
+    starts_at: startsAt?.toISOString() ?? null,
+    ends_at: endsAt?.toISOString() ?? null,
+  }).select('id').single()
+  if (assessmentError || !assessment) return { error: 'The exam draft could not be created. Please try again.' }
+
+  const { error: assignmentError } = await supabase.from('assessment_assignments').insert({ assessment_id: assessment.id, student_id: student.id, assigned_by: user.id })
+  if (assignmentError) {
+    const { error: rollbackError } = await supabase.from('assessments').delete().eq('id', assessment.id).eq('owner_id', user.id)
+    revalidatePath('/')
+    return { error: rollbackError ? 'The student assignment failed and the draft could not be removed. Find it in Online assessments and retry the assignment.' : 'The exam could not be assigned to this student. No draft was kept; please retry.' }
+  }
+
+  revalidatePath('/')
+  revalidatePath(`/papers/${paperId}`)
+  return { success: true, assessmentId: assessment.id, studentName: student.full_name }
+}
+
 export async function createAssessmentAccessCode(_state: { error?: string; code?: string; assessmentId?: string }, formData: FormData) {
   const { supabase, user } = await educator()
   const assessmentId = String(formData.get('assessment_id') ?? '')

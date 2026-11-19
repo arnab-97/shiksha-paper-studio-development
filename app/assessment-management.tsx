@@ -24,12 +24,13 @@ function CreateAssessmentForm({ papers }: { papers: Paper[] }) {
   </form>
 }
 
-function AccessCodeForm({ assessmentId }: { assessmentId: string }) {
+function AccessCodeForm({ assessmentId, title }: { assessmentId: string; title: string }) {
   const [state, action, pending] = useActionState<{ error?: string; code?: string; assessmentId?: string }, FormData>(createAssessmentAccessCode, {})
   const [copied, setCopied] = useState(false)
   async function copyCode() {
     if (!state.code) return
-    await navigator.clipboard.writeText(state.code)
+    const shareMessage = `Hello! Your online assessment is ready.\n\nAssessment: ${title}\nAccess code: ${state.code}\n\nOpen your student dashboard: ${typeof window !== 'undefined' ? window.location.origin : ''}/student/assessments\nSign in, select this assessment, and enter the access code to begin. Please complete it during the assigned time window.`
+    await navigator.clipboard.writeText(shareMessage)
     setCopied(true)
   }
   return <form action={action} className="assessment-code-form">
@@ -37,7 +38,7 @@ function AccessCodeForm({ assessmentId }: { assessmentId: string }) {
     <label className="form-field"><span>Code expiry <small>Optional</small></span><input name="expires_at" type="datetime-local" /></label>
     <button className="secondary-button" type="submit" disabled={pending}><KeyRound size={14} />{pending ? 'Generating…' : 'Generate / rotate code'}</button>
     {state.error && <p className="form-error" role="alert">{state.error}</p>}
-    {state.code && <div className="assessment-code-reveal" role="status"><div><strong>Copy this code now</strong><span>It is shown once. Rotating it invalidates the previous code.</span></div><code>{state.code}</code><button className="icon-button" type="button" onClick={copyCode} aria-label="Copy access code"><Clipboard size={15} /></button>{copied && <span className="sr-only">Copied</span>}</div>}
+    {state.code && <div className="assessment-code-reveal" role="status"><div><strong>Copy this code now</strong><span>It is shown once. Rotating it invalidates the previous code.</span></div><code>{state.code}</code><button className="secondary-button share-assessment-button" type="button" onClick={copyCode}><Clipboard size={14} />{copied ? 'Message copied' : 'Copy student message'}</button><p className="assessment-share-preview">Hello! Your online assessment is ready: {title}. Sign in at your student dashboard, select this assessment, and enter access code <strong>{state.code}</strong>.</p></div>}
   </form>
 }
 
@@ -74,7 +75,7 @@ export function AssessmentManagement({ assessments, papers, students }: { assess
     <section className="module-card"><div className="section-heading"><div><h2>Create an online assessment</h2><p>Only educator-approved papers can be scheduled, assigned and shared.</p></div></div><CreateAssessmentForm papers={papers.filter(paper => paper.status === 'approved')} /></section>
     {assessments.length ? assessments.map(assessment => <article className="module-card assessment-card" key={assessment.id}>
       <div className="assessment-card-heading"><div><span className="eyebrow">ONLINE ASSESSMENT</span><h2>{assessment.title}</h2><p>{assessment.assignment_count} assigned · {assessment.attempts_count} attempts</p></div><span className={`status-pill status-${assessment.status}`}>{assessment.status}</span></div>
-      {assessment.status !== 'closed' && <AccessCodeForm assessmentId={assessment.id} />}
+      {assessment.status !== 'closed' && <AccessCodeForm assessmentId={assessment.id} title={assessment.title} />}
       <AssignmentForm assessment={assessment} students={students} readOnly={assessment.status === 'closed'} />
       <div className="assessment-card-actions">
         {assessment.status === 'draft' && <form action={async formData => { await publishAssessment(formData); router.refresh() }}><input type="hidden" name="assessment_id" value={assessment.id} /><button className="primary-button" type="submit" disabled={assessment.assignment_count === 0} title={assessment.assignment_count === 0 ? 'Assign students before publishing.' : undefined}>Publish to assigned students</button></form>}

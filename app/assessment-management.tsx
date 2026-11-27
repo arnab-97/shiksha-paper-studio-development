@@ -3,12 +3,13 @@
 import { useActionState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { Check, Clipboard, FileCheck2, KeyRound, Plus, Printer, Users } from 'lucide-react'
+import { Check, Clipboard, FileCheck2, FileUp, KeyRound, Plus, Printer, Users } from 'lucide-react'
 import { assignStudents, closeAssessment, createAssessment, createAssessmentAccessCode, publishAssessment, releaseAssessmentResults } from './assessment-actions'
+import { AssessmentSourcePdfUpload } from './assessment-source-pdf-upload'
 
 type Paper = { id: string; title: string; class_level: number; status: string }
 type Student = { id: string; full_name: string; student_id: string; class_level: number; section: string; is_active: boolean }
-type Assessment = { id: string; title: string; paper_id: string; status: string; starts_at: string | null; ends_at: string | null; access_code_expires_at: string | null; results_released: boolean; assignment_count: number; assigned_student_ids: string[]; attempts_count: number; paper_class_level: number | null }
+type Assessment = { id: string; title: string; paper_id: string; status: string; starts_at: string | null; ends_at: string | null; access_code_expires_at: string | null; results_released: boolean; question_pdf_path: string | null; assignment_count: number; assigned_student_ids: string[]; attempts_count: number; paper_class_level: number | null }
 
 function CreateAssessmentForm({ papers }: { papers: Paper[] }) {
   const [state, action, pending] = useActionState<{ error?: string; success?: boolean }, FormData>(createAssessment, {})
@@ -75,6 +76,7 @@ export function AssessmentManagement({ assessments, papers, students }: { assess
     <section className="module-card"><div className="section-heading"><div><h2>Create an online assessment</h2><p>Only educator-approved papers can be scheduled, assigned and shared.</p></div></div><CreateAssessmentForm papers={papers.filter(paper => paper.status === 'approved')} /></section>
     {assessments.length ? assessments.map(assessment => <article className="module-card assessment-card" key={assessment.id}>
       <div className="assessment-card-heading"><div><span className="eyebrow">ONLINE ASSESSMENT</span><h2>{assessment.title}</h2><p>{assessment.assignment_count} assigned · {assessment.attempts_count} attempts</p></div><span className={`status-pill status-${assessment.status}`}>{assessment.status}</span></div>
+      <AssessmentSourcePdfUpload assessmentId={assessment.id} hasPdf={Boolean(assessment.question_pdf_path)} allowUpload={assessment.status !== 'closed'} />
       {assessment.status !== 'closed' && <AccessCodeForm assessmentId={assessment.id} title={assessment.title} />}
       <AssignmentForm assessment={assessment} students={students} readOnly={assessment.status === 'closed'} />
       <div className="assessment-card-actions">

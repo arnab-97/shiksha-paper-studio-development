@@ -11,7 +11,7 @@ export default async function Page() {
     supabase.from('question_papers').select('id,title,subject,class_level,total_marks,status,question_count,created_at').order('created_at', { ascending: false }).limit(8),
     supabase.from('textbooks').select('id,title,subject,class_level,status,page_count,created_at').order('created_at', { ascending: false }),
     supabase.from('students').select('id,student_id,full_name,class_level,section,email,is_active,created_at').order('class_level').order('section').order('full_name'),
-    supabase.from('assessments').select('id,title,paper_id,status,starts_at,ends_at,access_code_expires_at,results_released,created_at', { count: 'exact' }).order('created_at', { ascending: false }),
+    supabase.from('assessments').select('id,title,paper_id,status,starts_at,ends_at,access_code_expires_at,results_released,created_at,question_pdf_path', { count: 'exact' }).order('created_at', { ascending: false }),
   ])
 
   const assessmentIds = (assessments.data ?? []).map(assessment => assessment.id)

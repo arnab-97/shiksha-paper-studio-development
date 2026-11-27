@@ -565,7 +565,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .print-answer-lines { display: grid; gap: 14px; margin: 8px 0 0 34px; }
 .print-answer-lines span { display: block; height: 9px; border-bottom: 1px solid #d6dbe1; }
 .printable-footer { margin-top: 26px; padding-top: 10px; border-top: 1px solid #d8dee5; color: #718094; text-align: center; font-size: 9px; }
-@media (max-width: 650px) { .grading-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .printable-assessment-page { padding: 10px; } .printable-assessment { min-height: auto; padding: 28px 20px; } .printable-meta { flex-wrap: wrap; justify-content: flex-start; } .print-student-details { grid-template-columns: repeat(2, minmax(0, 1fr)); } .print-options { grid-template-columns: 1fr; } .quiz-header-actions { gap: 5px; } .quiz-print-button { padding: 0 7px; } }
+@media (max-width: 650px) { .grading-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .printable-assessment-page { padding: 10px; } .printable-assessment { min-height: auto; padding: 28px 20px; } .printable-meta { flex-wrap: wrap; justify-content: flex-start; } .print-student-details { grid-template-columns: repeat(2, minmax(0, 1fr)); } .print-options { grid-template-columns: 1fr; } .quiz-header { height: auto; min-height: 60px; padding: 8px 12px; gap: 8px; } .quiz-header-actions { max-width: 75%; flex-wrap: wrap; justify-content: flex-end; gap: 5px; } .quiz-print-button { min-height: 31px; padding: 0 7px; font-size: 8px; } }
 @media print {
   @page { size: A4; margin: 16mm; }
   body, .student-quiz-page, .printable-assessment-page { background: #fff !important; }

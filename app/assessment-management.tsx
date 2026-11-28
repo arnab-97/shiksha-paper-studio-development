@@ -2,7 +2,7 @@
 
 import { useActionState } from 'react'
 import { useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import { Check, Clipboard, FileCheck2, FileUp, KeyRound, Plus, Printer, Users } from 'lucide-react'
 import { assignStudents, closeAssessment, createAssessment, createAssessmentAccessCode, publishAssessment, releaseAssessmentResults } from './assessment-actions'
 import { AssessmentSourcePdfUpload } from './assessment-source-pdf-upload'
@@ -10,6 +10,22 @@ import { AssessmentSourcePdfUpload } from './assessment-source-pdf-upload'
 type Paper = { id: string; title: string; class_level: number; status: string }
 type Student = { id: string; full_name: string; student_id: string; class_level: number; section: string; is_active: boolean }
 type Assessment = { id: string; title: string; paper_id: string; status: string; starts_at: string | null; ends_at: string | null; access_code_expires_at: string | null; results_released: boolean; question_pdf_path: string | null; assignment_count: number; assigned_student_ids: string[]; attempts_count: number; paper_class_level: number | null }
+
+function ReleaseResultsForm({ assessmentId }: { assessmentId: string }) {
+  const router = useRouter()
+  const [pending, startTransition] = useTransition()
+  const [message, setMessage] = useState('')
+  return <form action={formData => startTransition(async () => {
+    setMessage('')
+    const result = await releaseAssessmentResults(formData)
+    setMessage(result.error ?? (result.success ? 'Results released to students.' : 'Results could not be released.'))
+    if (result.success) router.refresh()
+  })}>
+    <input type="hidden" name="assessment_id" value={assessmentId} />
+    <button className="secondary-button" type="submit" disabled={pending}>{pending ? 'Releasing…' : 'Release results'}</button>
+    {message && <p className={message.startsWith('Results released') ? 'assessment-success' : 'form-error'} role={message.startsWith('Results released') ? 'status' : 'alert'}>{message}</p>}
+  </form>
+}
 
 function CreateAssessmentForm({ papers }: { papers: Paper[] }) {
   const [state, action, pending] = useActionState<{ error?: string; success?: boolean }, FormData>(createAssessment, {})
@@ -84,7 +100,7 @@ export function AssessmentManagement({ assessments, papers, students }: { assess
         {(assessment.status === 'live' || assessment.status === 'scheduled') && <form action={async formData => { await closeAssessment(formData); router.refresh() }}><input type="hidden" name="assessment_id" value={assessment.id} /><button className="secondary-button" type="submit">{assessment.status === 'scheduled' ? 'Cancel scheduled assessment' : 'Close assessment'}</button></form>}
         <a className="secondary-button" href={`/assessments/${assessment.id}/paper`}><Printer size={14} /> Print / Save exam PDF</a>
         <a className="text-button" href={`/assessments/${assessment.id}/results`}>Review attempts <span aria-hidden="true">→</span></a>
-        {assessment.status === 'closed' && !assessment.results_released && <form action={async formData => { await releaseAssessmentResults(formData); router.refresh() }}><input type="hidden" name="assessment_id" value={assessment.id} /><button className="secondary-button" type="submit">Release results</button></form>}
+        {assessment.status === 'closed' && !assessment.results_released && <ReleaseResultsForm assessmentId={assessment.id} />}
         {assessment.results_released && <span className="assessment-success"><Check size={14} /> Results released</span>}
       </div>
     </article>) : <section className="module-empty"><span className="empty-icon"><FileCheck2 size={20} /></span><h3>No online assessments yet</h3><p>Create a draft from an approved paper, assign the class, generate a code, then publish. Access codes are stored as hashes and shown only once.</p></section>}

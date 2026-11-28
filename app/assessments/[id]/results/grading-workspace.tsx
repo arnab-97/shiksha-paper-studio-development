@@ -59,9 +59,13 @@ export function GradingWorkspace({ assessmentId, questions, attempts, analysis }
       setStatus(previous => ({ ...previous, [attempt.id]: 'Check marks and try again.' }))
       return
     }
-    const response = await fetch(`/api/assessments/${assessmentId}/grade`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ attemptId: attempt.id, grades: payload }) })
-    const result = await response.json().catch(() => ({}))
-    setStatus(previous => ({ ...previous, [attempt.id]: response.ok ? `Saved · ${result.score} marks${result.complete ? ' · grading complete' : ' · more answers need grading'}` : result.error ?? 'Could not save grades.' }))
+    try {
+      const response = await fetch(`/api/assessments/${assessmentId}/grade`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ attemptId: attempt.id, grades: payload }) })
+      const result = await response.json().catch(() => ({}))
+      setStatus(previous => ({ ...previous, [attempt.id]: response.ok ? `Saved · ${result.score} marks${result.complete ? ' · grading complete' : ' · more answers need grading'}` : result.error ?? 'Could not save grades.' }))
+    } catch {
+      setStatus(previous => ({ ...previous, [attempt.id]: 'Connection problem: grades were not confirmed as saved. Check your connection and retry.' }))
+    }
   }
 
   if (!attempts.length) return <div className="module-empty"><h3>No student attempts yet</h3><p>Attempts appear after assigned students start the assessment.</p></div>

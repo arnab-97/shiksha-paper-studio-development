@@ -21,28 +21,40 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   ])
   if (!assessment || !attempt || !['submitted', 'evaluated'].includes(attempt.status)) return NextResponse.json({ error: 'Attempt not found or not ready for grading.' }, { status: 404 })
   const ids = parsed.data.grades.map(item => item.questionId)
-  const [{ data: questions }, { data: existingResponses }] = await Promise.all([
+  const [{ data: questions }, { data: existingResponses, error: responseLookupError }] = await Promise.all([
     supabase.from('questions').select('id,marks').eq('paper_id', assessment.paper_id).eq('owner_id', user.id).eq('approval_status', 'approved').in('id', ids),
-    supabase.from('student_responses').select('id,question_id,response').eq('attempt_id', attempt.id).in('question_id', ids),
+    supabase.from('student_responses').select('id,question_id').eq('attempt_id', attempt.id).in('question_id', ids),
   ])
+  if (responseLookupError) {
+    console.error('[grading] Could not load response rows for grading:', responseLookupError)
+    return NextResponse.json({ error: 'Could not load this attempt’s saved answers. Refresh and try again.' }, { status: 500 })
+  }
   if ((questions?.length ?? 0) !== ids.length) return NextResponse.json({ error: 'One or more questions are not in this assessment.' }, { status: 400 })
   const questionById = new Map((questions ?? []).map(question => [question.id, question]))
   if (parsed.data.grades.some(item => item.awardedMarks > Number(questionById.get(item.questionId)?.marks ?? 0))) return NextResponse.json({ error: 'Awarded marks cannot exceed the question maximum.' }, { status: 400 })
 
   const savedAt = new Date().toISOString()
-  const responseByQuestion = new Map((existingResponses ?? []).map(response => [response.question_id, response.response]))
-  const { error: gradeSaveError } = await supabase.from('student_responses').upsert(
-    parsed.data.grades.map(grade => ({
-      attempt_id: attempt.id,
-      question_id: grade.questionId,
-      response: responseByQuestion.get(grade.questionId) ?? null,
-      awarded_marks: grade.awardedMarks,
-      feedback: grade.feedback ?? null,
-      updated_at: savedAt,
-    })),
-    { onConflict: 'attempt_id,question_id' },
-  )
-  if (gradeSaveError) return NextResponse.json({ error: 'Grades could not be saved. No grade changes were applied.' }, { status: 500 })
+  const responseIdByQuestion = new Map((existingResponses ?? []).map(response => [response.question_id, response.id]))
+  const gradesToInsert: Array<{ attempt_id: string; question_id: string; awarded_marks: number; feedback: string | null; updated_at: string }> = []
+  for (const grade of parsed.data.grades) {
+    const responseId = responseIdByQuestion.get(grade.questionId)
+    if (!responseId) {
+      gradesToInsert.push({ attempt_id: attempt.id, question_id: grade.questionId, awarded_marks: grade.awardedMarks, feedback: grade.feedback ?? null, updated_at: savedAt })
+      continue
+    }
+    const { error: updateError } = await supabase.from('student_responses').update({ awarded_marks: grade.awardedMarks, feedback: grade.feedback ?? null, updated_at: savedAt }).eq('id', responseId).eq('attempt_id', attempt.id)
+    if (updateError) {
+      console.error('[grading] Could not update an existing response grade:', updateError)
+      return NextResponse.json({ error: 'A saved grade could not be updated. Refresh the page and try again.' }, { status: 500 })
+    }
+  }
+  if (gradesToInsert.length) {
+    const { error: insertError } = await supabase.from('student_responses').insert(gradesToInsert)
+    if (insertError) {
+      console.error('[grading] Could not create missing response grade rows:', insertError)
+      return NextResponse.json({ error: 'A grade could not be saved for an unanswered question. Refresh the page and try again.' }, { status: 500 })
+    }
+  }
 
   const [{ data: allQuestions }, { data: allResponses }] = await Promise.all([
     supabase.from('questions').select('id').eq('paper_id', assessment.paper_id).eq('owner_id', user.id).eq('approval_status', 'approved'),

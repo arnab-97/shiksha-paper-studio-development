@@ -8,7 +8,7 @@ import { ArrowRight, BookOpenCheck, Eye, EyeOff, ShieldCheck } from 'lucide-reac
 
 export default function LoginPage() {
   const router = useRouter()
-  const [email, setEmail] = useState('arnabmanna203@gmail.com')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
@@ -34,9 +34,13 @@ export default function LoginPage() {
       <section className="login-story">
         <div className="brand-lockup light-brand"><span className="brand-symbol"><BookOpenCheck size={20} /></span><span>shiksha<span className="brand-muted">.studio</span></span></div>
         <div className="story-copy">
-          <span className="eyebrow light-eyebrow">MADE FOR THE CLASSROOM</span>
-          <h1>More time teaching.<br /><em>Less time formatting.</em></h1>
-          <p>A thoughtful workspace for creating, reviewing and sharing assessments grounded in your curriculum.</p>
+          <span className="eyebrow light-eyebrow">THE EDUCATOR WORKSPACE</span>
+          <h1>Thoughtful assessments.<br /><em>Without the busywork.</em></h1>
+          <p>Build review-ready exams from the curriculum you trust.</p>
+        </div>
+        <div className="story-preview" aria-label="Designed for educators">
+          <div><span><BookOpenCheck size={16} /></span><span><strong>Curriculum first</strong><small>Built from your materials</small></span></div>
+          <div><span><ShieldCheck size={16} /></span><span><strong>Teacher approved</strong><small>Review before sharing</small></span></div>
         </div>
         <div className="story-foot"><span><ShieldCheck size={15} /> Your school&apos;s work stays private</span><span>Built for Indian classrooms</span></div>
         <div className="story-orb" aria-hidden="true" />

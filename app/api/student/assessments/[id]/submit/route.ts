@@ -12,13 +12,13 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   const admin = createAdminClient()
   const [{ data: assessment }, { data: attempt }, { data: assignment }, { data: student }] = await Promise.all([
     admin.from('assessments').select('id,owner_id,paper_id').eq('id', id).maybeSingle(), 
-    admin.from('student_attempts').select('id,status,started_at').eq('assessment_id', id).eq('student_id', session.studentId).maybeSingle(),
+    admin.from('student_attempts').select('id,status,started_at,paused_seconds').eq('assessment_id', id).eq('student_id', session.studentId).maybeSingle(),
     admin.from('assessment_assignments').select('id').eq('assessment_id', id).eq('student_id', session.studentId).maybeSingle(),
     admin.from('students').select('id,owner_id,is_active').eq('id', session.studentId).maybeSingle(),
   ])
   if (!assessment || !attempt || !assignment || !student?.is_active || assessment.owner_id !== student.owner_id) return NextResponse.json({ error: 'Assessment not found.' }, { status: 404 })
   if (attempt.status !== 'in_progress') return NextResponse.json({ error: 'This attempt has already been submitted.' }, { status: 409 })
-  const { data: paper } = await admin.from('question_papers').select('id,owner_id').eq('id', assessment.paper_id).maybeSingle()
+  const { data: paper } = await admin.from('question_papers').select('id,owner_id,duration_minutes').eq('id', assessment.paper_id).maybeSingle()
   if (paper?.owner_id !== assessment.owner_id) return NextResponse.json({ error: 'Assessment is unavailable.' }, { status: 404 })
   const [{ data: questions }, { data: responses }] = await Promise.all([
     admin.from('questions').select('id,question_type,options,correct_answer,marks').eq('owner_id', assessment.owner_id).eq('paper_id', assessment.paper_id).eq('approval_status', 'approved'),

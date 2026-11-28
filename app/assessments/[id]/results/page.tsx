@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { ArrowLeft, BookOpenCheck } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { GradingWorkspace } from './grading-workspace'
 
 type Props = { params: Promise<{ id: string }> }
@@ -13,9 +14,11 @@ export default async function AssessmentResultsPage({ params }: Props) {
   if (!user) redirect('/login')
   const { data: assessment } = await supabase.from('assessments').select('id,title,paper_id,status,results_released').eq('id', id).eq('owner_id', user.id).maybeSingle()
   if (!assessment) notFound()
-  const [{ data: questions }, { data: attempts }] = await Promise.all([
+  const admin = createAdminClient()
+  const [{ data: questions }, { data: attempts }, { data: messages }] = await Promise.all([
     supabase.from('questions').select('id,question_text,question_type,correct_answer,marking_scheme,marks').eq('owner_id', user.id).eq('paper_id', assessment.paper_id).eq('approval_status', 'approved').order('created_at', { ascending: true }),
-    supabase.from('student_attempts').select('id,student_id,status,score,submitted_at').eq('assessment_id', id).order('submitted_at', { ascending: true }),
+    supabase.from('student_attempts').select('id,student_id,status,score,submitted_at,focus_events').eq('assessment_id', id).order('submitted_at', { ascending: true }),
+    admin.from('assessment_messages').select('id,student_id,sender_role,body,created_at').eq('assessment_id', id).eq('owner_id', user.id).order('created_at', { ascending: true }).limit(200),
   ])
   const studentIds = [...new Set((attempts ?? []).map(attempt => attempt.student_id))]
   const attemptIds = (attempts ?? []).map(attempt => attempt.id)
@@ -24,6 +27,8 @@ export default async function AssessmentResultsPage({ params }: Props) {
     attemptIds.length ? supabase.from('student_responses').select('attempt_id,question_id,response,awarded_marks,feedback').in('attempt_id', attemptIds) : Promise.resolve({ data: [] as { attempt_id: string; question_id: string; response: unknown; awarded_marks: number | null; feedback: string | null }[] }),
   ])
   const studentById = new Map((students ?? []).map(student => [student.id, student]))
+  const messagesByStudent = new Map<string, NonNullable<typeof messages>>()
+  for (const message of messages ?? []) messagesByStudent.set(message.student_id, [...(messagesByStudent.get(message.student_id) ?? []), message])
   const signedResponses = await Promise.all((responses ?? []).map(async response => {
     const value = response.response
     if (!value || typeof value !== 'object' || Array.isArray(value)) return response
@@ -40,7 +45,7 @@ export default async function AssessmentResultsPage({ params }: Props) {
   }))
   const responsesByAttempt = new Map<string, typeof signedResponses>()
   for (const response of signedResponses) responsesByAttempt.set(response.attempt_id, [...(responsesByAttempt.get(response.attempt_id) ?? []), response])
-  const graderAttempts = (attempts ?? []).map(attempt => ({ ...attempt, student: studentById.get(attempt.student_id) ?? null, responses: responsesByAttempt.get(attempt.id) ?? [] }))
+  const graderAttempts = (attempts ?? []).map(attempt => ({ ...attempt, student: studentById.get(attempt.student_id) ?? null, responses: responsesByAttempt.get(attempt.id) ?? [], messages: messagesByStudent.get(attempt.student_id) ?? [] }))
   const totalMarks = questions?.reduce((sum, question) => sum + Number(question.marks), 0) ?? 0
   const scoredAttempts = (attempts ?? []).filter(attempt => attempt.status === 'evaluated' && attempt.score !== null)
   const averageScore = scoredAttempts.length ? scoredAttempts.reduce((sum, attempt) => sum + Number(attempt.score), 0) / scoredAttempts.length : null

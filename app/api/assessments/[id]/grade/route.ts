@@ -23,21 +23,26 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const ids = parsed.data.grades.map(item => item.questionId)
   const [{ data: questions }, { data: existingResponses }] = await Promise.all([
     supabase.from('questions').select('id,marks').eq('paper_id', assessment.paper_id).eq('owner_id', user.id).eq('approval_status', 'approved').in('id', ids),
-    supabase.from('student_responses').select('id,question_id').eq('attempt_id', attempt.id).in('question_id', ids),
+    supabase.from('student_responses').select('id,question_id,response').eq('attempt_id', attempt.id).in('question_id', ids),
   ])
   if ((questions?.length ?? 0) !== ids.length) return NextResponse.json({ error: 'One or more questions are not in this assessment.' }, { status: 400 })
   const questionById = new Map((questions ?? []).map(question => [question.id, question]))
   if (parsed.data.grades.some(item => item.awardedMarks > Number(questionById.get(item.questionId)?.marks ?? 0))) return NextResponse.json({ error: 'Awarded marks cannot exceed the question maximum.' }, { status: 400 })
 
-  const existingByQuestion = new Map((existingResponses ?? []).map(response => [response.question_id, response.id]))
-  for (const grade of parsed.data.grades) {
-    const responseId = existingByQuestion.get(grade.questionId)
-    const values = { awarded_marks: grade.awardedMarks, feedback: grade.feedback ?? null, updated_at: new Date().toISOString() }
-    const result = responseId
-      ? await supabase.from('student_responses').update(values).eq('id', responseId).eq('attempt_id', attempt.id)
-      : await supabase.from('student_responses').insert({ ...values, attempt_id: attempt.id, question_id: grade.questionId, response: null })
-    if (result.error) return NextResponse.json({ error: 'Grades could not be saved.' }, { status: 500 })
-  }
+  const savedAt = new Date().toISOString()
+  const responseByQuestion = new Map((existingResponses ?? []).map(response => [response.question_id, response.response]))
+  const { error: gradeSaveError } = await supabase.from('student_responses').upsert(
+    parsed.data.grades.map(grade => ({
+      attempt_id: attempt.id,
+      question_id: grade.questionId,
+      response: responseByQuestion.get(grade.questionId) ?? null,
+      awarded_marks: grade.awardedMarks,
+      feedback: grade.feedback ?? null,
+      updated_at: savedAt,
+    })),
+    { onConflict: 'attempt_id,question_id' },
+  )
+  if (gradeSaveError) return NextResponse.json({ error: 'Grades could not be saved. No grade changes were applied.' }, { status: 500 })
 
   const [{ data: allQuestions }, { data: allResponses }] = await Promise.all([
     supabase.from('questions').select('id').eq('paper_id', assessment.paper_id).eq('owner_id', user.id).eq('approval_status', 'approved'),

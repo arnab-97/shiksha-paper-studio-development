@@ -8,7 +8,7 @@ async function loadAttempt(assessmentId: string, studentId: string) {
   const admin = createAdminClient()
   const [{ data: assessment }, { data: attempt }] = await Promise.all([
     admin.from('assessments').select('id,owner_id,paper_id,status').eq('id', assessmentId).maybeSingle(),
-    admin.from('student_attempts').select('id,status,started_at').eq('assessment_id', assessmentId).eq('student_id', studentId).maybeSingle(),
+    admin.from('student_attempts').select('id,status,started_at,paused_seconds').eq('assessment_id', assessmentId).eq('student_id', studentId).maybeSingle(),
   ])
   const { data: student } = await admin.from('students').select('id,owner_id,is_active').eq('id', studentId).maybeSingle()
   if (!assessment || !attempt || !student?.is_active || assessment.owner_id !== student.owner_id) return { admin, assessment: null, attempt: null, durationMinutes: 0 }
@@ -45,7 +45,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const loaded = await loadAttempt(id, session.studentId)
   if (!loaded.assessment || !loaded.attempt) return NextResponse.json({ error: 'Assessment not found.' }, { status: 404 })
   if (loaded.attempt.status !== 'in_progress') return NextResponse.json({ error: 'This attempt is no longer open.' }, { status: 409 })
-  if (new Date(loaded.attempt.started_at).getTime() + loaded.durationMinutes * 60_000 <= Date.now()) return NextResponse.json({ error: 'Time is up. Submit your assessment to finalize it.' }, { status: 409 })
+  const deadline = new Date(loaded.attempt.started_at).getTime() + loaded.durationMinutes * 60_000 + Math.max(0, Number(loaded.attempt.paused_seconds) || 0) * 1000
+  if (deadline <= Date.now()) return NextResponse.json({ error: 'Time is up. Submit your assessment to finalize it.' }, { status: 409 })
   const questionIds = updates.map(item => String(item.questionId))
   const { data: validQuestions } = questionIds.length ? await loaded.admin.from('questions').select('id').eq('owner_id', loaded.assessment.owner_id).eq('paper_id', loaded.assessment.paper_id).eq('approval_status', 'approved').in('id', questionIds) : { data: [] }
   if ((validQuestions?.length ?? 0) !== questionIds.length) return NextResponse.json({ error: 'One or more questions are unavailable.' }, { status: 400 })

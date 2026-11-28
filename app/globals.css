@@ -257,7 +257,14 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .student-empty h2 { margin: 12px 0 4px; color: #34485e; font-size: 14px; }
 .student-empty p { max-width: 360px; margin: 0; font-size: 10px; line-height: 1.6; }
 .student-results-list { display: grid; gap: 10px; }
-.student-result-card { display: flex; align-items: center; gap: 12px; padding: 15px; border: 1px solid #e8edf1; border-radius: 10px; background: #fff; }
+.student-result-card { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 15px; border: 1px solid #e8edf1; border-radius: 10px; background: #fff; }
+.student-result-details { flex: 1 0 100%; border-top: 1px solid #edf0f3; padding-top: 10px; }
+.student-result-details summary { color: #466754; font-size: 10px; font-weight: 700; cursor: pointer; }
+.student-result-details ul { display: grid; gap: 9px; margin: 10px 0 0; padding: 0; list-style: none; }
+.student-result-details li { padding: 9px; border-radius: 7px; background: #f8faf9; }
+.student-result-details li > div { display: flex; justify-content: space-between; gap: 10px; color: #476453; font-size: 10px; }
+.student-result-details li p { margin: 5px 0 0; color: #40556c; font-size: 11px; line-height: 1.5; }
+.student-result-details li small { display: block; margin-top: 5px; color: #788b7d; font-size: 10px; }
 .student-result-card > div { flex: 1; }
 .student-result-card h2 { margin: 0 0 4px; color: #34485e; font-size: 12px; }
 .student-result-card p { margin: 0; color: #8995a3; font-size: 9px; }
@@ -271,6 +278,25 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .quiz-title-row h1 { margin: 7px 0 4px; color: #1d3045; font-size: 24px; }
 .quiz-title-row p { margin: 0; color: #8995a3; font-size: 10px; }
 .quiz-save-state { display: inline-flex; align-items: center; gap: 5px; color: #718475; font-size: 9px; white-space: nowrap; }
+.assessment-chat { width: min(860px, calc(100% - 44px)); margin: 0 auto 28px; padding: 16px; border: 1px solid #e5ebf1; border-radius: 12px; background: #fff; }
+.assessment-chat-heading, .assessment-chat-heading > div { display: flex; align-items: center; gap: 8px; }
+.assessment-chat-heading { justify-content: space-between; color: #40556c; font-size: 12px; }
+.assessment-chat-tools { display: flex; align-items: center; gap: 10px; }
+.assessment-chat-tools .text-button { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; }
+.assessment-chat-heading > div { color: #315e4b; }
+.assessment-chat-heading > span, .assessment-chat-message time { color: #8995a3; font-size: 10px; }
+.assessment-chat-thread { display: grid; gap: 8px; max-height: 240px; overflow-y: auto; padding: 12px 0; }
+.assessment-chat-message { max-width: 85%; padding: 9px 11px; border: 1px solid #e9edf1; border-radius: 10px; background: #f8fafb; }
+.assessment-chat-message.is-own-message { justify-self: end; border-color: #d7e7dc; background: #f1f8f3; }
+.assessment-chat-message > span { color: #617286; font-size: 9px; font-weight: 700; }
+.assessment-chat-message p { margin: 4px 0; color: #304357; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.assessment-chat-message time { display: block; }
+.assessment-chat-empty { margin: 0; color: #8995a3; font-size: 11px; }
+.assessment-chat-compose { display: flex; align-items: flex-end; gap: 8px; }
+.assessment-chat-compose textarea { flex: 1; min-width: 0; padding: 9px; border: 1px solid #e2e7ed; border-radius: 8px; color: #34485e; font: inherit; font-size: 12px; resize: vertical; }
+.assessment-chat-compose .primary-button { min-height: 36px; }
+.grading-attempt-card .assessment-chat { width: 100%; margin: 16px 0 0; }
+@media (max-width: 640px) { .assessment-chat { width: calc(100% - 28px); padding: 12px; } .assessment-chat-compose { align-items: stretch; flex-direction: column; } .assessment-chat-compose .primary-button { align-self: flex-end; } }
 .quiz-form { display: grid; gap: 12px; }
 .quiz-question { padding: 17px; border: 1px solid #e8edf1; border-radius: 11px; background: #fff; }
 .quiz-question-heading { display: flex; justify-content: space-between; color: #6f8297; font-size: 8px; letter-spacing: .65px; font-weight: 700; }

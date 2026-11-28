@@ -63,12 +63,13 @@ export async function createStudent(_previousState: { error?: string; success?: 
   const classLevel = Number(formData.get('class_level'))
   const section = String(formData.get('section') ?? 'A').trim().toUpperCase()
   const email = String(formData.get('email') ?? '').trim() || null
+  const password = String(formData.get('password') ?? '')
 
-  if (!/^[A-Za-z0-9_-]{2,40}$/.test(studentId) || fullName.length < 2 || fullName.length > 120 || !Number.isInteger(classLevel) || classLevel < 1 || classLevel > 12 || !/^[A-Z0-9-]{1,10}$/.test(section) || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+  if (!/^[A-Za-z0-9_-]{2,40}$/.test(studentId) || fullName.length < 2 || fullName.length > 120 || !Number.isInteger(classLevel) || classLevel < 1 || classLevel > 12 || !/^[A-Z0-9-]{1,10}$/.test(section) || (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))) {
     return { error: 'Check the student details and try again.' }
   }
+  if (password.length < 12 || password.length > 128) return { error: 'Enter a student password between 12 and 128 characters.' }
 
-  const password = newStudentPassword()
   const passwordHash = await hashStudentPassword(password)
   const { error } = await supabase.from('students').insert({
     owner_id: user.id,

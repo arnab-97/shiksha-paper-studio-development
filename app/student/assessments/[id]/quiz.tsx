@@ -3,11 +3,12 @@
 import { FormEvent, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Check, Clock3, FileText, LoaderCircle, Printer, Send } from 'lucide-react'
+import { AssessmentMessages } from '../assessment-messages'
 
 type Question = { id: string; question_text: string; question_type: string; options: unknown; marks: number }
 type UploadedFile = { path: string; fileName: string; mimeType: string }
 type AnswerObject = { text: string; answerFiles: UploadedFile[] }
-type Props = { assessmentId: string; title: string; durationMinutes: number; startedAt: string; questions: Question[]; initialResponses: Array<{ question_id: string; response: unknown }> }
+type Props = { assessmentId: string; title: string; durationMinutes: number; startedAt: string; pausedSeconds: number; questions: Question[]; initialResponses: Array<{ question_id: string; response: unknown }>; initialMessages: Array<{ id: string; sender_role: 'student' | 'teacher'; body: string; created_at: string }> }
 
 function answerText(value: unknown) {
   if (typeof value === 'string') return value
@@ -40,13 +41,18 @@ function formatTime(totalSeconds: number) {
   return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`
 }
 
-export function StudentQuiz({ assessmentId, title, durationMinutes, startedAt, questions, initialResponses }: Props) {
+export function StudentQuiz({ assessmentId, title, durationMinutes, startedAt, pausedSeconds: initialPausedSeconds, questions, initialResponses, initialMessages }: Props) {
   const router = useRouter()
   const formRef = useRef<HTMLFormElement>(null)
+  const offlineAt = useRef<number | null>(typeof navigator !== 'undefined' && !navigator.onLine ? Date.now() : null)
+  const recoveryPending = useRef(false)
   const saveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
   const latest = useRef<Record<string, unknown>>(Object.fromEntries(initialResponses.map(item => [item.question_id, item.response])))
   const [answers, setAnswers] = useState<Record<string, unknown>>(latest.current)
-  const [secondsLeft, setSecondsLeft] = useState(() => Math.max(0, Math.floor((new Date(startedAt).getTime() + durationMinutes * 60_000 - Date.now()) / 1000)))
+  const [pausedSeconds, setPausedSeconds] = useState(initialPausedSeconds)
+  const [offline, setOffline] = useState(typeof navigator !== 'undefined' && !navigator.onLine)
+  const [focusEvents, setFocusEvents] = useState(0)
+  const [secondsLeft, setSecondsLeft] = useState(() => Math.max(0, Math.floor((new Date(startedAt).getTime() + (durationMinutes * 60 + initialPausedSeconds) * 1000 - Date.now()) / 1000)))
   const [saving, setSaving] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [uploading, setUploading] = useState<Record<string, boolean>>({})
@@ -55,16 +61,22 @@ export function StudentQuiz({ assessmentId, title, durationMinutes, startedAt, q
 
   async function saveAll(snapshot = latest.current) {
     setSaving(true)
-    const response = await fetch(`/api/student/assessments/${assessmentId}/responses`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ responses: Object.entries(snapshot).map(([questionId, answer]) => ({ questionId, response: answer })) }) })
-    setSaving(false)
-    if (!response.ok) {
-      const result = await response.json().catch(() => ({}))
-      setError(result.error ?? 'Answers could not be saved. Please retry.')
+    try {
+      const response = await fetch(`/api/student/assessments/${assessmentId}/responses`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ responses: Object.entries(snapshot).map(([questionId, answer]) => ({ questionId, response: answer })) }) })
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}))
+        setError(result.error ?? 'Answers could not be saved. Please retry.')
+        return false
+      }
+      setError('')
+      setMessage('All changes saved')
+      return true
+    } catch {
+      setError('Network unavailable. Your answers will retry when you are back online.')
       return false
+    } finally {
+      setSaving(false)
     }
-    setError('')
-    setMessage('All changes saved')
-    return true
   }
 
   function changeAnswer(questionId: string, value: unknown) {
@@ -111,12 +123,13 @@ export function StudentQuiz({ assessmentId, title, durationMinutes, startedAt, q
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (submitting) return
+    if (!navigator.onLine) { setError('Your exam is paused while offline. Reconnect before submitting so your latest answers can sync.'); return }
     if (Object.values(uploading).some(Boolean)) { setError('Wait for answer uploads to finish before submitting.'); return }
     setSubmitting(true)
     setError('')
     Object.values(saveTimers.current).forEach(timer => clearTimeout(timer))
     const saved = await saveAll()
-    const deadline = new Date(startedAt).getTime() + durationMinutes * 60_000
+    const deadline = new Date(startedAt).getTime() + durationMinutes * 60_000 + pausedSeconds * 1000
     if (!saved && Date.now() < deadline) { setSubmitting(false); return }
     const response = await fetch(`/api/student/assessments/${assessmentId}/submit`, { method: 'POST' })
     const result = await response.json().catch(() => ({}))
@@ -127,21 +140,62 @@ export function StudentQuiz({ assessmentId, title, durationMinutes, startedAt, q
   }
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      const remaining = Math.floor((new Date(startedAt).getTime() + durationMinutes * 60_000 - Date.now()) / 1000)
-      setSecondsLeft(Math.max(0, remaining))
-      if (remaining <= 0) {
-        clearInterval(timer)
-        formRef.current?.requestSubmit()
-      }
-    }, 1000)
-    return () => clearInterval(timer)
-  }, [durationMinutes, startedAt])
+    const recordFocusChange = () => {
+      if (document.visibilityState !== 'hidden') return
+      setFocusEvents(count => count + 1)
+      void fetch(`/api/student/assessments/${assessmentId}/focus`, { method: 'POST' }).catch(() => undefined)
+    }
+    document.addEventListener('visibilitychange', recordFocusChange)
+    return () => document.removeEventListener('visibilitychange', recordFocusChange)
+  }, [assessmentId])
 
-  return <main className="student-quiz-page"><header className="quiz-header"><a className="brand-lockup" href="/student/assessments"><span className="brand-symbol"><Check size={17} /></span><span>shiksha<span className="brand-muted">.studio</span></span></a><div className="quiz-header-actions"><a className="secondary-button quiz-print-button" href={`/student/assessments/${assessmentId}/paper`} target="_blank" rel="noreferrer"><FileText size={14} /> View exam PDF</a><button className="secondary-button quiz-print-button" type="button" onClick={() => window.print()}><Printer size={14} /> Print answers</button><div className={`quiz-timer ${secondsLeft < 300 ? 'quiz-timer-warning' : ''}`} aria-live="polite"><Clock3 size={16} /><span>{formatTime(secondsLeft)}</span></div></div></header><div className="quiz-content"><div className="quiz-title-row"><div><span className="eyebrow">ONLINE ASSESSMENT</span><h1>{title}</h1><p>{questions.length} questions · {durationMinutes} minutes · print a copy to write answers by hand</p></div><span className="quiz-save-state" role="status">{saving ? <LoaderCircle className="spin" size={14} /> : <Check size={14} />}{saving ? 'Saving answers' : message || 'Autosave enabled'}</span></div>
+  useEffect(() => {
+    const markOffline = () => {
+      offlineAt.current ??= Date.now()
+      setOffline(true)
+      setMessage('Connection lost — exam timer paused')
+    }
+    const markOnline = () => setMessage('Connection restored — resuming exam timer')
+    window.addEventListener('offline', markOffline)
+    window.addEventListener('online', markOnline)
+    const timer = setInterval(async () => {
+      if (!navigator.onLine) markOffline()
+      if (navigator.onLine && offlineAt.current !== null && !recoveryPending.current) {
+        recoveryPending.current = true
+        const offlineSeconds = Math.min(15 * 60, Math.max(0, Math.floor((Date.now() - offlineAt.current) / 1000)))
+        try {
+          const response = await fetch(`/api/student/assessments/${assessmentId}/pause`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ offlineSeconds }) })
+          if (response.ok) {
+            const result = await response.json()
+            setPausedSeconds(Number(result.pausedSeconds) || 0)
+            offlineAt.current = null
+            setOffline(false)
+            setMessage('Connection restored — answers will sync automatically')
+            void saveAll()
+          } else setError('Connection restored, but exam recovery could not be confirmed. Retrying…')
+        } catch {
+          setError('Connection restored, but exam recovery could not be confirmed. Retrying…')
+        } finally {
+          recoveryPending.current = false
+        }
+      }
+      const now = offlineAt.current ?? Date.now()
+      const deadline = new Date(startedAt).getTime() + durationMinutes * 60_000 + pausedSeconds * 1000
+      const remaining = Math.floor((deadline - now) / 1000)
+      setSecondsLeft(Math.max(0, remaining))
+      if (remaining <= 0 && !offlineAt.current) formRef.current?.requestSubmit()
+    }, 1000)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('offline', markOffline)
+      window.removeEventListener('online', markOnline)
+    }
+  }, [assessmentId, durationMinutes, pausedSeconds, startedAt])
+
+  return <main className="student-quiz-page"><header className="quiz-header"><a className="brand-lockup" href="/student/assessments"><span className="brand-symbol"><Check size={17} /></span><span>shiksha<span className="brand-muted">.studio</span></span></a><div className="quiz-header-actions"><a className="secondary-button quiz-print-button" href={`/student/assessments/${assessmentId}/paper`} target="_blank" rel="noreferrer"><FileText size={14} /> View exam PDF</a><button className="secondary-button quiz-print-button" type="button" onClick={() => window.print()}><Printer size={14} /> Print answers</button><div className={`quiz-timer ${secondsLeft < 300 ? 'quiz-timer-warning' : ''}`} aria-live="polite"><Clock3 size={16} /><span>{formatTime(secondsLeft)}</span></div></div></header><div className="quiz-content"><div className="quiz-title-row"><div><span className="eyebrow">ONLINE ASSESSMENT</span><h1>{title}</h1><p>{questions.length} questions · {durationMinutes} minutes · print a copy to write answers by hand{focusEvents > 0 ? ` · ${focusEvents} browser tab switch${focusEvents === 1 ? '' : 'es'} recorded` : ''}</p></div><span className="quiz-save-state" role="status">{saving ? <LoaderCircle className="spin" size={14} /> : <Check size={14} />}{saving ? 'Saving answers' : message || 'Autosave enabled'}</span></div>{offline && <p className="form-error quiz-error" role="alert">Your exam timer is paused while you&apos;re offline. Reconnect to sync answers and resume. Browser restrictions are best-effort; please stay on this exam tab.</p>}
     <form ref={formRef} onSubmit={submit} className="quiz-form">{questions.map((question, index) => {
       const options = optionValues(question.options)
       const answer = answers[question.id]
-      return <section className="quiz-question" key={question.id}><div className="quiz-question-heading"><span>QUESTION {index + 1}</span><span>{question.marks} {Number(question.marks) === 1 ? 'mark' : 'marks'}</span></div><h2>{question.question_text}</h2>{options.length ? <fieldset className="quiz-options"><legend className="sr-only">Choose an answer for question {index + 1}</legend>{options.map(option => <label key={`${question.id}-${option.value}`}><input type="radio" name={`question-${question.id}`} checked={answer === option.value} onChange={() => changeAnswer(question.id, option.value)} /><span>{option.label}</span></label>)}</fieldset> : <div className="quiz-written-answer"><label className="quiz-answer-field"><span className="sr-only">Your typed answer to question {index + 1}</span><textarea rows={4} maxLength={10000} value={answerText(answer)} onChange={event => changeAnswer(question.id, event.target.value)} placeholder="Write your answer here, or upload a photo of your handwritten work…" /></label><div className="quiz-print-answer-lines" aria-hidden="true">{Array.from({ length: Math.min(8, Math.max(2, Math.ceil(Number(question.marks) * 1.5))) }, (_, lineIndex) => <span key={lineIndex} />)}</div><label className="answer-upload-control"><span>{uploading[question.id] ? 'Uploading answer…' : answerFiles(answer).length >= 8 ? 'Upload limit reached' : 'Capture or upload answer pages'}</span><small>Take several photos or select files · JPG, PNG or PDF · 20 MB total per question</small><input type="file" accept="application/pdf,image/jpeg,image/png" capture="environment" multiple disabled={uploading[question.id] || submitting || answerFiles(answer).length >= 8} onChange={event => { void uploadAnswerFiles(question.id, event.target.files); event.currentTarget.value = '' }} /></label>{answerFiles(answer).length > 0 && <ul className="uploaded-answer-files">{answerFiles(answer).map(file => <li key={file.path}><Check size={13} />{file.fileName}</li>)}</ul>}</div>}</section>
-    })}{error && <p className="form-error quiz-error" role="alert">{error}</p>}<div className="quiz-submit-row"><p>Review your answers before submitting. You cannot change them after submission.</p><button className="primary-button" type="submit" disabled={submitting}>{submitting ? 'Submitting…' : 'Submit assessment'} <Send size={15} /></button></div></form></div></main>
+      return <section className="quiz-question" key={question.id}><div className="quiz-question-heading"><span>QUESTION {index + 1}</span><span>{question.marks} {Number(question.marks) === 1 ? 'mark' : 'marks'}</span></div><h2 onCopy={event => event.preventDefault()} onContextMenu={event => event.preventDefault()}>{question.question_text}</h2>{options.length ? <fieldset className="quiz-options"><legend className="sr-only">Choose an answer for question {index + 1}</legend>{options.map(option => <label key={`${question.id}-${option.value}`}><input type="radio" name={`question-${question.id}`} checked={answer === option.value} onChange={() => changeAnswer(question.id, option.value)} /><span>{option.label}</span></label>)}</fieldset> : <div className="quiz-written-answer"><label className="quiz-answer-field"><span className="sr-only">Your typed answer to question {index + 1}</span><textarea rows={4} maxLength={10000} value={answerText(answer)} onChange={event => changeAnswer(question.id, event.target.value)} placeholder="Write your answer here, or upload a photo of your handwritten work…" /></label><div className="quiz-print-answer-lines" aria-hidden="true">{Array.from({ length: Math.min(8, Math.max(2, Math.ceil(Number(question.marks) * 1.5))) }, (_, lineIndex) => <span key={lineIndex} />)}</div><label className="answer-upload-control"><span>{uploading[question.id] ? 'Uploading answer…' : answerFiles(answer).length >= 8 ? 'Upload limit reached' : 'Capture or upload answer pages'}</span><small>Take several photos or select files · JPG, PNG or PDF · 20 MB total per question</small><input type="file" accept="application/pdf,image/jpeg,image/png" capture="environment" multiple disabled={uploading[question.id] || submitting || answerFiles(answer).length >= 8} onChange={event => { void uploadAnswerFiles(question.id, event.target.files); event.currentTarget.value = '' }} /></label>{answerFiles(answer).length > 0 && <ul className="uploaded-answer-files">{answerFiles(answer).map(file => <li key={file.path}><Check size={13} />{file.fileName}</li>)}</ul>}</div>}</section>
+    })}{error && <p className="form-error quiz-error" role="alert">{error}</p>}<div className="quiz-submit-row"><p>Review your answers before submitting. You cannot change them after submission.</p><button className="primary-button" type="submit" disabled={submitting}>{submitting ? 'Submitting…' : 'Submit assessment'} <Send size={15} /></button></div></form><AssessmentMessages assessmentId={assessmentId} role="student" initialMessages={initialMessages} /></div></main>
 }

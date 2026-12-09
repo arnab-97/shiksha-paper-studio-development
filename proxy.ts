@@ -1,8 +1,12 @@
 import { updateSession } from '@/lib/supabase/proxy'
+import { COOKIE_NAME, renewedStudentToken, studentSessionCookieOptions } from '@/lib/student-session'
 import type { NextRequest } from 'next/server'
 
 export async function proxy(request: NextRequest) {
-  return updateSession(request)
+  const response = await updateSession(request)
+  const renewed = renewedStudentToken(request.cookies.get(COOKIE_NAME)?.value)
+  if (renewed) response.cookies.set(COOKIE_NAME, renewed.token, studentSessionCookieOptions(renewed.maxAge))
+  return response
 }
 
 export const config = {

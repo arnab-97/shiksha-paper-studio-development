@@ -3,8 +3,9 @@ import 'server-only'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { cookies } from 'next/headers'
 
-const COOKIE_NAME = 'shiksha_student_session'
-const SESSION_SECONDS = 60 * 60 * 12
+export const COOKIE_NAME = 'shiksha_student_session'
+const SESSION_SECONDS = 60 * 60 * 24 * 30
+const RENEW_AFTER_SECONDS = 60 * 60 * 24
 
 function signingKey() {
   const secret = process.env.SUPABASE_JWT_SECRET
@@ -38,15 +39,27 @@ export async function getStudentSession() {
   return verifyStudentToken(jar.get(COOKIE_NAME)?.value)
 }
 
-export async function setStudentSession(token: string, maxAge: number) {
-  const jar = await cookies()
-  jar.set(COOKIE_NAME, token, {
+export function studentSessionCookieOptions(maxAge: number) {
+  return {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
-    sameSite: 'strict',
+    sameSite: 'strict' as const,
     path: '/',
     maxAge,
-  })
+  }
+}
+
+export async function setStudentSession(token: string, maxAge: number) {
+  const jar = await cookies()
+  jar.set(COOKIE_NAME, token, studentSessionCookieOptions(maxAge))
+}
+
+export function renewedStudentToken(token: string | undefined) {
+  const session = verifyStudentToken(token)
+  if (!session) return null
+  const remaining = session.expiresAt - Math.floor(Date.now() / 1000)
+  if (remaining > SESSION_SECONDS - RENEW_AFTER_SECONDS) return null
+  return createStudentToken(session.studentId)
 }
 
 export async function clearStudentSession() {

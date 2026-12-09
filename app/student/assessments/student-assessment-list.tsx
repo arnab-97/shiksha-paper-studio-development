@@ -1,29 +1,144 @@
 'use client'
 
-import { FormEvent, useState } from 'react'
+import { FormEvent, useId, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, Check, Clock3, FileCheck2, KeyRound } from 'lucide-react'
+import { ArrowRight, CalendarClock, Check, Clock3, FileCheck2, KeyRound, LoaderCircle } from 'lucide-react'
 
 type Assessment = { id: string; title: string; status: string; starts_at: string | null; ends_at: string | null; results_released: boolean; paper: { subject: string; class_level: number; duration_minutes: number; total_marks: number } | null; attempt: { status: string; score: number | null } | null }
+type AssessmentState = 'in-progress' | 'ready' | 'submitted'
 
-export function StudentAssessmentList({ assessments }: { assessments: Assessment[] }) {
+const STATE_LABEL: Record<AssessmentState, string> = { 'in-progress': 'In progress', ready: 'Ready', submitted: 'Submitted' }
+
+const GROUPS: { state: AssessmentState; title: string; description: string }[] = [
+  { state: 'in-progress', title: 'Continue where you left off', description: 'Exams you have started but not yet submitted.' },
+  { state: 'ready', title: 'Ready to start', description: 'Enter the access code from your educator to begin.' },
+  { state: 'submitted', title: 'Submitted', description: 'Results appear here once your educator releases them.' },
+]
+
+const closingTime = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })
+
+function stateOf(assessment: Assessment): AssessmentState {
+  if (!assessment.attempt) return 'ready'
+  return assessment.attempt.status === 'in_progress' ? 'in-progress' : 'submitted'
+}
+
+function AssessmentCard({ assessment }: { assessment: Assessment }) {
   const router = useRouter()
-  const [codes, setCodes] = useState<Record<string, string>>({})
-  const [errors, setErrors] = useState<Record<string, string>>({})
-  const [pending, setPending] = useState<string | null>(null)
+  const codeId = useId()
+  const errorId = useId()
+  const [accessCode, setAccessCode] = useState('')
+  const [error, setError] = useState('')
+  const [pending, setPending] = useState(false)
+  const state = stateOf(assessment)
 
-  async function start(event: FormEvent<HTMLFormElement>, id: string) {
+  async function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setPending(id)
-    setErrors(previous => ({ ...previous, [id]: '' }))
-    const code = new FormData(event.currentTarget).get('access_code')
-    const response = await fetch(`/api/student/assessments/${id}/start`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accessCode: code }) })
+    setPending(true)
+    setError('')
+    const response = await fetch(`/api/student/assessments/${assessment.id}/start`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accessCode }) })
     const result = await response.json().catch(() => ({}))
-    setPending(null)
-    if (!response.ok) { setErrors(previous => ({ ...previous, [id]: result.error ?? 'Assessment could not be opened.' })); return }
-    router.push(`/student/assessments/${id}`)
+    setPending(false)
+    if (!response.ok) {
+      setError(result.error ?? 'Assessment could not be opened.')
+      return
+    }
+    router.push(`/student/assessments/${assessment.id}`)
   }
 
-  if (!assessments.length) return <div className="student-empty"><FileCheck2 size={21} /><h2>No assessments available</h2><p>Your school has not assigned an active assessment to you yet.</p></div>
-  return <div className="student-assessment-grid">{assessments.map(assessment => <article className="student-assessment-card" key={assessment.id}><span className="student-assessment-icon"><FileCheck2 size={18} /></span><span className={`status-pill status-${assessment.attempt?.status ?? assessment.status}`}>{assessment.attempt?.status ?? assessment.status}</span><h2>{assessment.title}</h2><p>{assessment.paper?.subject} · Class {assessment.paper?.class_level}</p><div className="student-assessment-meta"><span><Clock3 size={14} /> {assessment.paper?.duration_minutes} min</span><span>{assessment.paper?.total_marks} marks</span></div>{assessment.attempt?.status === 'in_progress' ? <a className="primary-button" href={`/student/assessments/${assessment.id}`}>Continue assessment <ArrowRight size={15} /></a> : assessment.attempt ? <p className="assessment-success"><Check size={14} /> Submitted · Results {assessment.results_released ? <a href="/student/results">are available</a> : 'will be released by your educator'}</p> : <form onSubmit={event => start(event, assessment.id)} className="student-code-form"><label className="form-field"><span>Access code</span><input name="access_code" required maxLength={32} autoComplete="off" value={codes[assessment.id] ?? ''} onChange={event => setCodes(previous => ({ ...previous, [assessment.id]: event.target.value }))} /></label>{errors[assessment.id] && <p className="form-error" role="alert">{errors[assessment.id]}</p>}<button className="primary-button" type="submit" disabled={pending === assessment.id}><KeyRound size={14} />{pending === assessment.id ? 'Opening…' : 'Start assessment'} <ArrowRight size={14} /></button></form>}</article>)}</div>
+  return (
+    <article className="portal-card">
+      <div className="portal-card-top">
+        <span className="portal-card-icon" aria-hidden="true"><FileCheck2 size={18} /></span>
+        <span className={`portal-status portal-status-${state}`}>{STATE_LABEL[state]}</span>
+      </div>
+      <div>
+        <h3 className="portal-card-title">{assessment.title}</h3>
+        {assessment.paper && <p className="portal-card-subject">{assessment.paper.subject} · Class {assessment.paper.class_level}</p>}
+      </div>
+      {assessment.paper && (
+        <ul className="portal-card-meta" aria-label="Assessment details">
+          <li><Clock3 size={14} aria-hidden="true" /> {assessment.paper.duration_minutes} min</li>
+          <li>{assessment.paper.total_marks} marks</li>
+          {state !== 'submitted' && assessment.ends_at && (
+            <li><CalendarClock size={14} aria-hidden="true" /> Closes {closingTime.format(new Date(assessment.ends_at))}</li>
+          )}
+        </ul>
+      )}
+      <div className="portal-card-footer">
+        {state === 'in-progress' && (
+          <Link className="portal-button portal-button-block" href={`/student/assessments/${assessment.id}`}>
+            Continue exam <ArrowRight size={15} aria-hidden="true" />
+          </Link>
+        )}
+        {state === 'submitted' && (
+          <p className="portal-done">
+            <Check size={15} aria-hidden="true" />
+            {assessment.results_released ? <>Results are ready — <Link href="/student/results">view them</Link></> : 'Waiting for your educator to release results'}
+          </p>
+        )}
+        {state === 'ready' && (
+          <form className="portal-code-form" onSubmit={start}>
+            <label className="portal-code-label" htmlFor={codeId}>Access code</label>
+            <div className="portal-code-row">
+              <input
+                id={codeId}
+                name="access_code"
+                className="portal-code-input"
+                required
+                maxLength={32}
+                autoComplete="off"
+                spellCheck={false}
+                value={accessCode}
+                onChange={event => setAccessCode(event.target.value)}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? errorId : undefined}
+              />
+              <button className="portal-button" type="submit" disabled={pending}>
+                {pending ? <LoaderCircle className="spin" size={15} aria-hidden="true" /> : <KeyRound size={15} aria-hidden="true" />}
+                {pending ? 'Opening…' : 'Start exam'}
+              </button>
+            </div>
+            {error && <p id={errorId} className="portal-form-error" role="alert">{error}</p>}
+          </form>
+        )}
+      </div>
+    </article>
+  )
+}
+
+export function StudentAssessmentList({ assessments }: { assessments: Assessment[] }) {
+  if (!assessments.length) {
+    return (
+      <div className="portal-empty">
+        <span className="portal-card-icon" aria-hidden="true"><FileCheck2 size={18} /></span>
+        <h2>No assessments right now</h2>
+        <p>Your school has not assigned an active assessment to you yet. New assessments will appear here.</p>
+      </div>
+    )
+  }
+
+  return (
+    <div>
+      {GROUPS.map(group => {
+        const items = assessments.filter(assessment => stateOf(assessment) === group.state)
+        if (!items.length) return null
+        const headingId = `${group.state}-heading`
+        return (
+          <section key={group.state} className="portal-section" aria-labelledby={headingId}>
+            <div className="portal-section-head">
+              <div>
+                <h2 id={headingId}>{group.title}</h2>
+                <p>{group.description}</p>
+              </div>
+              <span className="portal-count" aria-label={`${items.length} ${items.length === 1 ? 'assessment' : 'assessments'}`}>{items.length}</span>
+            </div>
+            <div className="portal-assessment-grid">
+              {items.map(assessment => <AssessmentCard key={assessment.id} assessment={assessment} />)}
+            </div>
+          </section>
+        )
+      })}
+    </div>
+  )
 }

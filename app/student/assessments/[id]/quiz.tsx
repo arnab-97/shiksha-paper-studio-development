@@ -36,6 +36,12 @@ function optionValues(value: unknown) {
   })
 }
 
+function isAnswered(value: unknown) {
+  if (typeof value === 'string') return value.trim().length > 0
+  if (!value || typeof value !== 'object') return false
+  return answerText(value).trim().length > 0 || answerFiles(value).length > 0
+}
+
 function formatTime(totalSeconds: number) {
   const safe = Math.max(0, totalSeconds)
   return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`
@@ -192,7 +198,10 @@ export function StudentQuiz({ assessmentId, title, durationMinutes, startedAt, p
     }
   }, [assessmentId, durationMinutes, pausedSeconds, startedAt])
 
-  return <main className="student-quiz-page"><header className="quiz-header"><a className="brand-lockup" href="/student/assessments"><span className="brand-symbol"><Check size={17} /></span><span>shiksha<span className="brand-muted">.studio</span></span></a><div className="quiz-header-actions"><a className="secondary-button quiz-print-button" href={`/student/assessments/${assessmentId}/paper`} target="_blank" rel="noreferrer"><FileText size={14} /> View exam PDF</a><button className="secondary-button quiz-print-button" type="button" onClick={() => window.print()}><Printer size={14} /> Print answers</button><div className={`quiz-timer ${secondsLeft < 300 ? 'quiz-timer-warning' : ''}`} aria-live="polite"><Clock3 size={16} /><span>{formatTime(secondsLeft)}</span></div></div></header><div className="quiz-content"><div className="quiz-title-row"><div><span className="eyebrow">ONLINE ASSESSMENT</span><h1>{title}</h1><p>{questions.length} questions · {durationMinutes} minutes · print a copy to write answers by hand{focusEvents > 0 ? ` · ${focusEvents} browser tab switch${focusEvents === 1 ? '' : 'es'} recorded` : ''}</p></div><span className="quiz-save-state" role="status">{saving ? <LoaderCircle className="spin" size={14} /> : <Check size={14} />}{saving ? 'Saving answers' : message || 'Autosave enabled'}</span></div>{offline && <p className="form-error quiz-error" role="alert">Your exam timer is paused while you&apos;re offline. Reconnect to sync answers and resume. Browser restrictions are best-effort; please stay on this exam tab.</p>}
+  const answeredCount = questions.filter(question => isAnswered(answers[question.id])).length
+  const progressPercent = questions.length ? Math.round((answeredCount / questions.length) * 100) : 0
+
+  return <main className="student-quiz-page"><header className="quiz-header"><a className="brand-lockup" href="/student/assessments"><span className="brand-symbol"><Check size={17} /></span><span>shiksha<span className="brand-muted">.studio</span></span></a><div className="quiz-header-actions"><a className="secondary-button quiz-print-button" href={`/student/assessments/${assessmentId}/paper`} target="_blank" rel="noreferrer"><FileText size={14} /> View exam PDF</a><button className="secondary-button quiz-print-button" type="button" onClick={() => window.print()}><Printer size={14} /> Print answers</button><div className={`quiz-timer ${secondsLeft < 300 ? 'quiz-timer-warning' : ''}`} aria-live="polite"><Clock3 size={16} /><span>{formatTime(secondsLeft)}</span></div></div></header><div className="quiz-content"><div className="quiz-title-row"><div><span className="eyebrow">ONLINE ASSESSMENT</span><h1>{title}</h1><p>{questions.length} questions · {durationMinutes} minutes · print a copy to write answers by hand{focusEvents > 0 ? ` · ${focusEvents} browser tab switch${focusEvents === 1 ? '' : 'es'} recorded` : ''}</p></div><span className="quiz-save-state" role="status">{saving ? <LoaderCircle className="spin" size={14} /> : <Check size={14} />}{saving ? 'Saving answers' : message || 'Autosave enabled'}</span></div><div className="quiz-progress"><div className="quiz-progress-track" role="progressbar" aria-label="Questions answered" aria-valuemin={0} aria-valuemax={questions.length} aria-valuenow={answeredCount}><span style={{ width: `${progressPercent}%` }} /></div><p>{answeredCount} of {questions.length} answered</p></div>{offline && <p className="form-error quiz-error" role="alert">Your exam timer is paused while you&apos;re offline. Reconnect to sync answers and resume. Browser restrictions are best-effort; please stay on this exam tab.</p>}
     <form ref={formRef} onSubmit={submit} className="quiz-form">{questions.map((question, index) => {
       const options = optionValues(question.options)
       const answer = answers[question.id]

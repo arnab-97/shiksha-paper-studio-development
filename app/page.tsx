@@ -7,11 +7,12 @@ export default async function Page() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
-  const [papers, books, students, assessments] = await Promise.all([
+  const [papers, books, students, assessments, sharedResources] = await Promise.all([
     supabase.from('question_papers').select('id,title,subject,class_level,total_marks,status,question_count,created_at').order('created_at', { ascending: false }).limit(8),
     supabase.from('textbooks').select('id,title,subject,class_level,status,page_count,created_at').order('created_at', { ascending: false }),
     supabase.from('students').select('id,student_id,full_name,class_level,section,email,is_active,created_at').order('class_level').order('section').order('full_name'),
     supabase.from('assessments').select('id,title,paper_id,status,starts_at,ends_at,access_code_expires_at,results_released,created_at,question_pdf_path', { count: 'exact' }).order('created_at', { ascending: false }),
+    supabase.from('shared_resources').select('id,title,description,created_at,shared_resource_files(id,file_name,file_type,file_size,uploaded_at,position),shared_resource_recipients(student_id)').order('created_at', { ascending: false }),
   ])
 
   const assessmentIds = (assessments.data ?? []).map(assessment => assessment.id)
@@ -41,5 +42,6 @@ export default async function Page() {
     studentsCount={students.data?.length ?? 0}
     assessmentsCount={assessments.count ?? 0}
     assessments={managedAssessments}
+    sharedResources={sharedResources.data ?? []}
   />
 }

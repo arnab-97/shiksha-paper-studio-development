@@ -1,8 +1,7 @@
 import { redirect } from 'next/navigation'
-import { BookOpenCheck, LogOut } from 'lucide-react'
-import Link from 'next/link'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getStudentSession } from '@/lib/student-session'
+import { StudentPortalHeader } from '../student-portal-header'
 import { StudentAssessmentList } from './student-assessment-list'
 
 export const metadata = { title: 'My assessments | shiksha.studio', description: 'View assessments assigned to you by your school.' }
@@ -39,5 +38,29 @@ export default async function StudentAssessmentsPage() {
     return { ...assessment, paper: safePaper, attempt: attemptByAssessment.get(assessment.id) ?? null }
   })
 
-  return <main className="student-portal"><header className="student-portal-header"><Link href="/student/assessments" className="brand-lockup"><span className="brand-symbol"><BookOpenCheck size={18} /></span><span>shiksha<span className="brand-muted">.studio</span></span></Link><div><span className="student-greeting">{student.full_name}</span><Link className="text-button" href="/student/results">Results</Link><form action="/api/student/logout" method="post"><button className="text-button" type="submit"><LogOut size={14} /> Sign out</button></form></div></header><div className="student-portal-content"><section className="student-dashboard-hero"><div><span className="eyebrow">STUDENT WORKSPACE</span><h1>Welcome back, {student.full_name.split(' ')[0]}.</h1><p className="student-portal-intro">Your learning journey, all in one place. Your school&apos;s assigned assessments are ready when you are.</p></div><div className="student-hero-count"><span>YOUR ASSESSMENTS</span><strong>{available.length.toString().padStart(2, '0')}</strong><small>{available.length === 1 ? 'assessment available' : 'assessments available'}</small></div><span className="student-hero-orbit" aria-hidden="true" /></section><div className="student-section-heading"><div><span className="eyebrow">UP NEXT</span><h2>Assessments for you</h2></div><Link className="student-results-link" href="/student/results">View results <span aria-hidden="true">→</span></Link></div><StudentAssessmentList assessments={available} /></div></main>
+  const inProgressCount = available.filter(assessment => assessment.attempt?.status === 'in_progress').length
+  const submittedCount = available.filter(assessment => assessment.attempt && assessment.attempt.status !== 'in_progress').length
+  const toStartCount = available.length - inProgressCount - submittedCount
+  const firstName = student.full_name.split(' ')[0]
+
+  return (
+    <div className="portal-page">
+      <StudentPortalHeader studentName={student.full_name} current="assessments" />
+      <main className="portal-container">
+        <section className="portal-hero" aria-labelledby="assessments-heading">
+          <div>
+            <span className="portal-eyebrow">Student workspace</span>
+            <h1 id="assessments-heading" className="portal-title">Welcome back, {firstName}</h1>
+            <p className="portal-lede">Assessments your school has assigned to you. Enter the access code from your educator to begin, or resume an exam you have already started.</p>
+          </div>
+          <dl className="portal-stats" aria-label="Assessment summary">
+            <div className="portal-stat"><dt>To start</dt><dd>{toStartCount}</dd></div>
+            <div className="portal-stat"><dt>In progress</dt><dd>{inProgressCount}</dd></div>
+            <div className="portal-stat"><dt>Submitted</dt><dd>{submittedCount}</dd></div>
+          </dl>
+        </section>
+        <StudentAssessmentList assessments={available} />
+      </main>
+    </div>
+  )
 }

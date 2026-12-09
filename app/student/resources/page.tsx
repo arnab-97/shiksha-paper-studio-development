@@ -1,9 +1,8 @@
 import { redirect } from 'next/navigation'
-import Link from 'next/link'
-import { BookOpenCheck, LogOut } from 'lucide-react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getStudentSession } from '@/lib/student-session'
 import { SHARED_RESOURCE_BUCKET, SHARED_URL_SECONDS } from '@/lib/shared-resources'
+import { StudentPortalHeader } from '../student-portal-header'
 import { StudentResourceList, type StudentSharedResource } from './student-resource-list'
 
 export const metadata = { title: 'Shared resources | shiksha.studio', description: 'Study materials shared with you by your teacher.' }
@@ -62,30 +61,25 @@ export default async function StudentResourcesPage() {
     }))
     .filter(resource => resource.files.length > 0)
 
+  const fileCount = sharedResources.reduce((total, resource) => total + resource.files.length, 0)
+
   return (
-    <main className="student-portal">
-      <header className="student-portal-header">
-        <Link href="/student/assessments" className="brand-lockup">
-          <span className="brand-symbol"><BookOpenCheck size={18} /></span>
-          <span>shiksha<span className="brand-muted">.studio</span></span>
-        </Link>
-        <div>
-          <span className="student-greeting">{student.full_name}</span>
-          <Link className="text-button" href="/student/assessments">Assessments</Link>
-          <form action="/api/student/logout" method="post">
-            <button className="text-button" type="submit"><LogOut size={14} /> Sign out</button>
-          </form>
-        </div>
-      </header>
-      <div className="student-portal-content">
-        <div className="student-section-heading">
+    <div className="portal-page">
+      <StudentPortalHeader studentName={student.full_name} current="resources" />
+      <main className="portal-container">
+        <section className="portal-hero" aria-labelledby="resources-heading">
           <div>
-            <span className="eyebrow">FROM YOUR TEACHER</span>
-            <h1>Shared resources</h1>
+            <span className="portal-eyebrow">From your teacher</span>
+            <h1 id="resources-heading" className="portal-title">Shared resources</h1>
+            <p className="portal-lede">Notes, worksheets and reference material shared with you. Open a file to view it in a new tab. If a file stops loading, refresh the page.</p>
           </div>
-        </div>
+          <dl className="portal-stats" aria-label="Resource summary">
+            <div className="portal-stat"><dt>Resources</dt><dd>{sharedResources.length}</dd></div>
+            <div className="portal-stat"><dt>Files</dt><dd>{fileCount}</dd></div>
+          </dl>
+        </section>
         <StudentResourceList resources={sharedResources} />
-      </div>
-    </main>
+      </main>
+    </div>
   )
 }

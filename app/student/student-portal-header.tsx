@@ -1,12 +1,13 @@
 import Link from 'next/link'
 import { BookOpenCheck, LogOut } from 'lucide-react'
 
-type PortalSection = 'assessments' | 'resources' | 'results'
+type PortalSection = 'assessments' | 'resources' | 'results' | 'chat'
 
 const PORTAL_SECTIONS: { id: PortalSection; label: string; href: string }[] = [
   { id: 'assessments', label: 'Assessments', href: '/student/assessments' },
   { id: 'resources', label: 'Resources', href: '/student/resources' },
   { id: 'results', label: 'Results', href: '/student/results' },
+  { id: 'chat', label: 'Chat', href: '/student/chat' },
 ]
 
 function initialsOf(name: string) {

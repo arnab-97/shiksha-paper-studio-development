@@ -3,19 +3,20 @@
 import { useActionState, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { BookOpen, BookOpenCheck, Boxes, BrainCircuit, Check, ChevronDown, CircleHelp, Clock3, FileCheck2, FilePlus2, FileText, GraduationCap, LayoutDashboard, Library, LogOut, Menu, Plus, Search, Settings2, ShieldCheck, Sparkles, Users, X } from 'lucide-react'
+import { BookOpen, BookOpenCheck, Boxes, BrainCircuit, Check, ChevronDown, CircleHelp, Clock3, FileCheck2, FilePlus2, FileText, GraduationCap, LayoutDashboard, Library, LogOut, Menu, Plus, Search, Settings2, Share2, ShieldCheck, Sparkles, Users, X } from 'lucide-react'
 import { createPaper, createStudent, deleteStudent, resetStudentPassword, setStudentActive, signOut, updateStudent } from './actions'
 import { TextbookUpload } from './textbook-upload'
 import { ParseTextbookButton } from './parse-textbook-button'
 import { RecordDeleteButton } from './record-delete-button'
 import { AiConnectionCheck } from './ai-connection-check'
 import { AssessmentManagement } from './assessment-management'
+import { SharedResourcesManager, type SharedResource } from './shared-resources-manager'
 
 type Paper = { id: string; title: string; subject: string; class_level: number; total_marks: number; status: string; question_count: number; created_at: string }
 type Textbook = { id: string; title: string; subject: string; class_level: number; status: string; page_count: number; created_at: string }
 type Student = { id: string; student_id: string; full_name: string; class_level: number; section: string; email: string | null; is_active: boolean; created_at: string }
 type Assessment = { id: string; title: string; paper_id: string; status: string; starts_at: string | null; ends_at: string | null; access_code_expires_at: string | null; results_released: boolean; created_at: string; question_pdf_path: string | null; assignment_count: number; assigned_student_ids: string[]; attempts_count: number; paper_class_level: number | null }
-type Props = { email: string; papers: Paper[]; textbooks: Textbook[]; students: Student[]; studentsCount: number; assessmentsCount: number; assessments: Assessment[] }
+type Props = { email: string; papers: Paper[]; textbooks: Textbook[]; students: Student[]; studentsCount: number; assessmentsCount: number; assessments: Assessment[]; sharedResources: SharedResource[] }
 type FormState = { error?: string; success?: boolean }
 
 const initialState: FormState = {}
@@ -26,6 +27,7 @@ const navigation = [
   { label: 'Question papers', icon: FileText, group: 'WORKSPACE' },
   { label: 'Question bank', icon: Boxes, group: 'WORKSPACE' },
   { label: 'Online assessments', icon: FileCheck2, group: 'SCHOOL' },
+  { label: 'Shared resources', icon: Share2, group: 'SCHOOL' },
   { label: 'Students', icon: Users, group: 'SCHOOL' },
   { label: 'AI settings', icon: Settings2, group: 'SCHOOL' },
 ]
@@ -55,7 +57,7 @@ function CreatePaperForm({ onClose }: { onClose: () => void }) {
 
 function ArrowIcon() { return <span aria-hidden="true">→</span> }
 
-export function EducatorWorkspace({ email, papers, textbooks, students, studentsCount, assessmentsCount, assessments }: Props) {
+export function EducatorWorkspace({ email, papers, textbooks, students, studentsCount, assessmentsCount, assessments, sharedResources }: Props) {
   const searchParams = useSearchParams()
   const requestedSection = searchParams.get('section')
   const [active, setActive] = useState(() => navigation.some(item => item.label === requestedSection) ? requestedSection! : 'Overview')
@@ -88,7 +90,7 @@ export function EducatorWorkspace({ email, papers, textbooks, students, students
             {papers.length ? <div className="paper-table-wrap"><table className="paper-table"><thead><tr><th>Paper</th><th>Class</th><th>Questions</th><th>Status</th><th>Created</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{papers.slice(0, 5).map(paper => <tr key={paper.id}><td><div className="paper-name"><span className="paper-file-icon"><FileText size={16} /></span><div><strong>{paper.title}</strong><small>{paper.subject} · {paper.question_count ? `${paper.total_marks} marks` : 'marks set by question blueprint'}</small></div></div></td><td>Class {paper.class_level}</td><td>{paper.question_count}</td><td><span className={`status-pill status-${paper.status}`}>{paper.status}</span></td><td>{new Date(paper.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: workspaceTimeZone })}</td><td><Link className="text-button table-open-link" href={`/papers/${paper.id}`}>Open <ArrowIcon /></Link></td></tr>)}</tbody></table></div> : <div className="empty-papers"><div className="empty-icon"><FilePlus2 size={19} /></div><div><strong>Your first paper starts here</strong><p>Create a draft, then add chapters and a question blueprint.</p></div><button className="secondary-button" onClick={() => setModalOpen(true)}>Create a draft <ArrowIcon /></button></div>}
           </section>
           <div className="trust-strip"><ShieldCheck size={15} /><span>Questions are always reviewed by an educator before they can be shared with students.</span><span className="trust-divider" /> <span>AI generation is off until your model is configured.</span></div>
-        </> : <SectionContent active={active} papers={papers} textbooks={textbooks} students={students} studentsCount={studentsCount} assessmentsCount={assessmentsCount} assessments={assessments} onCreate={() => setModalOpen(true)} />}
+        </> : <SectionContent active={active} papers={papers} textbooks={textbooks} students={students} studentsCount={studentsCount} assessmentsCount={assessmentsCount} assessments={assessments} sharedResources={sharedResources} onCreate={() => setModalOpen(true)} />}
       </div>
     </section>
     {modalOpen && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setModalOpen(false) }}><section className="create-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="modal-header"><div><span className="eyebrow">NEW ASSESSMENT</span><h2 id="modal-title">Create a paper draft</h2><p>Set the basics. You can refine the blueprint next.</p></div><button className="icon-button" aria-label="Close dialog" onClick={() => setModalOpen(false)}><X size={19} /></button></div><CreatePaperForm onClose={() => setModalOpen(false)} /></section></div>}
@@ -102,6 +104,7 @@ function sectionDescription(active: string) {
     'Question bank': 'Questions are added here after they are reviewed and approved.',
     'Online assessments': 'Share approved papers with your classes when they are ready.',
     Students: 'Manage student access for your school workspace.',
+    'Shared resources': 'Share PDFs and images with the students you choose.',
     'AI settings': 'Configure and verify your document and question-generation models.',
     'Help centre': 'Guidance for setting up your educator workspace.',
   }
@@ -163,11 +166,12 @@ function StudentRoster({ students, studentsCount }: { students: Student[]; stude
   </section></div>
 }
 
-function SectionContent({ active, papers, textbooks, students, studentsCount, assessmentsCount, assessments, onCreate }: { active: string; papers: Paper[]; textbooks: Textbook[]; students: Student[]; studentsCount: number; assessmentsCount: number; assessments: Assessment[]; onCreate: () => void }) {
+function SectionContent({ active, papers, textbooks, students, studentsCount, assessmentsCount, assessments, sharedResources, onCreate }: { active: string; papers: Paper[]; textbooks: Textbook[]; students: Student[]; studentsCount: number; assessmentsCount: number; assessments: Assessment[]; sharedResources: SharedResource[]; onCreate: () => void }) {
   if (active === 'Question papers') return <section className="module-card"><div className="section-heading"><div><h2>All question papers</h2><p>{papers.length} {papers.length === 1 ? 'paper' : 'papers'} in your workspace</p></div><button className="primary-button" onClick={onCreate}><Plus size={16} /> New paper</button></div>{papers.length ? <div className="paper-table-wrap"><table className="paper-table"><thead><tr><th>Paper</th><th>Class</th><th>Marks</th><th>Status</th><th>Created</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{papers.map(paper => <tr key={paper.id}><td><div className="paper-name"><span className="paper-file-icon"><FileText size={16} /></span><div><strong>{paper.title}</strong><small>{paper.subject}</small></div></div></td><td>Class {paper.class_level}</td><td>{paper.question_count ? paper.total_marks : '—'}</td><td><span className={`status-pill status-${paper.status}`}>{paper.status}</span></td><td>{new Date(paper.created_at).toLocaleDateString('en-IN')}</td><td><div className="row-actions"><Link className="text-button table-open-link" href={`/papers/${paper.id}`}>Review <ArrowIcon /></Link><RecordDeleteButton kind="paper" id={paper.id} label={paper.title} /></div></td></tr>)}</tbody></table></div> : <EmptyState icon={<FileText size={20} />} title="No papers yet" copy="Save a draft first. It will appear here for you to continue working on." action={onCreate} />}</section>
   if (active === 'Textbook library') return <div className="library-stack"><section className="module-card"><div className="section-heading"><div><h2>Your source materials</h2><p>{textbooks.length} {textbooks.length === 1 ? 'textbook' : 'textbooks'} saved</p></div><span className="coming-soon-pill">AI TEXT EXTRACTION</span></div>{textbooks.length ? <div className="paper-table-wrap"><table className="paper-table"><thead><tr><th>Document</th><th>Class</th><th>Status</th><th>Added</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{textbooks.map(book => <tr key={book.id}><td><div className="paper-name"><span className="paper-file-icon"><BookOpen size={16} /></span><div><strong>{book.title}</strong><small>{book.subject}</small></div></div></td><td>Class {book.class_level}</td><td><span className={`status-pill ${book.status === 'ready' ? 'status-approved' : book.status === 'failed' ? 'status-review' : 'status-draft'}`}>{book.status === 'ready' ? `Ready · ${book.page_count} pages` : book.status}</span></td><td>{new Date(book.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</td><td><div className="row-actions"><ParseTextbookButton textbookId={book.id} status={book.status} /><RecordDeleteButton kind="textbook" id={book.id} label={book.title} /></div></td></tr>)}</tbody></table></div> : <EmptyState icon={<Library size={20} />} title="Build your source library" copy="Upload a textbook PDF or page image. Text is extracted privately and becomes available as a source for paper generation." />}</section><TextbookUpload /></div>
   if (active === 'Students') return <StudentRoster students={students} studentsCount={studentsCount} />
   if (active === 'Online assessments') return <AssessmentManagement assessments={assessments} papers={papers} students={students} />
+  if (active === 'Shared resources') return <SharedResourcesManager students={students} resources={sharedResources} />
   if (active === 'Question bank') return <section className="module-card"><div className="section-heading"><div><h2>Reviewed questions</h2><p>Only educator-approved questions belong in your shared bank.</p></div><span className="coming-soon-pill">REVIEW REQUIRED</span></div><EmptyState icon={<Boxes size={20} />} title="Your question bank is ready for reviewed content" copy="Questions are never auto-approved. Generated items will be stored here only after educator review." /></section>
   if (active === 'AI settings') return <section className="module-card settings-card"><div className="settings-icon"><BrainCircuit size={20} /></div><div className="settings-content"><h2>AI model connection</h2><p>Verify your NVIDIA API credential and confirm that each selected model is available to your account before starting any generation work.</p><div className="settings-status"><span className="status-indicator" /> Model connection has not been tested</div><div className="settings-callout"><ShieldCheck size={16} /><span>AI results remain drafts with educator review required. The API credential is used only by server-side routes.</span></div><AiConnectionCheck /></div></section>
   return <section className="module-card"><div className="section-heading"><div><h2>{active}</h2><p>{sectionDescription(active)}</p></div></div><EmptyState icon={<CircleHelp size={20} />} title="This workspace section is being set up" copy="No sample records are displayed. Your connected database is the source of truth." /></section>

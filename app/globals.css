@@ -485,6 +485,21 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .source-upload-form .file-drop { margin-top: 0; }
 .source-upload-meta { margin: 0; color: #7d8b99; font-size: 8px; line-height: 1.5; }
 .source-upload-form .primary-button { min-height: 34px; }
+.source-picker { display: grid; gap: 8px; margin: 0; padding: 10px; border: 1px solid #e7ecf1; border-radius: 8px; background: #fbfcfe; }
+.source-picker legend { padding: 0 4px; color: #526b85; font-size: 9px; font-weight: 650; }
+.source-picker legend small { color: #7d8b99; font-weight: 400; }
+.source-option { display: flex; align-items: flex-start; gap: 9px; padding: 8px 9px; border-radius: 7px; cursor: pointer; }
+.source-option:hover { background: #f1f5fa; }
+.source-option input { margin-top: 3px; }
+.source-option span { display: grid; gap: 2px; }
+.source-option strong { color: #26405f; font-size: 10px; }
+.source-option small { color: #7d8b99; font-size: 8px; }
+.upload-progress { display: grid; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
+.upload-progress-item { display: flex; justify-content: space-between; gap: 10px; padding: 7px 10px; border-radius: 7px; background: #f6f8fb; color: #526b85; font-size: 9px; }
+.upload-progress-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upload-progress-status { flex-shrink: 0; }
+.upload-progress-ready .upload-progress-status { color: #4a7f66; }
+.upload-progress-failed .upload-progress-status { color: #b84242; }
 .generated-section { min-height: 350px; }
 .generated-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .generated-heading .primary-button { min-height: 33px; padding: 0 10px; font-size: 9px; }

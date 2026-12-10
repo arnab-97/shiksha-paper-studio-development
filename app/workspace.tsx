@@ -9,6 +9,7 @@ import { TextbookUpload } from './textbook-upload'
 import { ParseTextbookButton } from './parse-textbook-button'
 import { RecordDeleteButton } from './record-delete-button'
 import { AiConnectionCheck } from './ai-connection-check'
+import { GeminiKeySettings } from './gemini-key-settings'
 import { AssessmentManagement } from './assessment-management'
 import { SharedResourcesManager, type SharedResource } from './shared-resources-manager'
 
@@ -83,6 +84,7 @@ export function EducatorWorkspace({ email, papers, textbooks, students, students
       <header className="topbar"><button className="icon-button mobile-menu" aria-label="Open navigation" onClick={() => setSidebarOpen(true)}><Menu size={19} /></button><div className="breadcrumbs"><span>Workspace</span><span className="crumb-slash">/</span><strong>{active}</strong></div><div className="topbar-right"><span className="secure-label"><ShieldCheck size={15} /> Private workspace</span><button className="icon-button search-button" aria-label="Search workspace" onClick={() => setActive('Question papers')}><Search size={18} /></button><div className="top-avatar">{firstName.slice(0, 1).toUpperCase()}</div></div></header>
       <div className="page-content">
         <div className="welcome-row"><div><div className="eyebrow">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: workspaceTimeZone }).toUpperCase()}</div><h1>{active === 'Overview' ? <>Good morning, {firstName}<span className="heading-period">.</span></> : active}</h1><p className="welcome-subtitle">{active === 'Overview' ? 'Here’s what’s happening in your school workspace.' : sectionDescription(active)}</p></div><button className="primary-button create-button" onClick={() => setModalOpen(true)}><Plus size={17} /> Create a paper</button></div>
+        {active === 'AI settings' && <GeminiKeySettings />}
         {active === 'Overview' ? <>
           <div className="stat-grid">{counts.map(item => <article className="stat-card" key={item.label}><div className={`stat-icon ${item.tone}`}><item.icon size={18} strokeWidth={1.8} /></div><p>{item.label}</p><div className="stat-bottom"><strong>{item.value}</strong><span>{item.detail}</span></div></article>)}</div>
           <section className="feature-banner"><div className="feature-copy"><span className="feature-tag"><Sparkles size={13} /> YOUR NEXT STEP</span><h2>Start with the source.<br />Build a better assessment.</h2><p>Upload a textbook chapter, then shape a paper around what your students are learning.</p><button className="feature-button" onClick={() => setActive('Textbook library')}>Explore your library <ArrowIcon /></button></div><div className="feature-art" aria-hidden="true"><div className="art-sheet sheet-back"><span /><span /><span /></div><div className="art-sheet sheet-front"><BookOpen size={26} /><span /><span /><span /></div><div className="art-spark"><Sparkles size={17} /></div><div className="art-orbit" /></div></section>

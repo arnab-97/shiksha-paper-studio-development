@@ -1,12 +1,11 @@
-import { generateText } from 'ai'
 import { NextResponse } from 'next/server'
+import { MODEL_IDS, nvidiaChat } from '@/lib/ai/nvidia'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getStudentSession } from '@/lib/student-session'
 import {
   CHAT_DAILY_LIMIT,
   CHAT_MAX_INPUT_CHARS,
   CHAT_MAX_REPLY_CHARS,
-  CHAT_MODEL,
   CHAT_WINDOW_MS,
   assistantAliasFor,
   buildAssistantInstructions,
@@ -115,13 +114,16 @@ export async function POST(request: Request) {
   const alias = assistantAliasFor(session.studentId)
   let reply: string
   try {
-    const result = await generateText({
-      model: CHAT_MODEL,
-      instructions: buildAssistantInstructions(alias),
-      messages: rows.map(row => ({ role: row.role, content: row.content })),
-      maxOutputTokens: 800,
-    })
-    reply = result.text.trim()
+    reply = (
+      await nvidiaChat({
+        model: MODEL_IDS.generation,
+        messages: [
+          { role: 'system', content: buildAssistantInstructions(alias) },
+          ...rows.map(row => ({ role: row.role, content: row.content })),
+        ],
+        maxTokens: 800,
+      })
+    ).trim()
   } catch {
     await admin.from('student_chat_messages').delete().eq('id', inserted.id)
     return NextResponse.json(

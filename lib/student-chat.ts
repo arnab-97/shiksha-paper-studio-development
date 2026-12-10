@@ -6,7 +6,6 @@ export const CHAT_DAILY_LIMIT = 10
 export const CHAT_WINDOW_MS = 24 * 60 * 60 * 1000
 export const CHAT_MAX_INPUT_CHARS = 1000
 export const CHAT_MAX_REPLY_CHARS = 8000
-export const CHAT_MODEL = 'openai/gpt-5.6-luna'
 
 const ALIAS_ADJECTIVES = ['Bright', 'Calm', 'Clever', 'Gentle', 'Quick', 'Silver', 'Brave', 'Lucid', 'Sunny', 'Steady']
 const ALIAS_NOUNS = ['Owl', 'Falcon', 'Otter', 'Heron', 'Lynx', 'Robin', 'Fox', 'Maple', 'Comet', 'Willow']

@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ArrowLeft, ArrowRight, GalleryHorizontalEnd, LockKeyhole, PencilRuler } from 'lucide-react'
 import { pickLine } from '@/lib/student-motivation'
-import { characterIdPattern, characterQuery, characterUsage, GALLERY_SIZE, getActiveCharacterStudent, listCharacters, MONTHLY_LIMIT } from '@/lib/student-characters'
+import { characterIdPattern, characterQuery, characterUsage, GALLERY_SIZE, getActiveCharacterStudent, getCharacterStudioAccess, listCharacters, MONTHLY_LIMIT } from '@/lib/student-characters'
 import { StudentPortalHeader } from '../student-portal-header'
 import { CharacterCreator } from './character-creator'
 import { CharacterSays } from '../character-says'
@@ -21,9 +21,10 @@ export default async function CharacterStudioPage({ searchParams }: { searchPara
   const search = await searchParams
   const page = typeof search.page === 'string' && /^\d{1,6}$/.test(search.page) ? Math.max(1, Number(search.page)) : 1
   const id = typeof search.character === 'string' && characterIdPattern.test(search.character) ? search.character : null
-  const [usage, gallery, selection] = await Promise.all([
+  const [usage, gallery, selection, studioAccess] = await Promise.all([
     characterUsage(student.id), listCharacters(student.id, page),
     id ? characterQuery(student.id).eq('id', id).maybeSingle() : { data: null, error: null },
+    getCharacterStudioAccess(student.id),
   ])
   const active = selection.data
   const used = usage.data?.sketches ?? 0
@@ -50,11 +51,11 @@ export default async function CharacterStudioPage({ searchParams }: { searchPara
         <div className="character-workspace">
           <section className="character-panel" aria-labelledby="creator-title">
             <div className="character-step"><span>1</span><h2 id="creator-title" className="font-serif">Make a sketch</h2></div>
-            <CharacterCreator remaining={usage.error ? null : MONTHLY_LIMIT - used} />
+            <CharacterCreator remaining={usage.error ? null : MONTHLY_LIMIT - used} enabled={studioAccess.sketching_enabled} />
           </section>
           <section className="character-panel" id="colour-bench" aria-labelledby="colour-title">
             <div className="character-step"><span>2</span><h2 id="colour-title" className="font-serif">Add your colours</h2></div>
-            {active ? <ColourBoard key={active.id} character={active} /> : (
+            {active ? <ColourBoard key={active.id} character={active} enabled={studioAccess.colouring_enabled} /> : (
               <div className="character-board-empty">
                 <Image src="/character-studio-cover.png" alt="A fox astronaut holding a giant coloured pencil" width={290} height={290} sizes="(max-width: 500px) 220px, 290px" priority />
                 <p>{selection.error ? 'The sketch could not load. Try refreshing.' : id ? 'This sketch is unavailable. Pick one from your gallery.' : 'Make a sketch or choose one from your gallery to start colouring.'}</p>

@@ -38,3 +38,13 @@ export async function characterUsage(studentId: string) {
   const month = `${parts.find(part => part.type === 'year')?.value}-${parts.find(part => part.type === 'month')?.value}-01`
   return createAdminClient().from('student_character_usage').select('sketches').eq('student_id', studentId).eq('month_start', month).maybeSingle()
 }
+
+export async function getCharacterStudioAccess(studentId: string) {
+  const { data, error } = await createAdminClient().from('student_character_studio_settings')
+    .select('sketching_enabled,colouring_enabled').eq('student_id', studentId).maybeSingle()
+  if (error) throw new Error('Character Studio access settings could not be checked.')
+  return {
+    sketching_enabled: data?.sketching_enabled ?? true,
+    colouring_enabled: data?.colouring_enabled ?? true,
+  }
+}

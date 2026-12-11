@@ -1744,4 +1744,6 @@
   .student-cursor span { display: block; width: 24px; height: 24px; transform: translate(-50%, -50%); border: 1.5px solid var(--studio-blue); border-radius: 50%; box-shadow: 0 0 0 1px var(--studio-folio); opacity: 0; transition: scale .18s, opacity .15s; }
   .student-cursor[data-visible='true'] span { opacity: .58; }
   .student-cursor[data-interactive='true'] span { scale: 1.3; transform-origin: 0 0; }
-}
+  }
+
+.character-feature-paused { margin: 0; padding: 10px 12px; border: 1px solid var(--sp-line); border-radius: 9px; background: var(--sp-brand-soft); color: var(--sp-brand-hover); font-size: 14px; line-height: 1.5; }

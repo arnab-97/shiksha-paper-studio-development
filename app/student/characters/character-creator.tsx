@@ -14,7 +14,7 @@ const styles = [
 
 type IllustrationStyle = (typeof styles)[number]['value']
 
-export function CharacterCreator({ remaining }: { remaining: number | null }) {
+export function CharacterCreator({ remaining, enabled }: { remaining: number | null; enabled: boolean }) {
   const router = useRouter()
   const [mode, setMode] = useState<'description' | 'drawing'>('description')
   const [title, setTitle] = useState('')
@@ -37,7 +37,7 @@ export function CharacterCreator({ remaining }: { remaining: number | null }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (locked.current || !remaining) return
+    if (locked.current || !remaining || !enabled) return
     const cleanTitle = title.trim()
     const idea = description.trim()
     if (!cleanTitle || (mode === 'description' ? idea.length < 3 : !drawing)) {
@@ -83,7 +83,7 @@ export function CharacterCreator({ remaining }: { remaining: number | null }) {
     }
   }
 
-  const disabled = busy || !remaining
+  const disabled = busy || !remaining || !enabled
   return (
     <form className="character-form" onSubmit={submit}>
       <fieldset className="character-form" disabled={disabled}>
@@ -122,7 +122,8 @@ export function CharacterCreator({ remaining }: { remaining: number | null }) {
         )}
         <button className="portal-button" type="submit" disabled={disabled}><WandSparkles size={17} aria-hidden="true" /> {busy ? 'Drawing your character…' : 'Make character sketch'}</button>
       </fieldset>
-      {!remaining && <p className="character-help">{remaining === null ? 'Your sketch allowance could not load. Try refreshing.' : 'You’ve used this month’s sketches. You can still colour everything in your gallery.'}</p>}
+      {!enabled && <p className="character-feature-paused" role="status">Your educator has paused sketch creation. Your saved characters are still available.</p>}
+      {enabled && !remaining && <p className="character-help">{remaining === null ? 'Your sketch allowance could not load. Try refreshing.' : 'You’ve used this month’s sketches. You can still colour everything in your gallery.'}</p>}
       {error && <p className="character-error" role="alert">{error}</p>}
       <p className="character-help" role="status">{status}</p>
     </form>

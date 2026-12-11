@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { normalizeCharacterPng, sketchFromDescription } from '@/lib/character-sketch'
-import { characterIdPattern, characterQuery, characterUsage, getActiveCharacterStudent, MONTHLY_LIMIT } from '@/lib/student-characters'
+import { characterIdPattern, characterQuery, characterUsage, getActiveCharacterStudent, getCharacterStudioAccess, MONTHLY_LIMIT } from '@/lib/student-characters'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 export const runtime = 'nodejs'
@@ -56,6 +56,8 @@ export async function POST(request: Request) {
     const parsed = createInput.safeParse(await boundedJson(request))
     if (!parsed.success) return response('Add a name and a short description or a valid drawing.', 400)
     const input = parsed.data
+    const studioAccess = await getCharacterStudioAccess(student.id)
+    if (!studioAccess.sketching_enabled) return response('Your educator has paused sketch creation.', 403)
     const [{ data: existing, error: existingError }, { data: usage, error: usageError }] = await Promise.all([
       characterQuery(student.id).eq('id', input.id).maybeSingle(),
       characterUsage(student.id),
@@ -81,6 +83,7 @@ export async function POST(request: Request) {
     })
     if (error?.code === 'CH002') return response(`You have used all ${MONTHLY_LIMIT} sketches this month. You can still colour your saved sketches.`, 429)
     if (error?.code === 'CH001') return response('Sign in again to continue.', 401)
+    if (error?.code === 'CH003') return response('Your educator has paused sketch creation.', 403)
     if (error) throw error
     return Response.json({ id: input.id, used: data }, { headers })
   } catch {
@@ -96,12 +99,15 @@ export async function PATCH(request: Request) {
     const parsed = colourInput.safeParse(await boundedJson(request))
     if (!parsed.success) return response('This colouring could not be opened.', 400)
     const { id, png } = parsed.data
+    const studioAccess = await getCharacterStudioAccess(student.id)
+    if (!studioAccess.colouring_enabled) return response('Your educator has paused colouring.', 403)
     const colour = await normalizeCharacterPng(png)
     if (!colour) return response('This colouring could not be opened.', 400)
     const { data, error } = await createAdminClient().rpc('colour_student_character', {
       p_student: student.id, p_id: id, p_colour: `\\x${colour.toString('hex')}`,
     })
     if (error?.code === 'CH001') return response('Sign in again to continue.', 401)
+    if (error?.code === 'CH003') return response('Your educator has paused colouring.', 403)
     if (error) throw error
     if (!data) return response('Sketch not found.', 404)
     return Response.json({ saved: true }, { headers })

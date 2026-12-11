@@ -1674,6 +1674,8 @@
 .character-field input::file-selector-button { margin-inline-end: 8px; padding: 3px 9px; border: 1px solid var(--sp-line); border-radius: 5px; background: var(--sp-brand-soft); color: var(--sp-ink); }
 .character-help, .character-error { margin: 0; font-size: 14px; font-weight: 450; line-height: 1.5; overflow-wrap: anywhere; }
 .character-help { color: var(--sp-body); }
+.character-consent { display: flex; align-items: flex-start; gap: 8px; color: var(--sp-body); font-size: 14px; line-height: 1.5; cursor: pointer; }
+.character-consent input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--sp-brand); }
 .character-error { color: var(--sp-danger); }
 .character-board-empty { display: flex; min-height: 326px; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 12px; border: 1px dashed var(--sp-control-line); border-radius: 11px; background: var(--sp-canvas); color: var(--sp-body); text-align: center; }
 .character-board-empty img { width: min(100%, 255px); height: auto; border-radius: 9px; }

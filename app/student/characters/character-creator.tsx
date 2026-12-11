@@ -20,6 +20,7 @@ export function CharacterCreator({ remaining }: { remaining: number | null }) {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [style, setStyle] = useState<IllustrationStyle>('storybook')
+  const [privacyAccepted, setPrivacyAccepted] = useState(false)
   const [drawing, setDrawing] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -27,10 +28,11 @@ export function CharacterCreator({ remaining }: { remaining: number | null }) {
   const requestId = useRef<string | null>(null)
   const locked = useRef(false)
 
-  function changeInput() {
+  function changeInput(resetPrivacy = false) {
     requestId.current = null
     setError('')
     setStatus('')
+    if (resetPrivacy) setPrivacyAccepted(false)
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -40,6 +42,10 @@ export function CharacterCreator({ remaining }: { remaining: number | null }) {
     const idea = description.trim()
     if (!cleanTitle || (mode === 'description' ? idea.length < 3 : !drawing)) {
       setError('Give your character a name and add an idea or drawing.')
+      return
+    }
+    if (mode === 'description' && !privacyAccepted) {
+      setError('Review and accept the AI privacy notice before creating a sketch.')
       return
     }
     locked.current = true
@@ -64,6 +70,7 @@ export function CharacterCreator({ remaining }: { remaining: number | null }) {
       setDrawing(null)
       setMode('description')
       setStyle('storybook')
+      setPrivacyAccepted(false)
       requestId.current = null
       setStatus('Sketch saved. It’s ready on the colouring bench.')
       router.push(`/student/characters?character=${encodeURIComponent(data.id)}#colour-bench`)
@@ -82,8 +89,8 @@ export function CharacterCreator({ remaining }: { remaining: number | null }) {
       <fieldset className="character-form" disabled={disabled}>
         <legend className="sr-only">Sketch source</legend>
         <div className="character-modes">
-          <button type="button" aria-pressed={mode === 'description'} onClick={() => { setMode('description'); changeInput() }}><PencilLine size={16} aria-hidden="true" /> Describe it</button>
-          <button type="button" aria-pressed={mode === 'drawing'} onClick={() => { setMode('drawing'); changeInput() }}><ImageUp size={16} aria-hidden="true" /> Use a drawing</button>
+          <button type="button" aria-pressed={mode === 'description'} onClick={() => { setMode('description'); changeInput(true) }}><PencilLine size={16} aria-hidden="true" /> Describe it</button>
+          <button type="button" aria-pressed={mode === 'drawing'} onClick={() => { setMode('drawing'); changeInput(true) }}><ImageUp size={16} aria-hidden="true" /> Use a drawing</button>
         </div>
         <label className="character-field" htmlFor="character-name">Character name
           <input id="character-name" name="title" value={title} placeholder="e.g. Luna" onChange={event => { setTitle(event.target.value); changeInput() }} maxLength={60} required />
@@ -91,17 +98,19 @@ export function CharacterCreator({ remaining }: { remaining: number | null }) {
         {mode === 'description' ? (
           <>
             <label className="character-field" htmlFor="character-description">Describe your character
-              <textarea id="character-description" name="description" value={description} placeholder="A fox astronaut with round glasses, a patch-covered suit, and a curious smile…" onChange={event => { setDescription(event.target.value); changeInput() }} maxLength={240} minLength={3} rows={3} aria-describedby="character-description-help" required />
+              <textarea id="character-description" name="description" value={description} placeholder="A fox astronaut with round glasses, a patch-covered suit, and a curious smile…" onChange={event => { setDescription(event.target.value); changeInput(true) }} maxLength={240} minLength={3} rows={3} aria-describedby="character-description-help character-privacy-note" required />
             </label>
-            <p id="character-description-help" className="character-help">The AI turns your idea into original coloring-book line art. Describe its look, pose, expression, outfit, powers, patterns, or tiny details.</p>
+            <p id="character-description-help" className="character-help">Gemini turns your idea into original coloring-book vector line art. Describe its look, pose, expression, outfit, powers, patterns, or tiny details.</p>
+            <p id="character-privacy-note" className="character-help">Your description and style are sent to Google Gemini, not your character name or uploaded drawing. Free-tier prompts and responses may be used to improve Google products; projects with billing enabled may incur token charges. Avoid personal or sensitive details.</p>
+            <label className="character-consent"><input type="checkbox" checked={privacyAccepted} onChange={event => setPrivacyAccepted(event.target.checked)} required /><span>I understand and want to use AI for this sketch.</span></label>
             <label className="character-field" htmlFor="character-illustration-style">Illustration style
-              <select id="character-illustration-style" value={style} onChange={event => { setStyle(event.target.value as IllustrationStyle); changeInput() }} aria-describedby="character-style-help">
+              <select id="character-illustration-style" value={style} onChange={event => { setStyle(event.target.value as IllustrationStyle); changeInput(true) }} aria-describedby="character-style-help">
                 {styles.map(option => <option value={option.value} key={option.value}>{option.label}</option>)}
               </select>
             </label>
             <p id="character-style-help" className="character-help">Pick a look, then make another version with a different pose or details to explore new designs.</p>
             <div className="character-ideas" aria-label="Example ideas">
-              {ideas.map(idea => <button type="button" key={idea} onClick={() => { setDescription(idea); changeInput() }}>{idea}</button>)}
+              {ideas.map(idea => <button type="button" key={idea} onClick={() => { setDescription(idea); changeInput(true) }}>{idea}</button>)}
             </div>
           </>
         ) : (

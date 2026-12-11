@@ -68,7 +68,7 @@ export async function POST(request: Request) {
     let sketch: Buffer | null
     if (input.mode === 'description') {
       try {
-        sketch = await sketchFromDescription(input.description, input.title, input.style)
+        sketch = await sketchFromDescription(input.description, input.style)
       } catch {
         return response('The AI could not make your character just now. Please try again shortly.', 503)
       }

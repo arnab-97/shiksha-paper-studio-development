@@ -79,10 +79,21 @@ export function EducatorWorkspace({ email, papers, textbooks, students, students
       <div className="brand-lockup"><span className="brand-symbol"><BookOpenCheck size={19} /></span><span>shiksha<span className="brand-muted">.studio</span></span></div>
       <div className="school-switcher"><div className="school-avatar">S</div><div className="school-meta"><strong>School workspace</strong><span>Educator account</span></div><ChevronDown size={15} /></div>
       {['WORKSPACE', 'SCHOOL'].map(group => <nav className="nav-group" aria-label={group.toLowerCase()} key={group}><span className="nav-caption">{group}</span>{navigation.filter(item => item.group === group).map(item => <button key={item.label} className={`nav-item ${active === item.label ? 'nav-active' : ''}`} onClick={() => { setActive(item.label); setSidebarOpen(false) }}><item.icon size={17} strokeWidth={1.8} /><span>{item.label}</span>{item.label === 'AI settings' && <span className="nav-dot" />}</button>)}</nav>)}
-      <div className="sidebar-bottom"><div className="help-card"><span className="help-icon"><CircleHelp size={17} /></span><strong>Need a hand?</strong><p>Find your way around the workspace.</p><button onClick={() => setActive('Help centre')}>Visit help centre <ArrowIcon /></button></div><div className="profile-row"><div className="profile-avatar">{firstName.slice(0, 1).toUpperCase()}</div><div className="profile-meta"><strong>{firstName}</strong><span>School administrator</span></div><form action={signOut}><button className="icon-button logout-button" aria-label="Sign out" title="Sign out"><LogOut size={17} /></button></form></div></div>
+      <div className="sidebar-bottom"><div className="help-card"><span className="help-icon"><CircleHelp size={17} /></span><strong>Need a hand?</strong><p>Find your way around the workspace.</p><button onClick={() => setActive('Help centre')}>Visit help centre <ArrowIcon /></button></div><div className="profile-row"><div className="profile-avatar">{firstName.slice(0, 1).toUpperCase()}</div><div className="profile-meta"><strong>{firstName}</strong><span>School administrator</span></div></div></div>
     </aside>
     <section className="main-panel">
-      <header className="topbar"><button className="icon-button mobile-menu" aria-label="Open navigation" onClick={() => setSidebarOpen(true)}><Menu size={19} /></button><div className="breadcrumbs"><span>Workspace</span><span className="crumb-slash">/</span><strong>{active}</strong></div><div className="topbar-right"><span className="secure-label"><ShieldCheck size={15} /> Private workspace</span><button className="icon-button search-button" aria-label="Search workspace" onClick={() => setActive('Question papers')}><Search size={18} /></button><div className="top-avatar">{firstName.slice(0, 1).toUpperCase()}</div></div></header>
+      <header className="topbar">
+        <button className="icon-button mobile-menu" aria-label="Open navigation" onClick={() => setSidebarOpen(true)}><Menu size={19} /></button>
+        <div className="breadcrumbs"><span>Workspace</span><span className="crumb-slash">/</span><strong>{active}</strong></div>
+        <div className="topbar-right">
+          <span className="secure-label"><ShieldCheck size={15} /> Private workspace</span>
+          <button className="icon-button search-button" aria-label="Search workspace" onClick={() => setActive('Question papers')}><Search size={18} /></button>
+          <div className="top-avatar" aria-hidden="true">{firstName.slice(0, 1).toUpperCase()}</div>
+          <form action={signOut}>
+            <button className="secondary-button sign-out-button" type="submit"><LogOut size={16} aria-hidden="true" /> Sign out</button>
+          </form>
+        </div>
+      </header>
       <div className="page-content">
         <div className="welcome-row"><div><div className="eyebrow">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: workspaceTimeZone }).toUpperCase()}</div><h1 className="font-serif text-balance">{active === 'Overview' ? 'Educator workspace' : active}</h1><p className="welcome-subtitle">{active === 'Overview' ? 'Manage your papers, class materials and assessments.' : sectionDescription(active)}</p></div><button className="primary-button create-button" onClick={() => setModalOpen(true)}><Plus size={17} /> Create a paper</button></div>
         {active === 'AI settings' && <GeminiKeySettings />}

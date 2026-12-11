@@ -78,13 +78,14 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .profile-avatar, .top-avatar { display: grid; place-items: center; flex: 0 0 auto; width: 31px; height: 31px; border-radius: 50%; color: #36588a; background: #e5edf8; font-weight: 700; font-size: 11px; }
 .icon-button { display: inline-grid; place-items: center; width: 34px; height: 34px; border: 1px solid transparent; border-radius: 9px; color: #718094; background: transparent; }
 .icon-button:hover { color: #2d6fca; background: #f1f6fc; }
-.logout-button { width: 30px; height: 30px; }
 .main-panel { width: calc(100% - 248px); margin-left: 248px; min-width: 0; }
 .topbar { position: sticky; top: 0; z-index: 10; height: 62px; display: flex; align-items: center; justify-content: space-between; padding: 0 42px; border-bottom: 1px solid #e9edf1; background: #ffffffed; backdrop-filter: blur(12px); }
-.breadcrumbs { display: flex; align-items: center; gap: 10px; color: #8b97a5; font-size: 11px; }
-.breadcrumbs strong { color: #34485f; font-weight: 600; }
+.breadcrumbs { display: flex; align-items: center; gap: 10px; min-width: 0; color: #8b97a5; font-size: 11px; }
+.breadcrumbs strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #34485f; font-weight: 600; }
 .crumb-slash { color: #c5ccd4; }
-.topbar-right { display: flex; align-items: center; gap: 15px; }
+.topbar-right { display: flex; flex-shrink: 0; align-items: center; gap: 15px; }
+.topbar .sign-out-button { min-height: 40px; font-size: 14px; white-space: nowrap; }
+@media (max-width: 520px) { .topbar .top-avatar, .breadcrumbs > span { display: none; } }
 .secure-label { display: flex; align-items: center; gap: 6px; color: #697b8d; font-size: 10px; }
 .secure-label svg { color: #4b8b70; }
 .search-button { border-color: #edf0f4; background: white; }

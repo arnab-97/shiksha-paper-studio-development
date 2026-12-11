@@ -1,4 +1,6 @@
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import { ArrowRight } from 'lucide-react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getStudentSession } from '@/lib/student-session'
 import { StudentPortalHeader } from '../student-portal-header'
@@ -42,6 +44,7 @@ export default async function StudentAssessmentsPage() {
   const submittedCount = available.filter(assessment => assessment.attempt && assessment.attempt.status !== 'in_progress').length
   const toStartCount = available.length - inProgressCount - submittedCount
   const firstName = student.full_name.split(' ')[0]
+  const resumeAssessment = available.find(assessment => assessment.attempt?.status === 'in_progress')
 
   return (
     <div className="portal-page">
@@ -59,6 +62,17 @@ export default async function StudentAssessmentsPage() {
             <div className="portal-stat"><dt>Submitted</dt><dd>{submittedCount}</dd></div>
           </dl>
         </section>
+        {resumeAssessment && (
+          <section className="portal-resume" aria-label="Resume your exam">
+            <div>
+              <p className="portal-resume-label">Pick up where you left off</p>
+              <h2 className="portal-resume-title">{resumeAssessment.title}</h2>
+            </div>
+            <Link className="portal-button" href={`/student/assessments/${resumeAssessment.id}`}>
+              Resume exam <ArrowRight size={15} aria-hidden="true" />
+            </Link>
+          </section>
+        )}
         <StudentAssessmentList assessments={available} />
       </main>
     </div>

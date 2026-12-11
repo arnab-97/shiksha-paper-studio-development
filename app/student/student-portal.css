@@ -55,6 +55,12 @@
   display: flex;
   flex: 1;
   gap: 4px;
+  min-width: 0;
+  scrollbar-width: none;
+}
+
+.portal-nav::-webkit-scrollbar {
+  display: none;
 }
 
 .portal-nav-link {
@@ -70,6 +76,11 @@
 .portal-nav-link:hover {
   background: #f1f5f9;
   color: var(--sp-ink);
+}
+
+.portal-nav-link:focus-visible {
+  outline: 3px solid #8db9fb;
+  outline-offset: 2px;
 }
 
 .portal-nav-link[aria-current='page'] {
@@ -252,10 +263,45 @@
   transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
 }
 
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .portal-card:hover {
+    border-color: #d3dfeb;
+    box-shadow: 0 10px 24px rgb(21 40 63 / 0.07);
+    transform: translateY(-2px);
+  }
+}
+
 .portal-card:hover {
   border-color: #d3dfeb;
-  box-shadow: 0 10px 24px rgb(21 40 63 / 0.07);
-  transform: translateY(-2px);
+}
+
+.portal-resume {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 8px;
+  padding: 18px 20px;
+  border: 1px solid #f1d9b5;
+  border-radius: 16px;
+  background: var(--sp-warning-soft);
+}
+
+.portal-resume-label {
+  margin: 0;
+  color: var(--sp-warning);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.portal-resume-title {
+  margin: 4px 0 0;
+  color: var(--sp-ink);
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.3;
 }
 
 .portal-card-top {
@@ -988,6 +1034,22 @@
 
   .student-surface .quiz-submit-row button {
     width: 100%;
+  }
+}
+
+.student-surface :is(button, input, textarea, select):focus-visible {
+  outline: 3px solid #8db9fb;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .student-surface *,
+  .student-surface *::before,
+  .student-surface *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
   }
 }
 

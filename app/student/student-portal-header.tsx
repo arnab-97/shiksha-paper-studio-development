@@ -1,14 +1,14 @@
 import Link from 'next/link'
-import { BookOpenCheck, LogOut } from 'lucide-react'
+import { BookOpenCheck, ClipboardList, FolderOpen, LogOut, MessageCircle, NotebookPen } from 'lucide-react'
 
 type PortalSection = 'assessments' | 'resources' | 'results' | 'chat'
 
-const PORTAL_SECTIONS: { id: PortalSection; label: string; href: string }[] = [
-  { id: 'assessments', label: 'Assessments', href: '/student/assessments' },
-  { id: 'resources', label: 'Resources', href: '/student/resources' },
-  { id: 'results', label: 'Results', href: '/student/results' },
-  { id: 'chat', label: 'Chat', href: '/student/chat' },
-]
+const PORTAL_SECTIONS = [
+  { id: 'assessments', label: 'Study desk', href: '/student/assessments', icon: NotebookPen },
+  { id: 'resources', label: 'Resources', href: '/student/resources', icon: FolderOpen },
+  { id: 'results', label: 'Results', href: '/student/results', icon: ClipboardList },
+  { id: 'chat', label: 'Chat', href: '/student/chat', icon: MessageCircle },
+] as const
 
 function initialsOf(name: string) {
   return name
@@ -25,20 +25,18 @@ export function StudentPortalHeader({ studentName, current }: { studentName: str
     <header className="portal-header">
       <a href="#student-main" className="portal-skip-link portal-button">Skip to content</a>
       <div className="portal-header-inner">
-        <div className="portal-masthead">
-          <Link href="/student/assessments" className="brand-lockup portal-brand">
-            <span className="brand-symbol"><BookOpenCheck size={18} aria-hidden="true" /></span>
-            <span>shiksha<span className="brand-muted">.studio</span></span>
-          </Link>
-          <div className="portal-user">
-            <span className="portal-avatar" aria-hidden="true">{initialsOf(studentName)}</span>
-            <span className="portal-user-name" title={studentName}>{studentName}</span>
-            <form action="/api/student/logout" method="post">
-              <button className="portal-signout" type="submit">
-                <LogOut size={16} aria-hidden="true" /> Sign out
-              </button>
-            </form>
-          </div>
+        <Link href="/student/assessments" className="brand-lockup portal-brand">
+          <span className="brand-symbol"><BookOpenCheck size={18} aria-hidden="true" /></span>
+          <span>shiksha<span className="brand-muted">.studio</span></span>
+        </Link>
+        <div className="portal-user">
+          <span className="portal-avatar" aria-hidden="true">{initialsOf(studentName)}</span>
+          <span className="portal-user-name" title={studentName}>{studentName}</span>
+          <form action="/api/student/logout" method="post">
+            <button className="portal-signout" type="submit">
+              <LogOut size={16} aria-hidden="true" /> Sign out
+            </button>
+          </form>
         </div>
         <nav aria-label="Student portal" className="portal-nav">
           {PORTAL_SECTIONS.map(section => (
@@ -48,7 +46,7 @@ export function StudentPortalHeader({ studentName, current }: { studentName: str
               className="portal-nav-link"
               aria-current={section.id === current ? 'page' : undefined}
             >
-              {section.label}
+              <section.icon size={17} aria-hidden="true" /> {section.label}
             </Link>
           ))}
         </nav>

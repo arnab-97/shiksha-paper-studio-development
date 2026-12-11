@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowRight, CalendarClock, Check, Clock3, FileCheck2, KeyRound, LoaderCircle } from 'lucide-react'
 
-type Assessment = { id: string; title: string; status: string; starts_at: string | null; ends_at: string | null; results_released: boolean; paper: { subject: string; class_level: number; duration_minutes: number; total_marks: number } | null; attempt: { status: string; score: number | null } | null }
+export type Assessment = { id: string; title: string; status: string; starts_at: string | null; ends_at: string | null; results_released: boolean; paper: { subject: string; class_level: number; duration_minutes: number; total_marks: number } | null; attempt: { status: string; score: number | null } | null }
 type AssessmentState = 'in-progress' | 'ready' | 'submitted'
 
 const STATE_LABEL: Record<AssessmentState, string> = { 'in-progress': 'In progress', ready: 'Ready', submitted: 'Submitted' }
@@ -58,7 +58,7 @@ function AssessmentCard({ assessment }: { assessment: Assessment }) {
         <span className={`portal-status portal-status-${state}`}>{STATE_LABEL[state]}</span>
       </div>
       <div>
-        <h3 className="portal-card-title">{assessment.title}</h3>
+        <h4 className="portal-card-title">{assessment.title}</h4>
         {assessment.paper && <p className="portal-card-subject">{assessment.paper.subject} · Class {assessment.paper.class_level}</p>}
       </div>
       {assessment.paper && (
@@ -117,8 +117,8 @@ export function StudentAssessmentList({ assessments }: { assessments: Assessment
     return (
       <div className="portal-empty">
         <span className="portal-card-icon" aria-hidden="true"><FileCheck2 size={18} /></span>
-        <h2>You&apos;re all caught up</h2>
-        <p>There are no active assessments right now. When your school assigns one, it will appear here.</p>
+        <h3>You&apos;re all caught up</h3>
+        <p>There are no active assessments right now. New assignments from your teachers will appear here.</p>
       </div>
     )
   }
@@ -130,10 +130,10 @@ export function StudentAssessmentList({ assessments }: { assessments: Assessment
         if (!items.length) return null
         const headingId = `${group.state}-heading`
         return (
-          <section key={group.state} className="portal-section" aria-labelledby={headingId}>
+          <section key={group.state} id={`${group.state}-assessments`} tabIndex={group.state === 'ready' ? -1 : undefined} className="portal-section" aria-labelledby={headingId}>
             <div className="portal-section-head">
               <div>
-                <h2 id={headingId}>{group.title}</h2>
+                <h3 id={headingId}>{group.title}</h3>
                 <p>{group.description}</p>
               </div>
               <span className="portal-count" aria-label={`${items.length} ${items.length === 1 ? 'assessment' : 'assessments'}`}>{items.length}</span>

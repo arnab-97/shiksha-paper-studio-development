@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
-import { ArrowRight, BookOpenCheck, Eye, EyeOff, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff } from 'lucide-react'
+import { StudioSignInStory } from './studio-sign-in-story'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -30,26 +31,12 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="login-layout">
-      <section className="login-story">
-        <div className="brand-lockup light-brand"><span className="brand-symbol"><BookOpenCheck size={20} /></span><span>shiksha<span className="brand-muted">.studio</span></span></div>
-        <div className="story-copy">
-          <span className="eyebrow light-eyebrow">THE EDUCATOR WORKSPACE</span>
-          <h1>Thoughtful assessments.<br /><em>Without the busywork.</em></h1>
-          <p>Build review-ready exams from the curriculum you trust.</p>
-        </div>
-        <div className="story-preview" aria-label="Designed for educators">
-          <div><span><BookOpenCheck size={16} /></span><span><strong>Curriculum first</strong><small>Built from your materials</small></span></div>
-          <div><span><ShieldCheck size={16} /></span><span><strong>Teacher approved</strong><small>Review before sharing</small></span></div>
-        </div>
-        <div className="story-foot"><span><ShieldCheck size={15} /> Your school&apos;s work stays private</span><span>Built for Indian classrooms</span></div>
-        <div className="story-orb" aria-hidden="true" />
-      </section>
-      <section className="login-panel">
+    <main className="login-layout studio-auth">
+      <StudioSignInStory audience="educator" />
+      <section className="login-panel" aria-labelledby="educator-signin-heading">
         <div className="login-card">
-          <div className="mobile-brand brand-lockup"><span className="brand-symbol"><BookOpenCheck size={18} /></span><span>shiksha<span className="brand-muted">.studio</span></span></div>
-          <span className="eyebrow">EDUCATOR ACCESS</span>
-          <h2>Welcome back</h2>
+          <p className="studio-kicker">SCHOOL ACCOUNT</p>
+          <h2 id="educator-signin-heading" className="font-serif">Educator sign in</h2>
           <p className="login-intro">Sign in to your school workspace.</p>
           <form className="login-form" onSubmit={handleSubmit}>
             <label htmlFor="email">School email</label>
@@ -59,7 +46,8 @@ export default function LoginPage() {
             {error && <p className="form-error" role="alert">{error}</p>}
             <button className="primary-button login-submit" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'} <ArrowRight size={17} /></button>
           </form>
-          <p className="login-note">Access is managed by your school. Public registration is disabled.</p><p className="login-note">Admin password setup or recovery? <Link href="/admin/setup">Set admin password</Link></p><p className="login-note">A student? <Link href="/student/login">Sign in to the student portal</Link></p>
+          <p className="login-note">Account access is managed by your school.</p>
+          <p className="login-note">Need to set up an admin account? <Link href="/admin/setup">Set admin password</Link></p>
         </div>
         <span className="login-copyright">© 2026 Shiksha Paper Studio</span>
       </section>

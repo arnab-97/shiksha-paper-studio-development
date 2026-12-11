@@ -1,12 +1,15 @@
 import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
+import { Geist, Newsreader } from 'next/font/google'
 import './globals.css'
 
+const studioSans = Geist({ subsets: ['latin'], variable: '--studio-sans' })
+const studioSerif = Newsreader({ subsets: ['latin'], style: ['normal', 'italic'], variable: '--studio-serif', display: 'swap' })
+
 export const metadata: Metadata = {
-  title: 'Shiksha Paper Studio — Educator Workspace',
-  description: 'Create, review and share curriculum-grounded assessments for Indian classrooms.',
+  title: 'Shiksha Paper Studio — Assessments for schools',
+  description: 'Create and share school assessments, then give students one place to take them, find class resources and review results.',
   applicationName: 'Shiksha Paper Studio',
-  generator: 'v0.app',
   icons: {
     icon: [
       { url: '/icon-light-32x32.png', media: '(prefers-color-scheme: light)' },
@@ -18,12 +21,15 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  colorScheme: 'light',
-  themeColor: '#f5f7f3',
+  colorScheme: 'light dark',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f5f6f9' },
+    { media: '(prefers-color-scheme: dark)', color: '#111827' },
+  ],
   width: 'device-width',
   initialScale: 1,
 }
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en" className="bg-background"><body className="antialiased">{children}{process.env.NODE_ENV === 'production' && <Analytics />}</body></html>
+  return <html lang="en" className={`bg-background ${studioSans.variable} ${studioSerif.variable}`}><body className="font-sans antialiased">{children}{process.env.NODE_ENV === 'production' && <Analytics />}</body></html>
 }

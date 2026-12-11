@@ -1,10 +1,21 @@
-import Link from 'next/link'
-import { BookOpenCheck, ShieldCheck } from 'lucide-react'
+import { StudioSignInStory } from '../../login/studio-sign-in-story'
 import { StudentLoginForm } from './student-login-form'
-import { StudentStoryScene } from './student-story-scene'
 
 export const metadata = { title: 'Student sign in | shiksha.studio', description: 'Sign in to view and take your assigned school assessments.' }
 
 export default function StudentLoginPage() {
-  return <main className="login-layout"><section className="login-story student-login-story"><Link href="/" className="brand-lockup light-brand"><span className="brand-symbol"><BookOpenCheck size={18} /></span><span>shiksha<span className="brand-muted">.studio</span></span></Link><div className="story-copy"><span className="eyebrow light-eyebrow">STUDENT ASSESSMENTS</span><h1>Your work,<br />in one <em>focused place.</em></h1><p>Access your assigned assessments.</p></div><div className="story-foot"><span><ShieldCheck size={14} /> Private student workspace</span><span>shiksha.studio</span></div><StudentStoryScene /></section><section className="login-panel"><div className="login-card"><span className="eyebrow">STUDENT PORTAL</span><h2>Welcome back</h2><p className="login-intro">Enter your student ID and password to continue.</p><StudentLoginForm /><p className="login-note">Your school administrator can reset your password if you need help.</p></div></section></main>
+  return (
+    <main className="login-layout studio-auth">
+      <StudioSignInStory audience="student" />
+      <section className="login-panel" aria-labelledby="student-signin-heading">
+        <div className="login-card">
+          <p className="studio-kicker">STUDENT ACCOUNT</p>
+          <h2 id="student-signin-heading" className="font-serif">Student sign in</h2>
+          <p className="login-intro">Use the student ID and password from your school.</p>
+          <StudentLoginForm />
+          <p className="login-note">Forgot your password? Ask your school administrator for a reset.</p>
+        </div>
+      </section>
+    </main>
+  )
 }

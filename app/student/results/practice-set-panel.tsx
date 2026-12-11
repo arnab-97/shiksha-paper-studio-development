@@ -1,22 +1,14 @@
 'use client'
 
 import { useState } from 'react'
-import { ArrowRight, CheckCircle2, LoaderCircle, RefreshCw, Sparkles } from 'lucide-react'
+import { CheckCircle2, LoaderCircle, RefreshCw, Sparkles } from 'lucide-react'
+import { PRACTICE_SET_LIMIT, type StudentPracticeSet } from '@/lib/student-practice'
 
-type PracticeQuestion = { id: string; topic: string; prompt: string; options: string[] }
-type PracticeAnswer = { questionId: string; answer: string; isCorrect: boolean }
-type PracticeSet = {
-  id: string
-  questions: PracticeQuestion[]
-  answers: PracticeAnswer[]
-  score: number | null
-  total: number
-  completedAt: string | null
-  solutions?: Array<{ id: string; correctAnswer: string; explanation: string }>
-}
-
-export function PracticeSetPanel({ attemptId, initialSet }: { attemptId: string; initialSet: PracticeSet | null }) {
-  const [practice, setPractice] = useState<PracticeSet | null>(initialSet)
+export function PracticeSetPanel({ attemptId, initialSet, initialSetsUsed, canGenerate }: { attemptId: string; initialSet: StudentPracticeSet | null; initialSetsUsed: number | null; canGenerate: boolean }) {
+  const [practice, setPractice] = useState(initialSet)
+  const [setsUsed, setSetsUsed] = useState(initialSetsUsed)
+  const remaining = setsUsed === null ? null : Math.max(0, PRACTICE_SET_LIMIT - setsUsed)
+  const hasOpenSet = Boolean(practice && !practice.completedAt)
   const [answers, setAnswers] = useState<Record<string, string>>(() => Object.fromEntries((initialSet?.answers ?? []).map(item => [item.questionId, item.answer])))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -33,9 +25,12 @@ export function PracticeSetPanel({ attemptId, initialSet }: { attemptId: string;
         body: JSON.stringify({ attemptId }),
       })
       const payload = await response.json().catch(() => ({}))
+      if (typeof payload.setsUsed === 'number') setSetsUsed(payload.setsUsed)
       if (!response.ok) throw new Error(payload.error ?? 'Practice could not be started.')
-      setPractice(payload.practiceSet)
-      setAnswers(Object.fromEntries((payload.practiceSet.answers ?? []).map((item: PracticeAnswer) => [item.questionId, item.answer])))
+      const next: StudentPracticeSet = payload.practiceSet
+      if (typeof payload.setsUsed !== 'number') setSetsUsed(null)
+      setPractice(next)
+      setAnswers(Object.fromEntries(next.answers.map(item => [item.questionId, item.answer])))
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Practice could not be started.')
     } finally {
@@ -62,7 +57,7 @@ export function PracticeSetPanel({ attemptId, initialSet }: { attemptId: string;
       const payload = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(payload.error ?? 'Your answers could not be checked.')
       setPractice(payload.practiceSet)
-      setNotice('Practice saved. Review the explanations and try another set when you are ready.')
+      setNotice('Practice saved. Review the explanations below.')
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Your answers could not be checked.')
     } finally {
@@ -74,16 +69,21 @@ export function PracticeSetPanel({ attemptId, initialSet }: { attemptId: string;
     <section className="student-practice-panel" aria-labelledby={`practice-${attemptId}`}>
       <div className="student-practice-heading">
         <div>
-          <span className="portal-eyebrow">PRACTISE WHAT YOU MISSED</span>
-          <h3 id={`practice-${attemptId}`}>A fresh chance to try</h3>
-          <p>New questions focus on the skills your teacher flagged for review.</p>
+          <span className="portal-eyebrow">Targeted practice</span>
+          <h3 id={`practice-${attemptId}`}>Practise what you missed</h3>
+          <p>New questions focus on the skills you missed in this assessment.</p>
         </div>
-        {!practice || practice.completedAt ? (
+        {canGenerate && !hasOpenSet && remaining !== 0 ? (
           <button className="portal-button" type="button" onClick={() => void startPractice()} disabled={busy}>
             {busy ? <LoaderCircle size={15} className="spin" /> : practice ? <RefreshCw size={15} /> : <Sparkles size={15} />}
             {busy ? 'Preparing…' : practice ? 'Try another set' : 'Create practice set'}
           </button>
         ) : null}
+      </div>
+
+      <div className="practice-allowance" role="status">
+        {setsUsed !== null && <div className="practice-slots" aria-hidden="true">{Array.from({ length: PRACTICE_SET_LIMIT }, (_, index) => <span key={index} data-used={index < setsUsed} />)}</div>}
+        <span>{remaining === null ? 'Up to 3 new sets per result.' : remaining === 0 ? (hasOpenSet ? 'No new sets left. You can still finish this set.' : 'All 3 practice sets used for this result.') : `${remaining} of ${PRACTICE_SET_LIMIT} new sets left${hasOpenSet ? ' · set in progress' : ''}`}</span>
       </div>
 
       {practice && !practice.completedAt && (
@@ -127,7 +127,7 @@ export function PracticeSetPanel({ attemptId, initialSet }: { attemptId: string;
         </div>
       )}
       {error && <p className="portal-form-error" role="alert">{error}</p>}
-      {notice && <p className="portal-done" role="status"><CheckCircle2 size={15} />{notice}<ArrowRight size={14} /></p>}
+      {notice && <p className="portal-done" role="status"><CheckCircle2 size={15} aria-hidden="true" />{notice}</p>}
     </section>
   )
 }

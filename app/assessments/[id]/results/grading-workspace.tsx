@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { Check, FileText, LoaderCircle, Save, Sparkles } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import { ChevronDown, ClipboardList, FileText, LoaderCircle, Save, Sparkles } from 'lucide-react'
 import { AssessmentMessages } from '@/app/student/assessments/assessment-messages'
 import { TeacherResultAnalysis } from './teacher-result-analysis'
 import type { ResultAnalysis } from '@/lib/result-analysis'
@@ -30,7 +31,12 @@ function Answer({ response }: { response: unknown }) {
 
 type Analysis = { attemptsCount: number; submittedCount: number; gradedCount: number; averageScore: number | null; totalMarks: number; questionAnalysis: Array<{ id: string; question: string; questionType: string; marks: number; average: number | null; gradedCount: number; percentage: number | null }>; strongestQuestion: { id: string; question: string; questionType: string; percentage: number | null } | null; focusQuestion: { id: string; question: string; questionType: string; percentage: number | null } | null }
 
+const attemptStatus: Record<string, string> = { in_progress: 'In progress', submitted: 'Needs grading', evaluated: 'Graded' }
+
 export function GradingWorkspace({ assessmentId, questions, attempts, analysis }: { assessmentId: string; questions: Question[]; attempts: Attempt[]; analysis: Analysis }) {
+  const router = useRouter()
+  const [activeId, setActiveId] = useState(() => attempts.find(attempt => attempt.status === 'submitted')?.id ?? attempts[0]?.id)
+  const [savedRevisions, setSavedRevisions] = useState<Record<string, { revision: number; score: number; complete: boolean }>>({})
   const [grades, setGrades] = useState<Record<string, Record<string, { marks: string; feedback: string }>>>(() => Object.fromEntries(attempts.map(attempt => [attempt.id, Object.fromEntries(questions.map(question => {
     const response = attempt.responses.find(item => item.question_id === question.id)
     return [question.id, { marks: response?.awarded_marks === null || response?.awarded_marks === undefined ? '' : String(response.awarded_marks), feedback: response?.feedback ?? '' }]
@@ -66,18 +72,73 @@ export function GradingWorkspace({ assessmentId, questions, attempts, analysis }
       const response = await fetch(`/api/assessments/${assessmentId}/grade`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ attemptId: attempt.id, grades: payload }) })
       const result = await response.json().catch(() => ({}))
       setStatus(previous => ({ ...previous, [attempt.id]: response.ok ? `Saved · ${result.score} marks${result.complete ? ' · grading complete' : ' · more answers need grading'}` : result.error ?? 'Could not save grades.' }))
+      if (response.ok) {
+        setSavedRevisions(previous => ({ ...previous, [attempt.id]: { revision: (previous[attempt.id]?.revision ?? 0) + 1, score: result.score, complete: result.complete } }))
+        router.refresh()
+      }
     } catch {
       setStatus(previous => ({ ...previous, [attempt.id]: 'Connection problem: grades were not confirmed as saved. Check your connection and retry.' }))
     }
   }
 
   if (!attempts.length) return <div className="module-empty"><h3>No student attempts yet</h3><p>Attempts appear after assigned students start the assessment.</p></div>
-  return <div className="grading-workspace"><section className="grading-analysis"><div className="grading-analysis-heading"><div><span className="eyebrow">CLASS PERFORMANCE</span><h2>Results overview</h2><p>Scores include saved teacher marks. AI suggestions never change scores until a teacher applies and saves them.</p></div></div><div className="grading-summary-grid"><article><span>Assigned attempts</span><strong>{analysis.attemptsCount}</strong></article><article><span>Submitted</span><strong>{analysis.submittedCount}</strong></article><article><span>Fully graded</span><strong>{analysis.gradedCount}</strong></article><article><span>Average score</span><strong>{analysis.averageScore === null ? '—' : `${analysis.averageScore.toFixed(1)} / ${analysis.totalMarks}`}</strong></article></div>{analysis.questionAnalysis.length > 0 && <div className="question-performance-list"><h3>Question performance</h3>{analysis.questionAnalysis.map((item, index) => <div className="question-performance" key={item.id}><div><strong>Q{index + 1}</strong><span>{item.questionType} · {item.gradedCount} graded</span><b>{item.percentage === null ? 'Not graded' : `${item.percentage}%`}</b></div><progress value={item.percentage ?? 0} max={100} aria-label={`Question ${index + 1} average score`} /></div>)}</div>}<div className="analysis-insights">{analysis.strongestQuestion && <p><strong>Strongest item:</strong> {analysis.strongestQuestion.question.slice(0, 140)} · {analysis.strongestQuestion.percentage}% average</p>}{analysis.focusQuestion && <p><strong>Review item:</strong> {analysis.focusQuestion.question.slice(0, 140)} · {analysis.focusQuestion.percentage}% average</p>}</div></section><div className="grading-attempts">{attempts.map(attempt => <article className="grading-attempt-card" key={attempt.id}><div className="grading-attempt-heading"><div><span className="eyebrow">{attempt.student?.student_id}</span><h2>{attempt.student?.full_name ?? 'Student'}</h2><p>{attempt.status} · {attempt.score ?? '—'} marks so far{attempt.focus_events > 0 ? ` · ${attempt.focus_events} tab switch${attempt.focus_events === 1 ? '' : 'es'} recorded` : ''}</p></div><span className={`status-pill status-${attempt.status}`}>{attempt.status}</span></div>{questions.map((question, index) => {
+  const activeAttemptId = attempts.find(attempt => attempt.id === activeId)?.id ?? attempts[0].id
+  const statusFor = (attempt: Attempt) => savedRevisions[attempt.id] ? (savedRevisions[attempt.id].complete ? 'evaluated' : 'submitted') : attempt.status
+  return <div className="grading-workspace">
+    <section className="review-overview" aria-label="Class performance">
+      <div className="review-metrics">
+        <div><span>Started</span><strong>{analysis.attemptsCount}</strong></div>
+        <div><span>Submitted</span><strong>{analysis.submittedCount}</strong></div>
+        <div><span>Fully graded</span><strong>{analysis.gradedCount}</strong></div>
+        <div><span>Average score</span><strong>{analysis.averageScore === null ? '—' : <>{analysis.averageScore.toFixed(1)} <small>/ {analysis.totalMarks}</small></>}</strong></div>
+      </div>
+      {analysis.questionAnalysis.length > 0 && <details className="review-performance">
+        <summary>Class performance by question <ChevronDown size={16} aria-hidden="true" /></summary>
+        <div className="question-performance-list">
+          {analysis.questionAnalysis.map((item, index) => <div className="question-performance" key={item.id}>
+            <div><strong>Q{index + 1}</strong><span>{item.questionType.replaceAll('_', ' ')} · {item.gradedCount} graded</span><b>{item.percentage === null ? 'Not graded' : `${item.percentage}%`}</b></div>
+            {item.percentage !== null && <progress value={item.percentage} max={100} aria-label={`Question ${index + 1} average score`} />}
+          </div>)}
+        </div>
+        <div className="analysis-insights">
+          {analysis.strongestQuestion && <p><strong>Strongest item:</strong> {analysis.strongestQuestion.question.slice(0, 140)} · {analysis.strongestQuestion.percentage}% average</p>}
+          {analysis.focusQuestion && <p><strong>Review item:</strong> {analysis.focusQuestion.question.slice(0, 140)} · {analysis.focusQuestion.percentage}% average</p>}
+        </div>
+      </details>}
+    </section>
+    <div className="review-desk">
+      <aside className="review-queue" aria-labelledby="review-queue-title">
+        <div className="review-queue-heading"><ClipboardList size={19} aria-hidden="true" /><h2 id="review-queue-title">Student attempts</h2></div>
+        <label className="review-queue-field">Choose a student
+          <select value={activeAttemptId} onChange={event => setActiveId(event.target.value)}>
+            {attempts.map(attempt => <option key={attempt.id} value={attempt.id}>{attempt.student?.full_name ?? 'Student'}{attempt.student?.student_id ? ` (${attempt.student.student_id})` : ''} · {attemptStatus[statusFor(attempt)] ?? statusFor(attempt)}</option>)}
+          </select>
+        </label>
+        <p>Only saved grades count toward results. AI suggestions are drafts until you apply and save them.</p>
+      </aside>
+      <div className="grading-attempts">{attempts.map(attempt => {
+        const saved = savedRevisions[attempt.id]
+        const currentStatus = statusFor(attempt)
+        const score = saved?.score ?? attempt.score
+        const saving = status[attempt.id] === 'Saving…'
+        return <article className="grading-attempt-card" key={attempt.id} hidden={attempt.id !== activeAttemptId} aria-labelledby={`review-student-${attempt.id}`}>
+          <div className="grading-attempt-heading">
+            <div><span className="review-overline">{attempt.student?.student_id ? `Student ID · ${attempt.student.student_id}` : 'Student attempt'}</span><h2 id={`review-student-${attempt.id}`}>{attempt.student?.full_name ?? 'Student'}</h2><p>{score === null ? 'No marks yet' : `${score} / ${analysis.totalMarks} marks`}{attempt.focus_events > 0 ? ` · ${attempt.focus_events} tab switch${attempt.focus_events === 1 ? '' : 'es'} recorded` : ''}</p></div>
+            <span className="review-attempt-status" data-status={currentStatus}>{attemptStatus[currentStatus] ?? currentStatus}</span>
+          </div>
+          {questions.map((question, index) => {
     const response = attempt.responses.find(item => item.question_id === question.id)
     const value = grades[attempt.id]?.[question.id] ?? { marks: '', feedback: '' }
-    const reviewable = attempt.status === 'submitted' || attempt.status === 'evaluated'
+    const reviewable = currentStatus === 'submitted' || currentStatus === 'evaluated'
     const suggestionKey = `${attempt.id}:${question.id}`
     const review = suggestions[suggestionKey]
-    return <section className="grading-question" key={question.id}><div><span className="eyebrow">QUESTION {index + 1} · {question.marks} marks</span><h3>{question.question_text}</h3><Answer response={response?.response} />{question.correct_answer && <p className="grading-key"><strong>Answer key:</strong> {question.correct_answer}</p>}{question.marking_scheme && <p className="grading-key"><strong>Marking guidance:</strong> {question.marking_scheme}</p>}</div><div className="grading-controls"><button className="secondary-button ai-suggest-button" type="button" onClick={() => void suggest(attempt, question)} disabled={!reviewable || review?.loading}><Sparkles size={14} />{!reviewable ? 'Available after submission' : review?.loading ? 'Reviewing answer…' : 'Suggest with AI'}</button>{review?.error && <p className="form-error" role="alert">{review.error}</p>}{review?.result && <div className="ai-suggestion" role="status"><div><strong>AI suggestion</strong><span>{review.result.confidence} confidence · teacher decides</span></div><b>{review.result.suggested_marks} / {question.marks}</b>{review.result.faults.length > 0 && <ul>{review.result.faults.map((fault, faultIndex) => <li key={faultIndex}>{fault}</li>)}</ul>}<p>{review.result.feedback}</p><button className="text-button" type="button" onClick={() => applySuggestion(attempt.id, question.id, review.result!)}>Use suggestion as draft</button></div>}<label className="form-field">Marks<input type="number" min="0" max={question.marks} step="0.25" value={value.marks} disabled={!reviewable} onChange={event => setGrades(current => ({ ...current, [attempt.id]: { ...current[attempt.id], [question.id]: { ...value, marks: event.target.value } } }))} /></label><label className="form-field">Feedback<textarea rows={2} maxLength={2000} value={value.feedback} disabled={!reviewable} onChange={event => setGrades(current => ({ ...current, [attempt.id]: { ...current[attempt.id], [question.id]: { ...value, feedback: event.target.value } } }))} /></label></div></section>
-  })}<TeacherResultAnalysis assessmentId={assessmentId} attemptId={attempt.id} initialReview={attempt.resultReview} />{attempt.student && <AssessmentMessages assessmentId={assessmentId} role="teacher" studentId={attempt.student.id} initialMessages={attempt.messages} />}<div className="grading-submit-row"><span role="status">{status[attempt.id] ?? ''}</span><button className="primary-button" type="button" onClick={() => save(attempt)} disabled={attempt.status === 'in_progress'}><Save size={14} /> Save grades</button></div></article>)}</div></div>
+    return <section className="grading-question" key={question.id}><div><span className="eyebrow">QUESTION {index + 1} · {question.marks} marks</span><h3>{question.question_text}</h3><Answer response={response?.response} />{question.correct_answer && <p className="grading-key"><strong>Answer key:</strong> {question.correct_answer}</p>}{question.marking_scheme && <p className="grading-key"><strong>Marking guidance:</strong> {question.marking_scheme}</p>}</div><div className="grading-controls"><button className="secondary-button ai-suggest-button" type="button" onClick={() => void suggest(attempt, question)} disabled={!reviewable || review?.loading}><Sparkles size={14} />{!reviewable ? 'Available after submission' : review?.loading ? 'Reviewing answer…' : 'Suggest with AI'}</button>{review?.error && <p className="form-error" role="alert">{review.error}</p>}{review?.result && <div className="ai-suggestion" role="status"><div><strong>AI suggestion</strong><span>{review.result.confidence} confidence · teacher decides</span></div><b>{review.result.suggested_marks} / {question.marks}</b>{review.result.faults.length > 0 && <ul>{review.result.faults.map((fault, faultIndex) => <li key={faultIndex}>{fault}</li>)}</ul>}<p>{review.result.feedback}</p><button className="text-button" type="button" onClick={() => applySuggestion(attempt.id, question.id, review.result!)}>Use suggestion as draft</button></div>}<label className="form-field">Marks<input type="number" min="0" max={question.marks} step="0.25" value={value.marks} disabled={!reviewable || saving} onChange={event => setGrades(current => ({ ...current, [attempt.id]: { ...current[attempt.id], [question.id]: { ...value, marks: event.target.value } } }))} /></label><label className="form-field">Feedback<textarea rows={2} maxLength={2000} value={value.feedback} disabled={!reviewable || saving} onChange={event => setGrades(current => ({ ...current, [attempt.id]: { ...current[attempt.id], [question.id]: { ...value, feedback: event.target.value } } }))} /></label></div></section>
+          })}
+          <div className="grading-submit-row"><span role="status">{status[attempt.id] ?? ''}</span><button className="primary-button" type="button" onClick={() => void save(attempt)} disabled={currentStatus === 'in_progress' || saving || questions.length === 0}>{saving ? <LoaderCircle size={16} className="spin" aria-hidden="true" /> : <Save size={16} aria-hidden="true" />}{saving ? 'Saving grades…' : 'Save grades'}</button></div>
+          {currentStatus === 'evaluated' ? <TeacherResultAnalysis key={saved?.revision ?? 0} assessmentId={assessmentId} attemptId={attempt.id} initialReview={saved ? null : attempt.resultReview} disabled={saving} /> : <p className="review-report-pending">The learning report becomes available after this attempt is fully graded.</p>}
+          {attempt.id === activeAttemptId && attempt.student && <AssessmentMessages assessmentId={assessmentId} role="teacher" studentId={attempt.student.id} initialMessages={attempt.messages} key={attempt.id} />}
+        </article>
+      })}</div>
+    </div>
+  </div>
 }

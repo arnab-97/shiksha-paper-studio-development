@@ -12,7 +12,7 @@ type Review = {
   teacher_note: string | null
 }
 
-export function TeacherResultAnalysis({ assessmentId, attemptId, initialReview }: { assessmentId: string; attemptId: string; initialReview: Review | null }) {
+export function TeacherResultAnalysis({ assessmentId, attemptId, initialReview, disabled }: { assessmentId: string; attemptId: string; initialReview: Review | null; disabled: boolean }) {
   const [review, setReview] = useState(initialReview)
   const [analysis, setAnalysis] = useState<ResultAnalysis | null>(initialReview?.teacher_analysis ?? initialReview?.ai_analysis ?? null)
   const [teacherNote, setTeacherNote] = useState(initialReview?.teacher_note ?? '')
@@ -88,7 +88,7 @@ export function TeacherResultAnalysis({ assessmentId, attemptId, initialReview }
       </div>
 
       {!analysis ? (
-        <button className="secondary-button teacher-report-generate" type="button" onClick={() => void requestReport()} disabled={busy !== null}>
+        <button className="secondary-button teacher-report-generate" type="button" onClick={() => void requestReport()} disabled={disabled || busy !== null}>
           {busy === 'generate' ? <LoaderCircle size={15} className="spin" /> : <Sparkles size={15} />}
           {busy === 'generate' ? 'Building evidence-based draft…' : 'Generate AI learning report'}
         </button>
@@ -96,7 +96,7 @@ export function TeacherResultAnalysis({ assessmentId, attemptId, initialReview }
         <div className="teacher-report-editor">
           <div className="teacher-report-toolbar">
             <p>Review each suggestion against the student&apos;s marked work.</p>
-            <button className="text-button" type="button" onClick={() => void requestReport()} disabled={busy !== null || review?.status === 'accepted'}>
+            <button className="text-button" type="button" onClick={() => void requestReport()} disabled={disabled || busy !== null || review?.status === 'accepted'}>
               <RefreshCw size={13} /> Regenerate draft
             </button>
           </div>
@@ -127,11 +127,11 @@ export function TeacherResultAnalysis({ assessmentId, attemptId, initialReview }
           {error && <p className="form-error" role="alert">{error}</p>}
           {message && <p className="teacher-report-message" role="status">{message}</p>}
           <div className="teacher-report-actions">
-            <button className="secondary-button" type="button" onClick={() => void saveReport(false)} disabled={busy !== null}>
+            <button className="secondary-button" type="button" onClick={() => void saveReport(false)} disabled={disabled || busy !== null}>
               {busy === 'save' ? <LoaderCircle size={14} className="spin" /> : <Save size={14} />}
               Save as draft
             </button>
-            <button className="primary-button" type="button" onClick={() => void saveReport(true)} disabled={busy !== null}>
+            <button className="primary-button" type="button" onClick={() => void saveReport(true)} disabled={disabled || busy !== null}>
               {busy === 'accept' ? <LoaderCircle size={14} className="spin" /> : <Check size={14} />}
               Accept report
             </button>

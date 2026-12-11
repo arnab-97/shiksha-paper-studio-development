@@ -804,3 +804,68 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 .teacher-report-actions { justify-content: flex-end; padding-top: 12px; border-top: 1px solid #e6ebf0; }
 .teacher-report-actions button, .teacher-report-generate { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
 @media (max-width: 680px) { .teacher-report-columns { grid-template-columns: 1fr; } .teacher-result-analysis-heading { align-items: flex-start; flex-direction: column; } .teacher-report-toolbar { align-items: flex-start; flex-direction: column; } .teacher-report-actions { align-items: stretch; flex-direction: column-reverse; } .teacher-report-actions button { justify-content: center; } }
+
+.assessment-review {
+  --review-ink: #142846;
+  --review-muted: #485b74;
+  --review-accent: #235ab1;
+  --review-soft: #edf4fc;
+  --review-paper: #fff;
+  --review-line: color-mix(in srgb, var(--review-ink) 13%, var(--review-paper));
+  background: var(--review-soft);
+  color: var(--review-ink);
+}
+.assessment-review .editor-content { width: min(1220px, 100%); }
+.review-hero { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; padding: clamp(22px, 4vw, 42px); border-radius: 18px; background: var(--review-ink); color: var(--review-paper); overflow-wrap: anywhere; }
+.review-overline { color: var(--review-accent); font-size: 14px; font-weight: 650; }
+.review-hero .review-overline { color: var(--review-soft); }
+.review-hero h1 { margin: 8px 0; font-size: clamp(28px, 4.5vw, 48px); line-height: 1.1; letter-spacing: -.035em; font-weight: 680; }
+.review-hero p { margin: 0; color: var(--review-soft); font-size: 15px; line-height: 1.55; }
+.review-release { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1px solid color-mix(in srgb, var(--review-soft) 45%, var(--review-ink)); border-radius: 999px; font-size: 14px; line-height: 1.4; }
+.review-release > span { inline-size: 7px; block-size: 7px; border-radius: 50%; background: var(--review-soft); }
+.review-overview, .review-queue { min-width: 0; border: 1px solid var(--review-line); border-radius: 16px; background: var(--review-paper); }
+.review-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.review-metrics > div { display: flex; flex-direction: column; gap: 4px; padding: clamp(13px, 2.4vw, 22px); }
+.review-metrics > div + div { border-inline-start: 1px solid var(--review-line); }
+.review-metrics span { color: var(--review-muted); font-size: 14px; }
+.review-metrics strong { color: var(--review-ink); font-size: clamp(22px, 3vw, 32px); font-weight: 670; line-height: 1.12; font-variant-numeric: tabular-nums; }
+.review-metrics small { color: var(--review-muted); font-size: 14px; font-weight: 550; }
+.review-performance { padding: 0 16px; border-top: 1px solid var(--review-line); }
+.review-performance > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 0; color: var(--review-accent); font-size: 14px; font-weight: 630; cursor: pointer; list-style: none; }
+.review-performance > summary::-webkit-details-marker { display: none; }
+.review-performance[open] > summary svg { transform: rotate(180deg); }
+.review-performance[open] { padding-bottom: 14px; }
+.review-performance .question-performance { background: var(--review-soft); }
+.review-performance .question-performance :is(strong, span, b), .review-performance .analysis-insights p { color: var(--review-muted); font-size: 14px; }
+.review-performance progress { accent-color: var(--review-accent); }
+.review-desk { display: grid; align-items: start; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.review-queue { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+.review-queue-heading { display: flex; align-items: center; gap: 9px; color: var(--review-accent); }
+.review-queue-heading h2 { margin: 0; color: var(--review-ink); font-size: 17px; font-weight: 670; }
+.review-queue-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; color: var(--review-ink); font-size: 14px; font-weight: 620; }
+.review-queue select { display: block; width: 100%; min-height: 42px; padding: 7px 9px; border: 1px solid var(--review-line); border-radius: 9px; background: var(--review-soft); color: var(--review-ink); font-size: 14px; }
+.review-queue p, .review-report-pending { margin: 0; color: var(--review-muted); font-size: 14px; line-height: 1.55; }
+.review-report-pending { padding: 12px; border-radius: 8px; background: var(--review-soft); }
+.assessment-review .grading-attempt-card { min-width: 0; padding: clamp(14px, 2.5vw, 24px); border: 1px solid var(--review-line); border-radius: 16px; background: var(--review-paper); box-shadow: none; }
+.assessment-review .grading-attempt-card[hidden] { display: none; }
+.assessment-review .grading-attempt-heading { flex-wrap: wrap; align-items: flex-start; border-color: var(--review-line); }
+.assessment-review .grading-attempt-heading h2 { color: var(--review-ink); font-size: 25px; font-weight: 670; overflow-wrap: anywhere; }
+.assessment-review .grading-attempt-heading p { color: var(--review-muted); font-size: 14px; text-transform: none; }
+.review-attempt-status { padding: 5px 10px; border-radius: 999px; background: var(--review-soft); color: var(--review-accent); font-size: 14px; font-weight: 650; }
+.review-attempt-status[data-status='evaluated'] { background: var(--review-ink); color: var(--review-paper); }
+.assessment-review .grading-question { gap: 16px; border-color: var(--review-line); }
+.assessment-review .grading-question h3 { color: var(--review-ink); font-size: 17px; line-height: 1.4; overflow-wrap: anywhere; }
+.assessment-review .grading-question :is(.grading-answer, .grading-key, .form-field, .form-field input, .form-field textarea), .assessment-review .grading-submit-row span { color: var(--review-muted); font-size: 14px; line-height: 1.5; }
+.assessment-review .grading-answer { background: var(--review-soft); }
+.assessment-review .teacher-result-analysis { border-color: var(--review-line); background: var(--review-soft); }
+.assessment-review .teacher-result-analysis h3 { color: var(--review-ink); font-size: 19px; }
+.assessment-review .teacher-result-analysis :is(.form-field, .form-field input, .form-field textarea, legend, p, small, .review-status), .assessment-review .grading-submit-row button { font-size: 14px; }
+.assessment-review .teacher-result-analysis :is(p, small):not(.form-error) { color: var(--review-muted); }
+.assessment-review :is(button, select, summary, a, input, textarea):focus-visible { outline: 2px solid var(--review-accent); outline-offset: 3px; }
+@media (min-width: 960px) { .review-desk { grid-template-columns: minmax(210px, 1fr) minmax(0, 3fr); } }
+@media (max-width: 540px) {
+  .assessment-review .editor-content { padding-inline: 14px; }
+  .review-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .review-metrics > div:nth-child(3) { border-inline-start: 0; }
+  .review-metrics > div:nth-child(n+3) { border-top: 1px solid var(--review-line); }
+}

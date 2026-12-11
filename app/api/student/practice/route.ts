@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getStudentSession } from '@/lib/student-session'
 import { extractJsonObject, MODEL_IDS, nvidiaChat } from '@/lib/ai/nvidia'
 import { generatedPracticeQuestionsSchema } from '@/lib/result-analysis'
+import { PRACTICE_SET_FIELDS, PRACTICE_SET_LIMIT, practiceSetForStudent } from '@/lib/student-practice'
 
 export const maxDuration = 120
 const createSchema = z.object({ attemptId: z.string().uuid() })
@@ -13,18 +14,12 @@ const submitSchema = z.object({
   answers: z.array(z.object({ questionId: z.string().uuid(), answer: z.string().trim().min(1).max(300) })).min(2).max(5),
 }).refine(value => new Set(value.answers.map(item => item.questionId)).size === value.answers.length)
 
-function publicPracticeSet(row: { id: string; questions: unknown; answers: unknown; score: number | null; total: number; completed_at: string | null }) {
-  const questions = Array.isArray(row.questions) ? row.questions as Array<Record<string, unknown>> : []
-  const answers = Array.isArray(row.answers) ? row.answers as Array<Record<string, unknown>> : []
-  return {
-    id: row.id,
-    questions: questions.map(question => ({ id: question.id, topic: question.topic, prompt: question.prompt, options: question.options })),
-    answers,
-    score: row.score,
-    total: row.total,
-    completedAt: row.completed_at,
-    ...(row.completed_at ? { solutions: questions.map(question => ({ id: question.id, correctAnswer: question.correctAnswer, explanation: question.explanation })) } : {}),
-  }
+function practiceResponse(row: Parameters<typeof practiceSetForStudent>[0], setsUsed?: number) {
+  return NextResponse.json({ practiceSet: practiceSetForStudent(row), setsUsed }, { headers: { 'Cache-Control': 'private, no-store' } })
+}
+
+function allowanceExhausted() {
+  return NextResponse.json({ error: 'All three practice sets have been used for this result.', setsUsed: PRACTICE_SET_LIMIT }, { status: 429 })
 }
 
 async function authorizedStudent() {
@@ -44,16 +39,20 @@ export async function POST(request: Request) {
   const { admin, student } = auth
   const { data: attempt } = await admin.from('student_attempts').select('id,assessment_id,student_id,status').eq('id', parsed.data.attemptId).eq('student_id', student.id).maybeSingle()
   if (!attempt || attempt.status !== 'evaluated') return NextResponse.json({ error: 'This completed result is not available for practice.' }, { status: 404 })
-  const [{ data: assessment }, { data: review }, { data: existingSets }] = await Promise.all([
-    admin.from('assessments').select('id,paper_id,owner_id,results_released').eq('id', attempt.assessment_id).eq('owner_id', student.owner_id).maybeSingle(),
-    admin.from('student_result_reviews').select('id,status').eq('attempt_id', attempt.id).eq('student_id', student.id).eq('owner_id', student.owner_id).maybeSingle(),
-    admin.from('practice_sets').select('id,questions,answers,score,total,completed_at').eq('attempt_id', attempt.id).eq('student_id', student.id).order('created_at', { ascending: false }).limit(1),
+  const [{ data: assessment }, { data: review }] = await Promise.all([
+    admin.from('assessments').select('id,paper_id,results_released').eq('id', attempt.assessment_id).eq('owner_id', student.owner_id).maybeSingle(),
+    admin.from('student_result_reviews').select('status').eq('attempt_id', attempt.id).eq('assessment_id', attempt.assessment_id).eq('student_id', student.id).eq('owner_id', student.owner_id).maybeSingle(),
   ])
   if (!assessment?.results_released || review?.status !== 'accepted') return NextResponse.json({ error: 'Your teacher has not released the reviewed report yet.' }, { status: 403 })
-  const latest = existingSets?.[0]
-  if (latest && !latest.completed_at) return NextResponse.json({ practiceSet: publicPracticeSet(latest) }, { headers: { 'Cache-Control': 'no-store' } })
-  const { count } = await admin.from('practice_sets').select('id', { count: 'exact', head: true }).eq('attempt_id', attempt.id).eq('student_id', student.id)
-  if ((count ?? 0) >= 10) return NextResponse.json({ error: 'You have completed the available practice sets for this result.' }, { status: 429 })
+
+  const readUsage = () => admin.from('student_practice_usage').select('sets_used').eq('attempt_id', attempt.id).maybeSingle()
+  const readOpenSet = () => admin.from('practice_sets').select(PRACTICE_SET_FIELDS).eq('attempt_id', attempt.id).eq('student_id', student.id).eq('owner_id', student.owner_id).is('completed_at', null).maybeSingle()
+  const usage = await readUsage()
+  const openSet = await readOpenSet()
+  if (usage.error || openSet.error) return NextResponse.json({ error: 'Practice availability could not be checked. Please try again.' }, { status: 503 })
+  const setsUsed = usage.data?.sets_used ?? 0
+  if (openSet.data) return practiceResponse(openSet.data, (await readUsage()).data?.sets_used)
+  if (setsUsed >= PRACTICE_SET_LIMIT) return allowanceExhausted()
 
   const [{ data: questions }, { data: responses }] = await Promise.all([
     admin.from('questions').select('id,question_text,marks,topic,chapter,learning_objective,correct_answer,marking_scheme').eq('paper_id', assessment.paper_id).eq('owner_id', student.owner_id).eq('approval_status', 'approved'),
@@ -102,9 +101,16 @@ export async function POST(request: Request) {
       questions: questionsWithIds,
       answers: [],
       total: questionsWithIds.length,
-    }).select('id,questions,answers,score,total,completed_at').single()
+    }).select(PRACTICE_SET_FIELDS).single()
+    if (error?.code === 'PS001') return NextResponse.json({ error: 'Your reviewed result is no longer available.' }, { status: 403 })
+    if (error?.code === '23505' || error?.code === 'PS002') {
+      const current = await readOpenSet()
+      if (current.data) return practiceResponse(current.data, (await readUsage()).data?.sets_used)
+      if (error.code === 'PS002') return allowanceExhausted()
+      return NextResponse.json({ error: 'Another request created a practice set. Please refresh the result.' }, { status: 409 })
+    }
     if (error || !saved) return NextResponse.json({ error: 'The practice set could not be saved. Please try again.' }, { status: 500 })
-    return NextResponse.json({ practiceSet: publicPracticeSet(saved) }, { headers: { 'Cache-Control': 'no-store' } })
+    return practiceResponse(saved, (await readUsage()).data?.sets_used)
   } catch {
     return NextResponse.json({ error: 'Practice questions could not be generated. Please try again.' }, { status: 502 })
   }
@@ -122,17 +128,17 @@ export async function PATCH(request: Request) {
   if (!attempt || attempt.status !== 'evaluated') return NextResponse.json({ error: 'This practice set is no longer available.' }, { status: 404 })
   const [{ data: assessment }, { data: review }] = await Promise.all([
     admin.from('assessments').select('results_released,owner_id').eq('id', attempt.assessment_id).eq('owner_id', student.owner_id).maybeSingle(),
-    admin.from('student_result_reviews').select('status').eq('attempt_id', set.attempt_id).eq('student_id', student.id).eq('owner_id', student.owner_id).maybeSingle(),
+    admin.from('student_result_reviews').select('status').eq('attempt_id', set.attempt_id).eq('assessment_id', attempt.assessment_id).eq('student_id', student.id).eq('owner_id', student.owner_id).maybeSingle(),
   ])
   if (!assessment?.results_released || review?.status !== 'accepted') return NextResponse.json({ error: 'Your reviewed result is no longer available.' }, { status: 403 })
   const questions = Array.isArray(set.questions) ? set.questions as Array<Record<string, unknown>> : []
-  if (set.completed_at) return NextResponse.json({ practiceSet: publicPracticeSet(set) }, { headers: { 'Cache-Control': 'no-store' } })
+  if (set.completed_at) return practiceResponse(set)
   if (questions.length !== parsed.data.answers.length || questions.length !== set.total) return NextResponse.json({ error: 'Practice answer count does not match the saved questions.' }, { status: 400 })
   const answerByQuestion = new Map(parsed.data.answers.map(item => [item.questionId, item.answer]))
   const graded = questions.map(question => {
     const questionId = String(question.id)
     const answer = answerByQuestion.get(questionId)
-    if (!answer) return null
+    if (!answer || !Array.isArray(question.options) || !question.options.includes(answer)) return null
     const isCorrect = answer.trim() === String(question.correctAnswer).trim()
     return { questionId, answer, isCorrect }
   })
@@ -143,8 +149,7 @@ export async function PATCH(request: Request) {
   if (error) return NextResponse.json({ error: 'Your answers could not be saved. Please try again.' }, { status: 500 })
   if (!saved) {
     const { data: current } = await admin.from('practice_sets').select('id,questions,answers,score,total,completed_at').eq('id', set.id).eq('student_id', student.id).maybeSingle()
-    return current ? NextResponse.json({ practiceSet: publicPracticeSet(current) }) : NextResponse.json({ error: 'Practice set was not found.' }, { status: 404 })
+    return current ? practiceResponse(current) : NextResponse.json({ error: 'Practice set was not found.' }, { status: 404 })
   }
-  const result = publicPracticeSet(saved)
-  return NextResponse.json({ practiceSet: result }, { headers: { 'Cache-Control': 'no-store' } })
+  return practiceResponse(saved)
 }

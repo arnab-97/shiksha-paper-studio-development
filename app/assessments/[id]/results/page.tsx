@@ -6,6 +6,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { GradingWorkspace } from './grading-workspace'
 import type { ResultAnalysis } from '@/lib/result-analysis'
 
+export const metadata = { title: 'Assessment review | shiksha.studio', description: 'Review submissions, save marks, and approve student learning reports.' }
+
 type Props = { params: Promise<{ id: string }> }
 
 export default async function AssessmentResultsPage({ params }: Props) {
@@ -17,7 +19,7 @@ export default async function AssessmentResultsPage({ params }: Props) {
   if (!assessment) notFound()
   const admin = createAdminClient()
   const [{ data: questions }, { data: attempts }, { data: messages }] = await Promise.all([
-    supabase.from('questions').select('id,question_text,question_type,correct_answer,marking_scheme,marks').eq('owner_id', user.id).eq('paper_id', assessment.paper_id).eq('approval_status', 'approved').order('created_at', { ascending: true }),
+    supabase.from('questions').select('id,question_text,question_type,correct_answer,marking_scheme,marks').eq('owner_id', user.id).eq('paper_id', assessment.paper_id).eq('approval_status', 'approved').order('created_at', { ascending: true }).order('id'),
     supabase.from('student_attempts').select('id,student_id,status,score,submitted_at,focus_events').eq('assessment_id', id).order('submitted_at', { ascending: true }),
     admin.from('assessment_messages').select('id,student_id,sender_role,body,created_at').eq('assessment_id', id).eq('owner_id', user.id).order('created_at', { ascending: true }).limit(200),
   ])
@@ -66,5 +68,23 @@ export default async function AssessmentResultsPage({ params }: Props) {
   const rankedQuestions = questionAnalysis.filter(item => item.percentage !== null).sort((a, b) => Number(b.percentage) - Number(a.percentage))
   const analysis = { attemptsCount: attempts?.length ?? 0, submittedCount: (attempts ?? []).filter(attempt => attempt.status !== 'in_progress').length, gradedCount: scoredAttempts.length, averageScore, totalMarks, questionAnalysis, strongestQuestion: rankedQuestions[0] ?? null, focusQuestion: rankedQuestions.at(-1) ?? null }
 
-  return <main className="editor-page"><header className="editor-topbar"><Link className="editor-brand brand-lockup" href="/"><span className="brand-symbol"><BookOpenCheck size={18} /></span><span>shiksha<span className="brand-muted">.studio</span></span></Link><Link className="back-link" href="/"><ArrowLeft size={15} /> Back to workspace</Link></header><div className="editor-content"><div className="editor-heading"><div><span className="eyebrow">ONLINE ASSESSMENT · {assessment.status.toUpperCase()}</span><h1>{assessment.title} results</h1><p>Review responses and grade written answers before releasing scores.</p></div>{assessment.results_released && <span className="status-pill status-approved">Results released</span>}</div><GradingWorkspace assessmentId={id} questions={questions ?? []} attempts={graderAttempts} analysis={analysis} /></div></main>
+  return (
+    <main className="editor-page assessment-review font-sans">
+      <header className="editor-topbar">
+        <Link className="editor-brand brand-lockup" href="/"><span className="brand-symbol"><BookOpenCheck size={18} aria-hidden="true" /></span><span>shiksha<span className="brand-muted">.studio</span></span></Link>
+        <Link className="back-link" href="/"><ArrowLeft size={16} aria-hidden="true" /> Back to workspace</Link>
+      </header>
+      <div className="editor-content">
+        <div className="review-hero">
+          <div>
+            <span className="review-overline">Assessment review</span>
+            <h1 className="text-balance">{assessment.title}</h1>
+            <p>Review student responses, save marks, and approve learning reports.</p>
+          </div>
+          <span className="review-release"><span aria-hidden="true" />{assessment.results_released ? 'Results released' : 'Results not released'}</span>
+        </div>
+        <GradingWorkspace assessmentId={id} questions={questions ?? []} attempts={graderAttempts} analysis={analysis} />
+      </div>
+    </main>
+  )
 }

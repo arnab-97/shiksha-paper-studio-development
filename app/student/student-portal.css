@@ -1268,7 +1268,56 @@
 }
 
 @media (max-width: 720px) {
-  .chat-shell {
+.student-surface .student-login-story {
+  isolation: isolate;
+}
+
+.student-surface .student-login-story > :not(.story-scene) {
+  position: relative;
+  z-index: 2;
+}
+
+.student-surface .story-scene {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 58%;
+}
+
+.student-surface .student-login-story .story-copy > * {
+  animation: story-rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.student-surface .student-login-story .story-copy > :nth-child(2) {
+  animation-delay: 0.08s;
+}
+
+.student-surface .student-login-story .story-copy > :nth-child(3) {
+  animation-delay: 0.16s;
+}
+
+@keyframes story-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 900px) {
+  .student-surface .story-scene {
+    width: 100%;
+    opacity: 0.6;
+  }
+}
+
+.chat-shell {
     height: calc(100vh - 300px);
     padding: 12px;
   }

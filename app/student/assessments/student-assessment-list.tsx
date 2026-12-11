@@ -11,8 +11,8 @@ type AssessmentState = 'in-progress' | 'ready' | 'submitted'
 const STATE_LABEL: Record<AssessmentState, string> = { 'in-progress': 'In progress', ready: 'Ready', submitted: 'Submitted' }
 
 const GROUPS: { state: AssessmentState; title: string; description: string }[] = [
-  { state: 'in-progress', title: 'Continue where you left off', description: 'Exams you have started but not yet submitted.' },
-  { state: 'ready', title: 'Ready to start', description: 'Enter the access code from your educator to begin.' },
+  { state: 'in-progress', title: 'In progress', description: 'Assessments you have started but not yet submitted.' },
+  { state: 'ready', title: 'Ready to start', description: 'Enter the access code from your teacher to begin.' },
   { state: 'submitted', title: 'Submitted', description: 'Results appear here once your educator releases them.' },
 ]
 
@@ -36,14 +36,19 @@ function AssessmentCard({ assessment }: { assessment: Assessment }) {
     event.preventDefault()
     setPending(true)
     setError('')
-    const response = await fetch(`/api/student/assessments/${assessment.id}/start`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accessCode }) })
-    const result = await response.json().catch(() => ({}))
-    setPending(false)
-    if (!response.ok) {
-      setError(result.error ?? 'Assessment could not be opened.')
-      return
+    try {
+      const response = await fetch(`/api/student/assessments/${assessment.id}/start`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accessCode }) })
+      if (!response.ok) {
+        const result = await response.json().catch(() => null)
+        setError(typeof result?.error === 'string' ? result.error : 'This assessment couldn’t be opened. Please try again.')
+        return
+      }
+      router.push(`/student/assessments/${assessment.id}`)
+    } catch {
+      setError('Check your connection and try again.')
+    } finally {
+      setPending(false)
     }
-    router.push(`/student/assessments/${assessment.id}`)
   }
 
   return (
@@ -68,13 +73,13 @@ function AssessmentCard({ assessment }: { assessment: Assessment }) {
       <div className="portal-card-footer">
         {state === 'in-progress' && (
           <Link className="portal-button portal-button-block" href={`/student/assessments/${assessment.id}`}>
-            Continue exam <ArrowRight size={15} aria-hidden="true" />
+            Resume assessment <span className="sr-only">: {assessment.title}</span><ArrowRight size={15} aria-hidden="true" />
           </Link>
         )}
         {state === 'submitted' && (
           <p className="portal-done">
-            <Check size={15} aria-hidden="true" />
-            {assessment.results_released ? <>Results are ready — <Link href="/student/results">view them</Link></> : 'Waiting for your educator to release results'}
+            <Check size={16} aria-hidden="true" />
+            {assessment.results_released ? <Link href="/student/results">View results</Link> : 'Your teacher hasn’t released results yet.'}
           </p>
         )}
         {state === 'ready' && (
@@ -112,8 +117,8 @@ export function StudentAssessmentList({ assessments }: { assessments: Assessment
     return (
       <div className="portal-empty">
         <span className="portal-card-icon" aria-hidden="true"><FileCheck2 size={18} /></span>
-        <h2>No assessments right now</h2>
-        <p>Your school has not assigned an active assessment to you yet. New assessments will appear here.</p>
+        <h2>You&apos;re all caught up</h2>
+        <p>There are no active assessments right now. When your school assigns one, it will appear here.</p>
       </div>
     )
   }

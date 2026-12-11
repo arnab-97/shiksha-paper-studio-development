@@ -26,14 +26,12 @@ export default async function StudentChatPage() {
   return (
     <div className="portal-page">
       <StudentPortalHeader studentName={student.full_name} current="chat" />
-      <main className="portal-container">
+      <main id="student-main" tabIndex={-1} className="portal-container">
         <section className="portal-hero" aria-labelledby="chat-heading">
           <div>
-            <span className="portal-eyebrow">Study buddy</span>
+            <span className="portal-eyebrow">Student workspace</span>
             <h1 id="chat-heading" className="portal-title">Mystery Chat</h1>
-            <p className="portal-lede">
-              Ask your secret study buddy anything — homework, concepts, or study tips. Its real name is a mystery (it never tells the same one twice!), but it will proudly say it was created by <strong>Arnab Manna</strong>.
-            </p>
+            <p className="portal-lede">Ask your study buddy for help with homework, tricky concepts, or study tips. Created by Arnab Manna.</p>
           </div>
         </section>
         <StudentChatClient

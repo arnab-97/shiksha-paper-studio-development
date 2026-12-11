@@ -262,8 +262,8 @@ export function StudentChatClient({ initialMessages, initialUsed, messageLimit }
   const FileIcon = file?.type.startsWith('image/') ? ImageIcon : FileText
 
   return (
-    <section aria-label="Study buddy chat" className="mx-auto flex h-[calc(100dvh-7rem)] min-h-[30rem] w-full max-w-3xl flex-col gap-3">
-      <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3">
+    <section aria-label="Study buddy chat" className="portal-chat flex w-full flex-col gap-3">
+      <header className="portal-chat-panel flex flex-wrap items-center justify-between gap-3 p-3">
         <div className="flex items-center gap-3">
           <span className="flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground">
             <Sparkles size={18} aria-hidden="true" />
@@ -313,7 +313,7 @@ export function StudentChatClient({ initialMessages, initialUsed, messageLimit }
         </p>
       )}
 
-      <div ref={scrollRef} aria-live="polite" className="flex flex-1 flex-col gap-4 overflow-y-auto rounded-2xl border border-border bg-background p-4">
+      <div ref={scrollRef} aria-live="polite" className="portal-chat-panel flex min-h-48 flex-1 flex-col gap-4 overflow-y-auto p-4">
         {!messages.length && !sending && (
           <div className="m-auto flex max-w-md flex-col items-center gap-4 text-center">
             <Bot size={36} className="text-primary" aria-hidden="true" />
@@ -373,9 +373,9 @@ export function StudentChatClient({ initialMessages, initialUsed, messageLimit }
         )}
       </div>
 
-      {error && <p className="rounded-xl bg-destructive/10 px-4 py-2 text-sm text-destructive" role="alert">{error}</p>}
+      {error && <p className="portal-chat-error rounded-xl px-4 py-2 text-sm" role="alert">{error}</p>}
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-3">
+      <form onSubmit={handleSubmit} className="portal-chat-panel flex flex-col gap-2 p-2 sm:p-3">
         {file && (
           <div className="flex items-center justify-between gap-2 rounded-full bg-muted px-3 py-1.5 text-sm text-foreground">
             <span className="flex min-w-0 items-center gap-2">
@@ -388,10 +388,10 @@ export function StudentChatClient({ initialMessages, initialUsed, messageLimit }
           </div>
         )}
         <div className="flex items-end gap-2">
-          <input ref={fileInputRef} type="file" accept={ACCEPTED_FILE_TYPES} onChange={handleFileChange} className="sr-only" id="chat-file-input" disabled={sending || limitReached} />
+          <input ref={fileInputRef} type="file" accept={ACCEPTED_FILE_TYPES} onChange={handleFileChange} className="peer sr-only" id="chat-file-input" disabled={sending || limitReached} />
           <label
             htmlFor="chat-file-input"
-            className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50"
+            className="portal-chat-attach flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
           >
             <Paperclip size={18} aria-hidden="true" />
             <span className="sr-only">Attach an image or PDF</span>
@@ -405,8 +405,8 @@ export function StudentChatClient({ initialMessages, initialUsed, messageLimit }
             rows={1}
             maxLength={1200}
             disabled={sending || limitReached}
-            placeholder={limitReached ? 'Come back when your messages reset' : 'Ask anything or attach your homework…'}
-            className="max-h-32 min-h-11 flex-1 resize-none rounded-xl bg-background px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60"
+            placeholder={limitReached ? 'Limit reached' : 'Ask here…'}
+            className="portal-chat-input max-h-32 min-h-11 min-w-0 flex-1 resize-none rounded-xl px-2 py-3 text-base sm:px-3 sm:text-sm"
           />
           <button
             type="button"

@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, Clock3 } from 'lucide-react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getStudentSession } from '@/lib/student-session'
 import { StudentPortalHeader } from '../student-portal-header'
@@ -43,33 +43,40 @@ export default async function StudentAssessmentsPage() {
   const inProgressCount = available.filter(assessment => assessment.attempt?.status === 'in_progress').length
   const submittedCount = available.filter(assessment => assessment.attempt && assessment.attempt.status !== 'in_progress').length
   const toStartCount = available.length - inProgressCount - submittedCount
-  const firstName = student.full_name.split(' ')[0]
+  const firstName = student.full_name.trim().split(/\s+/)[0]
   const resumeAssessment = available.find(assessment => assessment.attempt?.status === 'in_progress')
 
   return (
     <div className="portal-page">
       <StudentPortalHeader studentName={student.full_name} current="assessments" />
-      <main className="portal-container">
+      <main id="student-main" tabIndex={-1} className="portal-container">
         <section className="portal-hero" aria-labelledby="assessments-heading">
           <div>
             <span className="portal-eyebrow">Student workspace</span>
-            <h1 id="assessments-heading" className="portal-title">Welcome back, {firstName}</h1>
-            <p className="portal-lede">Assessments your school has assigned to you. Enter the access code from your educator to begin, or resume an exam you have already started.</p>
+            <h1 id="assessments-heading" className="portal-title">My assessments</h1>
+            <p className="portal-lede">
+              {firstName ? `Welcome back, ${firstName}. ` : 'Welcome back. '}
+              {resumeAssessment ? 'You can pick up where you left off.' : toStartCount > 0 ? 'Use the access code from your teacher to start an assessment.' : 'Here’s where you’ll find assessments from your school.'}
+            </p>
           </div>
-          <dl className="portal-stats" aria-label="Assessment summary">
-            <div className="portal-stat"><dt>To start</dt><dd>{toStartCount}</dd></div>
-            <div className="portal-stat"><dt>In progress</dt><dd>{inProgressCount}</dd></div>
-            <div className="portal-stat"><dt>Submitted</dt><dd>{submittedCount}</dd></div>
+          <dl className="portal-stats portal-assessment-stats" aria-label="Available assessment summary">
+            <div className="portal-stat portal-stat-ready"><dt>To start</dt><dd>{toStartCount}</dd></div>
+            <div className="portal-stat portal-stat-in-progress"><dt>In progress</dt><dd>{inProgressCount}</dd></div>
+            <div className="portal-stat portal-stat-submitted"><dt>Submitted</dt><dd>{submittedCount}</dd></div>
           </dl>
         </section>
         {resumeAssessment && (
-          <section className="portal-resume" aria-label="Resume your exam">
-            <div>
-              <p className="portal-resume-label">Pick up where you left off</p>
-              <h2 className="portal-resume-title">{resumeAssessment.title}</h2>
+          <section className="portal-resume" aria-labelledby="resume-assessment-heading">
+            <div className="portal-resume-info">
+              <span className="portal-card-icon" aria-hidden="true"><Clock3 size={22} /></span>
+              <div>
+                <p className="portal-resume-label">Continue where you left off</p>
+                <h2 id="resume-assessment-heading" className="portal-resume-title">{resumeAssessment.title}</h2>
+                {resumeAssessment.paper && <p className="portal-card-subject">{resumeAssessment.paper.subject} · Class {resumeAssessment.paper.class_level}</p>}
+              </div>
             </div>
             <Link className="portal-button" href={`/student/assessments/${resumeAssessment.id}`}>
-              Resume exam <ArrowRight size={15} aria-hidden="true" />
+              Resume assessment <ArrowRight size={16} aria-hidden="true" />
             </Link>
           </section>
         )}

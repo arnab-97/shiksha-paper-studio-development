@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { FileCheck2, NotebookTabs } from 'lucide-react'
+import { FileCheck2 } from 'lucide-react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getStudentSession } from '@/lib/student-session'
 import { resultAnalysisSchema, type ResultAnalysis } from '@/lib/result-analysis'
@@ -54,10 +54,13 @@ export default async function StudentResultsPage() {
 
   return <div className="portal-page font-sans">
     <StudentPortalHeader studentName={student.full_name} current="results" />
-    <main className="portal-container">
-      <section className="portal-hero results-hero" aria-labelledby="results-heading">
-        <div><span className="portal-eyebrow">Student workspace</span><h1 id="results-heading" className="portal-title text-balance">Assessment results</h1><p className="portal-lede">Download your marks, read teacher feedback, and find out what to practise next.</p></div>
-        <span className="results-hero-icon" aria-hidden="true"><NotebookTabs size={28} /></span>
+    <main id="student-main" tabIndex={-1} className="portal-container">
+      <section className="portal-hero" aria-labelledby="results-heading">
+        <div>
+          <span className="portal-eyebrow">Student workspace</span>
+          <h1 id="results-heading" className="portal-title">Assessment results</h1>
+          <p className="portal-lede">See your marks, read teacher feedback, and find out what to practise next.</p>
+        </div>
       </section>
       {released.length ? <section className="student-results-list" aria-labelledby="released-results">
         <div className="results-list-heading"><h2 id="released-results">Released results</h2><span>{released.length} {released.length === 1 ? 'report' : 'reports'}</span></div>
@@ -80,7 +83,13 @@ export default async function StudentResultsPage() {
             setsUsed={usageError ? null : usageByAttempt.get(attempt.id) ?? 0}
           />
         })}
-      </section> : <div className="student-empty"><FileCheck2 size={24} aria-hidden="true" /><h2>No results released yet</h2><p>Your educator will make scores visible when grading is complete.</p></div>}
+      </section> : (
+        <div className="portal-empty">
+          <span className="portal-card-icon" aria-hidden="true"><FileCheck2 size={18} /></span>
+          <h2>No results released yet</h2>
+          <p>Your results will appear here when your teacher releases them.</p>
+        </div>
+      )}
     </main>
   </div>
 }

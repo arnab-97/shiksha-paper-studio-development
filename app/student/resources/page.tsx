@@ -66,12 +66,12 @@ export default async function StudentResourcesPage() {
   return (
     <div className="portal-page">
       <StudentPortalHeader studentName={student.full_name} current="resources" />
-      <main className="portal-container">
+      <main id="student-main" tabIndex={-1} className="portal-container">
         <section className="portal-hero" aria-labelledby="resources-heading">
           <div>
-            <span className="portal-eyebrow">From your teacher</span>
+            <span className="portal-eyebrow">Student workspace</span>
             <h1 id="resources-heading" className="portal-title">Shared resources</h1>
-            <p className="portal-lede">Notes, worksheets and reference material shared with you. Open a file to view it in a new tab. If a file stops loading, refresh the page.</p>
+            <p className="portal-lede">Find notes, worksheets, and reference material from your teacher. Files open in a new tab.</p>
           </div>
           <dl className="portal-stats" aria-label="Resource summary">
             <div className="portal-stat"><dt>Resources</dt><dd>{sharedResources.length}</dd></div>

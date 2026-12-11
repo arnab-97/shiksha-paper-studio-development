@@ -23,11 +23,23 @@ function initialsOf(name: string) {
 export function StudentPortalHeader({ studentName, current }: { studentName: string; current: PortalSection }) {
   return (
     <header className="portal-header">
+      <a href="#student-main" className="portal-skip-link portal-button">Skip to content</a>
       <div className="portal-header-inner">
-        <Link href="/student/assessments" className="brand-lockup portal-brand">
-          <span className="brand-symbol"><BookOpenCheck size={18} aria-hidden="true" /></span>
-          <span>shiksha<span className="brand-muted">.studio</span></span>
-        </Link>
+        <div className="portal-masthead">
+          <Link href="/student/assessments" className="brand-lockup portal-brand">
+            <span className="brand-symbol"><BookOpenCheck size={18} aria-hidden="true" /></span>
+            <span>shiksha<span className="brand-muted">.studio</span></span>
+          </Link>
+          <div className="portal-user">
+            <span className="portal-avatar" aria-hidden="true">{initialsOf(studentName)}</span>
+            <span className="portal-user-name" title={studentName}>{studentName}</span>
+            <form action="/api/student/logout" method="post">
+              <button className="portal-signout" type="submit">
+                <LogOut size={16} aria-hidden="true" /> Sign out
+              </button>
+            </form>
+          </div>
+        </div>
         <nav aria-label="Student portal" className="portal-nav">
           {PORTAL_SECTIONS.map(section => (
             <Link
@@ -40,15 +52,6 @@ export function StudentPortalHeader({ studentName, current }: { studentName: str
             </Link>
           ))}
         </nav>
-        <div className="portal-user">
-          <span className="portal-avatar" aria-hidden="true">{initialsOf(studentName)}</span>
-          <span className="portal-user-name">{studentName}</span>
-          <form action="/api/student/logout" method="post">
-            <button className="portal-signout" type="submit">
-              <LogOut size={14} aria-hidden="true" /> Sign out
-            </button>
-          </form>
-        </div>
       </div>
     </header>
   )

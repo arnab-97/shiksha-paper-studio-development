@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import { CharacterSpotlight } from '../characters/character-spotlight'
+import type { Character } from '@/lib/student-characters'
 import { ArrowDown, ArrowRight, ArrowUpRight, BookOpen, CalendarDays, CircleCheck, ClipboardList, Clock3, FolderOpen, MessageCircle, NotebookPen } from 'lucide-react'
 import { StudyDeskArt } from '../../study-desk-art'
 import { StudentPortalHeader } from '../student-portal-header'
@@ -13,7 +15,7 @@ const studyTools = [
   { label: 'Study buddy chat', href: '/student/chat', icon: MessageCircle },
 ]
 
-export function StudentDashboard({ studentName, assessments, date }: { studentName: string; assessments: Assessment[]; date: Date }) {
+export function StudentDashboard({ studentName, assessments, date, character }: { studentName: string; assessments: Assessment[]; date: Date; character: Character | null }) {
   const firstName = studentName.trim().split(/\s+/)[0]
   const resume = assessments.find(assessment => assessment.attempt?.status === 'in_progress')
   const ready = assessments.filter(assessment => !assessment.attempt).length
@@ -73,6 +75,7 @@ export function StudentDashboard({ studentName, assessments, date }: { studentNa
             </div>
           </aside>
         </div>
+        <CharacterSpotlight character={character} />
       </main>
     </div>
   )

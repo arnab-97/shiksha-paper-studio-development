@@ -1,0 +1,92 @@
+import { z } from 'zod'
+import { normalizeCharacterPng, sketchFromDescription } from '@/lib/character-sketch'
+import { characterIdPattern, getActiveCharacterStudent } from '@/lib/student-characters'
+import { createAdminClient } from '@/lib/supabase/admin'
+
+export const runtime = 'nodejs'
+
+const id = z.string().regex(characterIdPattern)
+const title = z.string().trim().min(1).max(60).regex(/^[^\p{Cc}]+$/u)
+const png = z.string().min(44).max(1_066_668)
+const createInput = z.discriminatedUnion('mode', [
+  z.strictObject({ mode: z.literal('description'), id, title, description: z.string().trim().min(3).max(240) }),
+  z.strictObject({ mode: z.literal('drawing'), id, title, png }),
+])
+const colourInput = z.strictObject({ id, png })
+const headers = { 'Cache-Control': 'private, no-store' }
+const MAX_BODY = 1_074_000
+
+function response(message: string, status: number) {
+  return Response.json({ error: message }, { status, headers })
+}
+
+async function boundedJson(request: Request) {
+  if (!request.body || Number(request.headers.get('content-length')) > MAX_BODY) return null
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let count = 0
+  try {
+    while (true) {
+      const result = await reader.read()
+      if (result.done) break
+      count += result.value.length
+      if (count > MAX_BODY) { await reader.cancel(); return null }
+      chunks.push(result.value)
+    }
+    return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown
+  } catch {
+    return null
+  } finally {
+    reader.releaseLock()
+  }
+}
+
+function mutationAllowed(request: Request) {
+  const site = request.headers.get('sec-fetch-site')
+  return (!site || site === 'same-origin' || site === 'none')
+    && request.headers.get('content-type')?.split(';')[0]?.trim() === 'application/json'
+}
+
+export async function POST(request: Request) {
+  try {
+    const student = await getActiveCharacterStudent()
+    if (!student) return response('Sign in to your student account to create a sketch.', 401)
+    if (!mutationAllowed(request)) return response('This request is not allowed.', 403)
+    const parsed = createInput.safeParse(await boundedJson(request))
+    if (!parsed.success) return response('Add a name and a short description or a valid drawing.', 400)
+    const input = parsed.data
+    const sketch = input.mode === 'description' ? await sketchFromDescription(input.description) : await normalizeCharacterPng(input.png)
+    if (!sketch) return response('This drawing could not be opened. Try another PNG or JPEG.', 400)
+    const { data, error } = await createAdminClient().rpc('create_student_character', {
+      p_student: student.id, p_id: input.id, p_title: input.title, p_sketch: `\\x${sketch.toString('hex')}`,
+    })
+    if (error?.code === 'CH002') return response('You have used all 10 sketches this month. You can still colour your saved sketches.', 429)
+    if (error?.code === 'CH001') return response('Sign in again to continue.', 401)
+    if (error) throw error
+    return Response.json({ id: input.id, used: data }, { headers })
+  } catch {
+    return response('Your sketch could not be saved. Please try again.', 500)
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const student = await getActiveCharacterStudent()
+    if (!student) return response('Sign in to your student account to save your colours.', 401)
+    if (!mutationAllowed(request)) return response('This request is not allowed.', 403)
+    const parsed = colourInput.safeParse(await boundedJson(request))
+    if (!parsed.success) return response('This colouring could not be opened.', 400)
+    const { id, png } = parsed.data
+    const colour = await normalizeCharacterPng(png)
+    if (!colour) return response('This colouring could not be opened.', 400)
+    const { data, error } = await createAdminClient().rpc('colour_student_character', {
+      p_student: student.id, p_id: id, p_colour: `\\x${colour.toString('hex')}`,
+    })
+    if (error?.code === 'CH001') return response('Sign in again to continue.', 401)
+    if (error) throw error
+    if (!data) return response('Sketch not found.', 404)
+    return Response.json({ saved: true }, { headers })
+  } catch {
+    return response('Your colours could not be saved. Please try again.', 500)
+  }
+}

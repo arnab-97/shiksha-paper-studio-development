@@ -4,7 +4,7 @@ import { cache } from 'react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getStudentSession } from '@/lib/student-session'
 
-export const MONTHLY_LIMIT = 10
+export const MONTHLY_LIMIT = 15
 export const GALLERY_SIZE = 9
 export const characterIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 

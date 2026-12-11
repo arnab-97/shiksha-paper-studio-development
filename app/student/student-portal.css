@@ -1668,7 +1668,7 @@
 .character-modes button[aria-pressed='true'], .colour-toolbar button[aria-pressed='true'] { background: var(--sp-brand-soft); color: var(--sp-brand-hover); }
 .character-page :is(button, input, textarea, canvas):focus-visible { outline: 3px solid var(--sp-focus); outline-offset: 2px; }
 .character-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; color: var(--sp-ink); font-size: 14px; font-weight: 650; }
-.character-field :is(input, textarea) { width: 100%; min-height: 44px; padding: 8px 11px; border: 1px solid var(--sp-control-line); border-radius: 8px; background: var(--sp-canvas); color: var(--sp-ink); font-weight: 450; }
+.character-field :is(input, textarea, select) { width: 100%; min-height: 44px; padding: 8px 11px; border: 1px solid var(--sp-control-line); border-radius: 8px; background: var(--sp-canvas); color: var(--sp-ink); font-weight: 450; }
 .character-field textarea { resize: vertical; }
 .character-field :is(input, textarea)::placeholder { color: var(--sp-muted); opacity: 1; }
 .character-field input::file-selector-button { margin-inline-end: 8px; padding: 3px 9px; border: 1px solid var(--sp-line); border-radius: 5px; background: var(--sp-brand-soft); color: var(--sp-ink); }

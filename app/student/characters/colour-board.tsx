@@ -15,7 +15,7 @@ const PALETTE = [
 
 type Point = { x: number; y: number }
 
-export function ColourBoard({ character }: { character: Character }) {
+export function ColourBoard({ character, enabled }: { character: Character; enabled: boolean }) {
   const router = useRouter()
   const canvas = useRef<HTMLCanvasElement>(null)
   const history = useRef<ImageData[]>([])
@@ -74,7 +74,7 @@ export function ColourBoard({ character }: { character: Character }) {
 
   function start(point: Point) {
     const ctx = canvas.current?.getContext('2d')
-    if (!ctx || !ready || busyRef.current) return false
+    if (!enabled || !ctx || !ready || busyRef.current) return false
     const before = ctx.getImageData(0, 0, PAPER_SIZE, PAPER_SIZE)
     if (tool === 'fill') {
       const filled = fillArea(before, point.x, point.y, colour)
@@ -94,7 +94,7 @@ export function ColourBoard({ character }: { character: Character }) {
   }
 
   function onPointerDown(event: PointerEvent<HTMLCanvasElement>) {
-    if (!event.isPrimary || event.button !== 0) return
+    if (!enabled || !event.isPrimary || event.button !== 0) return
     setShowReticle(false)
     const point = position(event)
     if (start(point)) {
@@ -105,7 +105,7 @@ export function ColourBoard({ character }: { character: Character }) {
   }
 
   function onPointerMove(event: PointerEvent<HTMLCanvasElement>) {
-    if (pointer.current !== event.pointerId || !lastPoint.current || busyRef.current) return
+    if (!enabled || pointer.current !== event.pointerId || !lastPoint.current || busyRef.current) return
     const ctx = canvas.current?.getContext('2d')
     if (!ctx) return
     const point = position(event)
@@ -120,7 +120,7 @@ export function ColourBoard({ character }: { character: Character }) {
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLCanvasElement>) {
-    if (!ready || busyRef.current) return
+    if (!enabled || !ready || busyRef.current) return
     const offsets: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }
     const offset = offsets[event.key]
     if (offset) {
@@ -137,6 +137,7 @@ export function ColourBoard({ character }: { character: Character }) {
   }
 
   function undo() {
+    if (!enabled) return
     const ctx = canvas.current?.getContext('2d')
     const previous = history.current.pop()
     if (!ctx || !previous) return
@@ -147,7 +148,7 @@ export function ColourBoard({ character }: { character: Character }) {
 
   function restore() {
     const ctx = canvas.current?.getContext('2d')
-    if (!ctx || busyRef.current) return
+    if (!enabled || !ctx || busyRef.current) return
     const image = new Image()
     image.crossOrigin = 'anonymous'
     busyRef.current = true
@@ -164,7 +165,7 @@ export function ColourBoard({ character }: { character: Character }) {
   }
 
   async function save() {
-    if (!canvas.current || !ready || busyRef.current || !edited) return
+    if (!enabled || !canvas.current || !ready || busyRef.current || !edited) return
     busyRef.current = true
     setBusy(true)
     setError('')
@@ -188,22 +189,23 @@ export function ColourBoard({ character }: { character: Character }) {
     <div className="colour-board">
       <p className="colour-name">{character.title}</p>
       <div className="colour-paper" data-cursor-off>
-        <canvas ref={canvas} aria-label={`Colouring canvas for ${character.title}`} aria-describedby="colour-board-help" tabIndex={0} width={PAPER_SIZE} height={PAPER_SIZE} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd} onLostPointerCapture={onPointerEnd} onKeyDown={onKeyDown} onFocus={event => setShowReticle(event.currentTarget.matches(':focus-visible'))} onBlur={() => setShowReticle(false)} />
+        <canvas ref={canvas} aria-label={`Colouring canvas for ${character.title}`} aria-describedby={enabled ? 'colour-board-help' : 'colour-board-help colour-board-paused'} aria-disabled={!enabled} tabIndex={enabled ? 0 : -1} width={PAPER_SIZE} height={PAPER_SIZE} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd} onLostPointerCapture={onPointerEnd} onKeyDown={onKeyDown} onFocus={event => setShowReticle(event.currentTarget.matches(':focus-visible'))} onBlur={() => setShowReticle(false)} />
         {ready && showReticle && <span className="colour-reticle" aria-hidden="true" style={{ left: `${keyboardPoint.x / PAPER_SIZE * 100}%`, top: `${keyboardPoint.y / PAPER_SIZE * 100}%` }} />}
         {!ready && !error && <p className="colour-loading" role="status">Loading your sketch…</p>}
       </div>
       <div className="colour-toolbar" role="group" aria-label="Colouring tools">
-        <button type="button" aria-pressed={tool === 'fill'} disabled={!ready || busy} onClick={() => setTool('fill')}><PaintBucket size={16} aria-hidden="true" /> Fill</button>
-        <button type="button" aria-pressed={tool === 'brush'} disabled={!ready || busy} onClick={() => setTool('brush')}><PencilLine size={16} aria-hidden="true" /> Brush</button>
-        <button type="button" disabled={!undoCount || busy} onClick={undo}><Undo2 size={16} aria-hidden="true" /> Undo</button>
-        <button type="button" disabled={!ready || busy} onClick={restore}><RotateCcw size={16} aria-hidden="true" /> Start over</button>
+        <button type="button" aria-pressed={tool === 'fill'} disabled={!enabled || !ready || busy} onClick={() => setTool('fill')}><PaintBucket size={16} aria-hidden="true" /> Fill</button>
+        <button type="button" aria-pressed={tool === 'brush'} disabled={!enabled || !ready || busy} onClick={() => setTool('brush')}><PencilLine size={16} aria-hidden="true" /> Brush</button>
+        <button type="button" disabled={!enabled || !undoCount || busy} onClick={undo}><Undo2 size={16} aria-hidden="true" /> Undo</button>
+        <button type="button" disabled={!enabled || !ready || busy} onClick={restore}><RotateCcw size={16} aria-hidden="true" /> Start over</button>
       </div>
       <div className="colour-palette" role="group" aria-label="Colour palette">
-        {PALETTE.map(swatch => <button type="button" key={swatch.hex} aria-label={swatch.label} title={swatch.label} aria-pressed={colour === swatch.hex} disabled={!ready || busy} onClick={() => setColour(swatch.hex)}><span style={{ backgroundColor: swatch.hex }} /></button>)}
-        <label className="colour-custom"><span>Custom</span><input type="color" aria-label="Custom colour" value={colour} disabled={!ready || busy} onChange={event => setColour(event.target.value)} /></label>
+        {PALETTE.map(swatch => <button type="button" key={swatch.hex} aria-label={swatch.label} title={swatch.label} aria-pressed={colour === swatch.hex} disabled={!enabled || !ready || busy} onClick={() => setColour(swatch.hex)}><span style={{ backgroundColor: swatch.hex }} /></button>)}
+        <label className="colour-custom"><span>Custom</span><input type="color" aria-label="Custom colour" value={colour} disabled={!enabled || !ready || busy} onChange={event => setColour(event.target.value)} /></label>
       </div>
       <p id="colour-board-help" className="character-help">Tap a closed area to fill it, or drag with Brush. On a keyboard, move with the arrow keys and press Space to colour.</p>
-      <button className="portal-button" type="button" disabled={!ready || !edited || busy} onClick={save}><Save size={16} aria-hidden="true" /> {busy ? 'Working…' : 'Save colours'}</button>
+      {!enabled && <p id="colour-board-paused" className="character-feature-paused" role="status">Your educator has paused colouring. Your saved characters are still here.</p>}
+      <button className="portal-button" type="button" disabled={!enabled || !ready || !edited || busy} onClick={save}><Save size={16} aria-hidden="true" /> {busy ? 'Working…' : 'Save colours'}</button>
       {error && <p className="character-error" role="alert">{error}</p>}
       <p className="character-help" role="status">{status}</p>
     </div>

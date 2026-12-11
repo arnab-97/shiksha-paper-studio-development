@@ -3,7 +3,7 @@
 import { useActionState, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { BookOpen, BookOpenCheck, Boxes, BrainCircuit, Check, ChevronDown, CircleHelp, Clock3, FileCheck2, FilePlus2, FileText, GraduationCap, LayoutDashboard, Library, LogOut, Menu, Plus, Search, Settings2, Share2, ShieldCheck, Users, X } from 'lucide-react'
+import { BookOpen, BookOpenCheck, Boxes, BrainCircuit, Check, ChevronDown, CircleHelp, Clock3, FileCheck2, FilePlus2, FileText, GraduationCap, LayoutDashboard, Library, LogOut, Menu, PencilRuler, Plus, Search, Settings2, Share2, ShieldCheck, Users, X } from 'lucide-react'
 import { StudyDeskArt } from './study-desk-art'
 import { createPaper, createStudent, deleteStudent, resetStudentPassword, setStudentActive, signOut, updateStudent } from './actions'
 import { TextbookUpload } from './textbook-upload'
@@ -13,6 +13,7 @@ import { AiConnectionCheck } from './ai-connection-check'
 import { GeminiKeySettings } from './gemini-key-settings'
 import { AssessmentManagement } from './assessment-management'
 import { SharedResourcesManager, type SharedResource } from './shared-resources-manager'
+import { CharacterStudioManagement } from './character-studio-management'
 
 type Paper = { id: string; title: string; subject: string; class_level: number; total_marks: number; status: string; question_count: number; created_at: string }
 type Textbook = { id: string; title: string; subject: string; class_level: number; status: string; page_count: number; created_at: string }
@@ -31,6 +32,7 @@ const navigation = [
   { label: 'Online assessments', icon: FileCheck2, group: 'SCHOOL' },
   { label: 'Shared resources', icon: Share2, group: 'SCHOOL' },
   { label: 'Students', icon: Users, group: 'SCHOOL' },
+  { label: 'Character Studio', icon: PencilRuler, group: 'SCHOOL' },
   { label: 'AI settings', icon: Settings2, group: 'SCHOOL' },
 ]
 
@@ -119,6 +121,7 @@ function sectionDescription(active: string) {
     'Online assessments': 'Share approved papers with your classes when they are ready.',
     Students: 'Manage student access for your school workspace.',
     'Shared resources': 'Share PDFs and images with the students you choose.',
+    'Character Studio': 'Review student creations and manage sketching and colouring access.',
     'AI settings': 'Configure and verify your document and question-generation models.',
     'Help centre': 'Guidance for setting up your educator workspace.',
   }
@@ -184,6 +187,7 @@ function SectionContent({ active, papers, textbooks, students, studentsCount, as
   if (active === 'Question papers') return <section className="module-card"><div className="section-heading"><div><h2>All question papers</h2><p>{papers.length} {papers.length === 1 ? 'paper' : 'papers'} in your workspace</p></div><button className="primary-button" onClick={onCreate}><Plus size={16} /> New paper</button></div>{papers.length ? <div className="paper-table-wrap"><table className="paper-table"><thead><tr><th>Paper</th><th>Class</th><th>Marks</th><th>Status</th><th>Created</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{papers.map(paper => <tr key={paper.id}><td><div className="paper-name"><span className="paper-file-icon"><FileText size={16} /></span><div><strong>{paper.title}</strong><small>{paper.subject}</small></div></div></td><td>Class {paper.class_level}</td><td>{paper.question_count ? paper.total_marks : '—'}</td><td><span className={`status-pill status-${paper.status}`}>{paper.status}</span></td><td>{new Date(paper.created_at).toLocaleDateString('en-IN')}</td><td><div className="row-actions"><Link className="text-button table-open-link" href={`/papers/${paper.id}`}>Review <ArrowIcon /></Link><RecordDeleteButton kind="paper" id={paper.id} label={paper.title} /></div></td></tr>)}</tbody></table></div> : <EmptyState icon={<FileText size={20} />} title="No papers yet" copy="Save a draft first. It will appear here for you to continue working on." action={onCreate} />}</section>
   if (active === 'Textbook library') return <div className="library-stack"><section className="module-card"><div className="section-heading"><div><h2>Your source materials</h2><p>{textbooks.length} {textbooks.length === 1 ? 'textbook' : 'textbooks'} saved</p></div><span className="coming-soon-pill">AI TEXT EXTRACTION</span></div>{textbooks.length ? <div className="paper-table-wrap"><table className="paper-table"><thead><tr><th>Document</th><th>Class</th><th>Status</th><th>Added</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{textbooks.map(book => <tr key={book.id}><td><div className="paper-name"><span className="paper-file-icon"><BookOpen size={16} /></span><div><strong>{book.title}</strong><small>{book.subject}</small></div></div></td><td>Class {book.class_level}</td><td><span className={`status-pill ${book.status === 'ready' ? 'status-approved' : book.status === 'failed' ? 'status-review' : 'status-draft'}`}>{book.status === 'ready' ? `Ready · ${book.page_count} pages` : book.status}</span></td><td>{new Date(book.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</td><td><div className="row-actions"><ParseTextbookButton textbookId={book.id} status={book.status} /><RecordDeleteButton kind="textbook" id={book.id} label={book.title} /></div></td></tr>)}</tbody></table></div> : <EmptyState icon={<Library size={20} />} title="Build your source library" copy="Upload a textbook PDF or page image. Text is extracted privately and becomes available as a source for paper generation." />}</section><TextbookUpload /></div>
   if (active === 'Students') return <StudentRoster students={students} studentsCount={studentsCount} />
+  if (active === 'Character Studio') return <CharacterStudioManagement />
   if (active === 'Online assessments') return <AssessmentManagement assessments={assessments} papers={papers} students={students} />
   if (active === 'Shared resources') return <SharedResourcesManager students={students} resources={sharedResources} />
   if (active === 'Question bank') return <section className="module-card"><div className="section-heading"><div><h2>Reviewed questions</h2><p>Only educator-approved questions belong in your shared bank.</p></div><span className="coming-soon-pill">REVIEW REQUIRED</span></div><EmptyState icon={<Boxes size={20} />} title="Your question bank is ready for reviewed content" copy="Questions are never auto-approved. Generated items will be stored here only after educator review." /></section>

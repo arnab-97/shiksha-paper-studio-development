@@ -779,6 +779,76 @@
   line-height: 1.6;
 }
 
+.portal-page .student-result-insights,
+.portal-page .student-practice-panel {
+  display: grid;
+  flex: 1 0 100%;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid var(--sp-line);
+  border-radius: 14px;
+  background: #f9fbfd;
+}
+
+.portal-page .student-insight-heading,
+.portal-page .student-practice-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.portal-page .student-insight-heading { justify-content: flex-start; }
+.portal-page .insight-icon { display: grid; width: 38px; height: 38px; flex: 0 0 auto; place-items: center; border-radius: 11px; background: var(--sp-brand-soft); color: var(--sp-brand); }
+.portal-page .student-insight-heading h3,
+.portal-page .student-practice-heading h3 { margin: 3px 0 0; color: var(--sp-ink); font-size: 17px; }
+.portal-page .student-practice-heading p { margin: 5px 0 0; color: var(--sp-muted); font-size: 13px; line-height: 1.5; }
+.portal-page .student-insight-summary { margin: 0; color: var(--sp-body); font-size: 14px; line-height: 1.65; }
+.portal-page .student-insight-group { display: grid; gap: 9px; }
+.portal-page .student-insight-group h4,
+.portal-page .student-study-plan h4 { display: flex; align-items: center; gap: 7px; margin: 0; color: var(--sp-ink); font-size: 13px; }
+.portal-page .student-insight-group ul { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
+.portal-page .student-insight-group li { padding: 12px; border: 1px solid var(--sp-line); border-radius: 10px; background: var(--sp-surface); }
+.portal-page .student-insight-group li strong { color: var(--sp-ink); font-size: 13px; }
+.portal-page .student-insight-group li p { margin: 5px 0 0; color: var(--sp-body); font-size: 13px; line-height: 1.55; }
+.portal-page .student-insight-group li small { display: block; margin-top: 7px; color: var(--sp-brand); font-size: 12px; line-height: 1.5; }
+.portal-page .student-study-plan { display: grid; gap: 8px; }
+.portal-page .student-study-plan ol { display: grid; gap: 7px; margin: 0; padding-left: 21px; color: var(--sp-body); font-size: 13px; line-height: 1.55; }
+.portal-page .student-teacher-note { margin: 0; padding: 12px 14px; border-left: 3px solid var(--sp-brand); border-radius: 0 9px 9px 0; background: var(--sp-brand-soft); }
+.portal-page .student-teacher-note span { color: var(--sp-brand); font-size: 11px; font-weight: 700; }
+.portal-page .student-teacher-note p { margin: 5px 0 0; color: var(--sp-ink); font-size: 13px; line-height: 1.55; }
+.portal-page .student-practice-heading .portal-button { flex: 0 0 auto; }
+.portal-page .practice-questions { display: grid; gap: 12px; }
+.portal-page .practice-question { min-width: 0; margin: 0; padding: 14px; border: 1px solid var(--sp-line); border-radius: 11px; background: var(--sp-surface); }
+.portal-page .practice-question legend { display: flex; align-items: center; gap: 8px; padding: 0 5px; color: var(--sp-ink); font-size: 12px; }
+.portal-page .practice-question legend span { color: var(--sp-brand); }
+.portal-page .practice-question p { margin: 6px 0 12px; color: var(--sp-ink); font-size: 14px; line-height: 1.6; }
+.portal-page .practice-options { display: grid; gap: 7px; }
+.portal-page .practice-options label { display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px; border: 1px solid var(--sp-line); border-radius: 9px; background: var(--sp-surface); color: var(--sp-body); cursor: pointer; font-size: 13px; line-height: 1.5; }
+.portal-page .practice-options label.is-selected { border-color: var(--sp-brand); background: var(--sp-brand-soft); color: var(--sp-ink); }
+.portal-page .practice-options input { flex: 0 0 auto; margin-top: 3px; accent-color: var(--sp-brand); }
+.portal-page .practice-complete { display: grid; gap: 12px; }
+.portal-page .practice-score { display: flex; align-items: baseline; gap: 9px; padding: 12px 14px; border-radius: 10px; background: var(--sp-brand-soft); color: var(--sp-brand); }
+.portal-page .practice-score strong { font-size: 18px; }
+.portal-page .practice-score span { font-size: 12px; }
+.portal-page .practice-solutions { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.portal-page .practice-solutions li { padding: 12px; border: 1px solid var(--sp-line); border-radius: 10px; background: var(--sp-surface); }
+.portal-page .practice-solutions li > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--sp-ink); font-size: 12px; }
+.portal-page .practice-solutions li > div span { color: var(--sp-muted); }
+.portal-page .practice-solutions li.is-correct > div span { color: var(--sp-success); }
+.portal-page .practice-solutions li p { margin: 7px 0 0; color: var(--sp-body); font-size: 13px; line-height: 1.55; }
+.portal-page .practice-solutions li small { display: block; margin-top: 7px; color: var(--sp-muted); font-size: 12px; line-height: 1.5; }
+.portal-page .portal-form-error { margin: 0; color: #b84242; font-size: 13px; }
+.portal-page .portal-done { margin: 0; }
+
+@media (max-width: 640px) {
+  .portal-page .student-result-insights,
+  .portal-page .student-practice-panel { padding: 14px; }
+  .portal-page .student-practice-heading { align-items: flex-start; flex-direction: column; }
+  .portal-page .student-practice-heading .portal-button { width: 100%; }
+  .portal-page .practice-solutions li > div { align-items: flex-start; flex-direction: column; gap: 4px; }
+}
+
 .student-surface .student-quiz-page {
   background: var(--sp-canvas);
 }

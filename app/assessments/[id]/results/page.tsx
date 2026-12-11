@@ -4,6 +4,7 @@ import { ArrowLeft, BookOpenCheck } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { GradingWorkspace } from './grading-workspace'
+import type { ResultAnalysis } from '@/lib/result-analysis'
 
 type Props = { params: Promise<{ id: string }> }
 
@@ -22,11 +23,19 @@ export default async function AssessmentResultsPage({ params }: Props) {
   ])
   const studentIds = [...new Set((attempts ?? []).map(attempt => attempt.student_id))]
   const attemptIds = (attempts ?? []).map(attempt => attempt.id)
-  const [{ data: students }, { data: responses }] = await Promise.all([
+  const [{ data: students }, { data: responses }, { data: reviewRows }] = await Promise.all([
     studentIds.length ? supabase.from('students').select('id,full_name,student_id').eq('owner_id', user.id).in('id', studentIds) : Promise.resolve({ data: [] as { id: string; full_name: string; student_id: string }[] }),
     attemptIds.length ? supabase.from('student_responses').select('attempt_id,question_id,response,awarded_marks,feedback').in('attempt_id', attemptIds) : Promise.resolve({ data: [] as { attempt_id: string; question_id: string; response: unknown; awarded_marks: number | null; feedback: string | null }[] }),
+    attemptIds.length ? admin.from('student_result_reviews').select('id,attempt_id,status,ai_analysis,teacher_analysis,teacher_note').eq('owner_id', user.id).eq('assessment_id', id).in('attempt_id', attemptIds) : Promise.resolve({ data: [] as { id: string; attempt_id: string; status: string; ai_analysis: unknown; teacher_analysis: unknown; teacher_note: string | null }[] }),
   ])
   const studentById = new Map((students ?? []).map(student => [student.id, student]))
+  const reviewByAttempt = new Map((reviewRows ?? []).map(review => [review.attempt_id, {
+    id: review.id,
+    status: review.status as 'draft' | 'accepted',
+    ai_analysis: review.ai_analysis as ResultAnalysis,
+    teacher_analysis: review.teacher_analysis as ResultAnalysis | null,
+    teacher_note: review.teacher_note,
+  }]))
   const messagesByStudent = new Map<string, NonNullable<typeof messages>>()
   for (const message of messages ?? []) messagesByStudent.set(message.student_id, [...(messagesByStudent.get(message.student_id) ?? []), message])
   const signedResponses = await Promise.all((responses ?? []).map(async response => {
@@ -45,7 +54,7 @@ export default async function AssessmentResultsPage({ params }: Props) {
   }))
   const responsesByAttempt = new Map<string, typeof signedResponses>()
   for (const response of signedResponses) responsesByAttempt.set(response.attempt_id, [...(responsesByAttempt.get(response.attempt_id) ?? []), response])
-  const graderAttempts = (attempts ?? []).map(attempt => ({ ...attempt, student: studentById.get(attempt.student_id) ?? null, responses: responsesByAttempt.get(attempt.id) ?? [], messages: messagesByStudent.get(attempt.student_id) ?? [] }))
+  const graderAttempts = (attempts ?? []).map(attempt => ({ ...attempt, student: studentById.get(attempt.student_id) ?? null, responses: responsesByAttempt.get(attempt.id) ?? [], messages: messagesByStudent.get(attempt.student_id) ?? [], resultReview: reviewByAttempt.get(attempt.id) ?? null }))
   const totalMarks = questions?.reduce((sum, question) => sum + Number(question.marks), 0) ?? 0
   const scoredAttempts = (attempts ?? []).filter(attempt => attempt.status === 'evaluated' && attempt.score !== null)
   const averageScore = scoredAttempts.length ? scoredAttempts.reduce((sum, attempt) => sum + Number(attempt.score), 0) / scoredAttempts.length : null

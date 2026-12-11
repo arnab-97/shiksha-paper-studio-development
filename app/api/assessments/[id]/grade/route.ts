@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 
 const schema = z.object({
   attemptId: z.string().uuid(),
@@ -65,5 +66,14 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const score = (allQuestions ?? []).reduce((sum, question) => sum + Number(gradeByQuestion.get(question.id) ?? 0), 0)
   const { error } = await supabase.from('student_attempts').update({ score, status: complete ? 'evaluated' : 'submitted' }).eq('id', attempt.id).eq('assessment_id', assessmentId)
   if (error) return NextResponse.json({ error: 'Grades were saved, but the total could not be updated.' }, { status: 500 })
+  const admin = createAdminClient()
+  const [{ error: reviewResetError }, { error: practiceResetError }] = await Promise.all([
+    admin.from('student_result_reviews').delete().eq('attempt_id', attempt.id).eq('owner_id', user.id),
+    admin.from('practice_sets').delete().eq('attempt_id', attempt.id).eq('owner_id', user.id),
+  ])
+  if (reviewResetError || practiceResetError) {
+    console.error('[grading] Could not invalidate result insights after changing marks:', reviewResetError ?? practiceResetError)
+    return NextResponse.json({ error: 'Grades were saved, but old report and practice data could not be reset. Save the grades again to retry.' }, { status: 500 })
+  }
   return NextResponse.json({ saved: parsed.data.grades.length, score, complete })
 }

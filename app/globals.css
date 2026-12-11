@@ -781,3 +781,26 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 @media (max-width: 640px) { .login-story { padding: 16px 19px 14px; } .story-copy { margin: 17px 0 13px; } .story-copy h1 { font-size: clamp(30px, 8vw, 35px); line-height: 1.05; letter-spacing: -1.5px; } .story-copy p { font-size: 11px; line-height: 1.55; } .story-preview { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 13px; } .story-preview > div { gap: 6px; padding: 8px 7px; } .story-preview > div > span:first-child { width: 27px; height: 27px; } .story-preview strong { font-size: 9px; } .story-preview small { font-size: 7px; } .story-foot { align-items: center; justify-content: space-between; gap: 8px; font-size: 7px; } .login-panel { min-height: 0; padding: 22px 22px 38px; } .login-card h2 { font-size: 26px; } .login-intro { margin-bottom: 18px; } .login-form { gap: 6px; } .login-form > input { margin-bottom: 4px; } .login-story:not(.student-login-story) { padding-top: 14px; padding-bottom: 12px; } .login-story:not(.student-login-story) .story-copy { margin: 8px 0 5px; } .login-story:not(.student-login-story) .story-copy h1 { font-size: 27px; line-height: .98; } .login-story:not(.student-login-story) .story-copy p { font-size: 10px; } .login-story:not(.student-login-story) .story-preview { margin-bottom: 7px; } .login-story:not(.student-login-story) .story-preview > div { padding: 5px 7px; } .login-story:not(.student-login-story) .story-preview > div > span:first-child { width: 22px; height: 22px; } .student-dashboard-hero { border-radius: 18px; } .feature-banner { border-radius: 16px; } }
 @media (prefers-reduced-motion: reduce) { .login-story::after { animation: none; } }
 @media (max-width: 640px) { .student-login-story { padding-top: 12px; padding-bottom: 10px; } .student-login-story .story-copy { margin: 10px 0 12px; } .student-login-story .story-copy h1 { font-size: 29px; } .student-login-story + .login-panel { padding-top: 20px; } }
+
+.teacher-result-analysis { display: grid; gap: 14px; margin-top: 18px; padding: 16px; border: 1px solid #e4eaf0; border-radius: 12px; background: #fbfcfd; }
+.teacher-result-analysis-heading, .teacher-report-toolbar, .teacher-report-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.teacher-result-analysis-heading h3 { margin: 5px 0 3px; color: #293e54; font-size: 14px; }
+.teacher-result-analysis-heading p, .teacher-report-toolbar p { margin: 0; color: #77889a; font-size: 11px; line-height: 1.5; }
+.review-status { flex: 0 0 auto; padding: 6px 9px; border-radius: 999px; background: #edf1f5; color: #5f7184; font-size: 10px; font-weight: 650; }
+.review-status.is-accepted { background: #e8f5ee; color: #2d7656; }
+.teacher-report-generate { justify-self: start; }
+.teacher-report-editor { display: grid; gap: 14px; }
+.teacher-report-toolbar .text-button { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.teacher-report-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.teacher-report-fieldset { display: grid; align-content: start; gap: 12px; min-width: 0; margin: 0; padding: 12px; border: 1px solid #e4eaf0; border-radius: 9px; }
+.teacher-report-fieldset legend { padding: 0 5px; color: #40566d; font-size: 11px; font-weight: 650; }
+.teacher-report-item { display: grid; gap: 9px; padding-bottom: 11px; border-bottom: 1px solid #e9edf1; }
+.teacher-report-item:last-child { padding-bottom: 0; border-bottom: 0; }
+.teacher-report-empty { margin: 0; color: #77889a; font-size: 11px; }
+.teacher-report-editor .form-field { font-size: 11px; }
+.teacher-report-editor .form-field input, .teacher-report-editor .form-field textarea { font-size: 12px; }
+.teacher-report-editor .form-field small { color: #7b8c9d; font-size: 10px; }
+.teacher-report-message { margin: 0; color: #2d7656; font-size: 11px; }
+.teacher-report-actions { justify-content: flex-end; padding-top: 12px; border-top: 1px solid #e6ebf0; }
+.teacher-report-actions button, .teacher-report-generate { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+@media (max-width: 680px) { .teacher-report-columns { grid-template-columns: 1fr; } .teacher-result-analysis-heading { align-items: flex-start; flex-direction: column; } .teacher-report-toolbar { align-items: flex-start; flex-direction: column; } .teacher-report-actions { align-items: stretch; flex-direction: column-reverse; } .teacher-report-actions button { justify-content: center; } }

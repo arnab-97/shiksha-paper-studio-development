@@ -3,6 +3,8 @@
 import { FormEvent, useId, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { CharacterSays } from '../character-says'
+import { pickLine } from '@/lib/student-motivation'
 import { ArrowRight, CalendarClock, Check, Clock3, FileCheck2, KeyRound, LoaderCircle } from 'lucide-react'
 
 export type Assessment = { id: string; title: string; status: string; starts_at: string | null; ends_at: string | null; results_released: boolean; paper: { subject: string; class_level: number; duration_minutes: number; total_marks: number } | null; attempt: { status: string; score: number | null } | null }
@@ -82,6 +84,7 @@ function AssessmentCard({ assessment }: { assessment: Assessment }) {
             {assessment.results_released ? <Link href="/student/results">View results</Link> : 'Your teacher hasn’t released results yet.'}
           </p>
         )}
+        {state === 'ready' && <CharacterSays line={pickLine('exam')} />}
         {state === 'ready' && (
           <form className="portal-code-form" onSubmit={start}>
             <label className="portal-code-label" htmlFor={codeId}>Access code</label>

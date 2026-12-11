@@ -1,10 +1,12 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { ArrowLeft, ArrowRight, GalleryHorizontalEnd, LockKeyhole, PencilRuler, Sparkles } from 'lucide-react'
+import { ArrowLeft, ArrowRight, GalleryHorizontalEnd, LockKeyhole, PencilRuler } from 'lucide-react'
+import { pickLine } from '@/lib/student-motivation'
 import { characterIdPattern, characterQuery, characterUsage, GALLERY_SIZE, getActiveCharacterStudent, listCharacters, MONTHLY_LIMIT } from '@/lib/student-characters'
 import { StudentPortalHeader } from '../student-portal-header'
 import { CharacterCreator } from './character-creator'
+import { CharacterSays } from '../character-says'
 import { ColourBoard } from './colour-board'
 
 export const metadata = {
@@ -60,7 +62,7 @@ export default async function CharacterStudioPage({ searchParams }: { searchPara
             )}
           </section>
         </div>
-        <aside className="character-note"><Sparkles size={20} aria-hidden="true" /><p><strong>A note for your sketchbook.</strong> You don&apos;t have to finish in one sitting. One small idea is a good place to start.</p></aside>
+        <CharacterSays className="character-says-studio" line={pickLine('joke', new Date(), 3)} note={'You don’t have to finish in one sitting. One small idea is a good place to start.'} />
         <section id="character-gallery" className="character-gallery" aria-labelledby="gallery-title">
           <div className="character-gallery-heading">
             <h2 id="gallery-title" className="font-serif"><GalleryHorizontalEnd size={22} aria-hidden="true" /> My gallery</h2>

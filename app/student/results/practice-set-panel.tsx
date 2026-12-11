@@ -69,8 +69,7 @@ export function PracticeSetPanel({ attemptId, initialSet, initialSetsUsed, canGe
     <section className="student-practice-panel" aria-labelledby={`practice-${attemptId}`}>
       <div className="student-practice-heading">
         <div>
-          <span className="portal-eyebrow">Targeted practice</span>
-          <h3 id={`practice-${attemptId}`}>Practise what you missed</h3>
+          <h4 id={`practice-${attemptId}`}>Practise what you missed</h4>
           <p>New questions focus on the skills you missed in this assessment.</p>
         </div>
         {canGenerate && !hasOpenSet && remaining !== 0 ? (
@@ -90,7 +89,8 @@ export function PracticeSetPanel({ attemptId, initialSet, initialSetsUsed, canGe
         <form className="practice-questions" onSubmit={submitPractice}>
           {practice.questions.map((question, index) => (
             <fieldset className="practice-question" key={question.id}>
-              <legend><span>{question.topic}</span><strong>Question {index + 1}</strong></legend>
+              <legend><strong>Question {index + 1}</strong></legend>
+              <span className="practice-question-topic">{question.topic}</span>
               <p>{question.prompt}</p>
               <div className="practice-options">
                 {question.options.map((option, optionIndex) => (

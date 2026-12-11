@@ -54,7 +54,7 @@ export default async function StudentResultsPage() {
 
   return <div className="portal-page font-sans">
     <StudentPortalHeader studentName={student.full_name} current="results" />
-    <main id="student-main" tabIndex={-1} className="portal-container">
+    <main id="student-main" tabIndex={-1} className="portal-container portal-results">
       <section className="portal-hero" aria-labelledby="results-heading">
         <div>
           <span className="portal-eyebrow">Student workspace</span>
@@ -62,7 +62,7 @@ export default async function StudentResultsPage() {
           <p className="portal-lede">See your marks, read teacher feedback, and find out what to practise next.</p>
         </div>
       </section>
-      {released.length ? <section className="student-results-list" aria-labelledby="released-results">
+      {released.length ? <section className="result-reports" aria-labelledby="released-results">
         <div className="results-list-heading"><h2 id="released-results">Released results</h2><span>{released.length} {released.length === 1 ? 'report' : 'reports'}</span></div>
         {released.map(attempt => {
           const assessment = assessmentById.get(attempt.assessment_id)!

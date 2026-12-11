@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { Bot, FileText, ImageIcon, Mic, MicOff, Paperclip, Phone, PhoneOff, Send, Sparkles, User, Volume2, VolumeX, X } from 'lucide-react'
+import { ChatMarkdown } from './chat-markdown'
 
 type ChatMessage = { id: string; role: 'user' | 'assistant'; content: string; created_at: string }
 
@@ -19,7 +20,7 @@ type SpeechRecognitionLike = {
   continuous: boolean
   interimResults: boolean
   onresult: ((event: { results: ArrayLike<SpeechResultLike> }) => void) | null
-  onerror: (() => void) | null
+  onerror: ((event: { error?: string }) => void) | null
   onend: (() => void) | null
   start: () => void
   stop: () => void
@@ -48,6 +49,14 @@ function getSpeechRecognition(): SpeechRecognitionConstructor | null {
 
 function formatTime(iso: string) {
   return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+}
+
+function getSpeechErrorMessage(error: string) {
+  if (error === 'not-allowed' || error === 'service-not-allowed') return 'Microphone access is blocked. Allow the microphone for this site in your browser settings, then try again.'
+  if (error === 'audio-capture') return 'No microphone was found. Connect a microphone and try again.'
+  if (error === 'network') return 'Voice input needs an internet connection. Please try again.'
+  if (error === '' || error === 'no-speech' || error === 'aborted') return ''
+  return 'Voice input stopped unexpectedly. Please try again.'
 }
 
 export function StudentChatClient({ initialMessages, initialUsed, messageLimit }: { initialMessages: ChatMessage[]; initialUsed: number; messageLimit: number }) {
@@ -116,6 +125,7 @@ export function StudentChatClient({ initialMessages, initialUsed, messageLimit }
 
     const recognition = new Recognition()
     let heardSpeech = false
+    let failure = ''
     recognition.lang = navigator.language || 'en-US'
     recognition.continuous = false
     recognition.interimResults = false
@@ -126,18 +136,28 @@ export function StudentChatClient({ initialMessages, initialUsed, messageLimit }
       if (mode === 'live') sendRef.current(transcript)
       else setDraft(previous => (previous ? `${previous} ${transcript}` : transcript))
     }
-    recognition.onerror = () => {
-      setListening(false)
-      if (mode === 'live') endLiveMode()
+    recognition.onerror = event => {
+      failure = event.error ?? ''
+      const message = getSpeechErrorMessage(failure)
+      if (message) setError(message)
     }
     recognition.onend = () => {
+      if (recognitionRef.current !== recognition) return
       setListening(false)
-      if (mode === 'live' && !heardSpeech) endLiveMode()
+      if (heardSpeech) return
+      const canKeepListening = mode === 'live' && liveModeRef.current && (failure === '' || failure === 'no-speech')
+      if (canKeepListening) startListening('live')
+      else if (mode === 'live') endLiveMode()
     }
 
     recognitionRef.current = recognition
     setListening(true)
-    recognition.start()
+    try {
+      recognition.start()
+    } catch {
+      setListening(false)
+      if (mode === 'live') endLiveMode()
+    }
   }
 
   function toggleDictation() {
@@ -280,6 +300,12 @@ export function StudentChatClient({ initialMessages, initialUsed, messageLimit }
         </div>
       </header>
 
+      {!voiceSupported && (
+        <p className="rounded-xl bg-muted px-4 py-2 text-sm text-muted-foreground">
+          Live talk and voice typing work in Chrome, Edge, or Safari with a microphone. You can still type your questions here.
+        </p>
+      )}
+
       {liveMode && (
         <p className="flex items-center gap-2 rounded-xl bg-muted px-4 py-2 text-sm text-foreground" role="status">
           <span className="size-2 rounded-full bg-primary motion-safe:animate-pulse" aria-hidden="true" />
@@ -318,7 +344,7 @@ export function StudentChatClient({ initialMessages, initialUsed, messageLimit }
                 </span>
               )}
               <div className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${isUser ? 'rounded-br-sm bg-primary text-primary-foreground' : 'rounded-bl-sm bg-muted text-foreground'}`}>
-                <p className="whitespace-pre-wrap text-pretty">{message.content}</p>
+                {isUser ? <p className="whitespace-pre-wrap text-pretty">{message.content}</p> : <ChatMarkdown content={message.content} />}
                 <time dateTime={message.created_at} className={`mt-1 block text-xs ${isUser ? 'text-primary-foreground/80' : 'text-muted-foreground'}`}>
                   {formatTime(message.created_at)}
                 </time>

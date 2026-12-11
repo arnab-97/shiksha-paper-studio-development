@@ -3,11 +3,10 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getStudentSession } from '@/lib/student-session'
 import { StudentPortalHeader } from '../student-portal-header'
 import { StudentChatClient } from './student-chat-client'
+import { DAILY_MESSAGE_LIMIT, WINDOW_MS } from '@/lib/student-chat'
 
 export const metadata = { title: 'Chat with the mystery bot | shiksha.studio', description: 'Ask questions to your secret study buddy.' }
 
-const DAILY_MESSAGE_LIMIT = 10
-const WINDOW_MS = 24 * 60 * 60 * 1000
 
 export default async function StudentChatPage() {
   const session = await getStudentSession()

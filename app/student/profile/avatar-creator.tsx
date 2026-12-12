@@ -2,8 +2,9 @@
 
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
-import { Download, WandSparkles } from 'lucide-react'
+import { Download, Paintbrush2, WandSparkles } from 'lucide-react'
 import { useRef, useState, type FormEvent } from 'react'
+import { ManualAvatarCreator } from './manual-avatar-creator'
 
 const styles = [
   { value: 'storybook', label: 'Storybook', note: 'Soft and expressive' },
@@ -12,6 +13,7 @@ const styles = [
 ] as const
 
 type AvatarStyle = (typeof styles)[number]['value']
+type AvatarMode = 'ai' | 'manual'
 
 type AvatarCreatorProps = {
   studentName: string
@@ -24,6 +26,7 @@ export function AvatarCreator({ studentName, avatarUpdatedAt, imagesRemaining, i
   const router = useRouter()
   const [description, setDescription] = useState('')
   const [style, setStyle] = useState<AvatarStyle>('storybook')
+  const [mode, setMode] = useState<AvatarMode>('ai')
   const [consented, setConsented] = useState(false)
   const [avatarVersion, setAvatarVersion] = useState(avatarUpdatedAt)
   const [remaining, setRemaining] = useState(imagesRemaining)
@@ -34,6 +37,12 @@ export function AvatarCreator({ studentName, avatarUpdatedAt, imagesRemaining, i
 
   const avatarUrl = avatarVersion ? `/api/student/avatar?v=${encodeURIComponent(avatarVersion)}` : null
   const canGenerate = !busy && remaining !== null && remaining > 0
+
+  function handleAvatarSaved(updatedAt: string, used: number) {
+    setAvatarVersion(updatedAt)
+    setRemaining(Math.max(0, imageLimit - used))
+    router.refresh()
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -51,10 +60,9 @@ export function AvatarCreator({ studentName, avatarUpdatedAt, imagesRemaining, i
       const result = await response.json()
       if (!response.ok) throw new Error(result.error ?? 'Your avatar could not be created.')
       const updatedAt = typeof result.updatedAt === 'string' ? result.updatedAt : new Date().toISOString()
-      setAvatarVersion(updatedAt)
-      setRemaining(typeof result.used === 'number' ? Math.max(0, imageLimit - result.used) : remaining === null ? null : Math.max(0, remaining - 1))
+      const used = typeof result.used === 'number' ? result.used : imageLimit - (remaining ?? 1) + 1
+      handleAvatarSaved(updatedAt, used)
       setStatus('Your new avatar is saved to your profile. You can download it below.')
-      router.refresh()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Your avatar could not be created. Please try again.')
     } finally {
@@ -67,59 +75,88 @@ export function AvatarCreator({ studentName, avatarUpdatedAt, imagesRemaining, i
     <div className="avatar-builder">
       <div className="avatar-builder-heading">
         <div>
-          <p className="studio-kicker">AVATAR GENERATOR</p>
-          <h2>Create your illustrated avatar</h2>
-          <p>Describe a fictional character or look you like. Keep personal details out of your prompt.</p>
+          <p className="studio-kicker">PROFILE PLAYGROUND</p>
+          <h2>Make it look like you</h2>
+          <p>Go hands-on with every detail, or give AI a quick idea and see what it comes back with.</p>
         </div>
         <span className="avatar-quota" aria-label={remaining === null ? 'Daily image allowance unavailable' : `${remaining} of ${imageLimit} image creations remaining today`}>
-          {remaining === null ? 'Allowance unavailable' : `${remaining} of ${imageLimit} images left today`}
+          {remaining === null ? 'Allowance unavailable' : `${remaining} of ${imageLimit} saves left today`}
         </span>
       </div>
 
       {avatarUrl && (
         <div className="avatar-current">
-          <Image unoptimized src={avatarUrl} alt={`${studentName}'s illustrated profile avatar`} width={136} height={136} />
+          <Image unoptimized src={avatarUrl} alt={`${studentName}'s illustrated profile avatar`} width={112} height={112} />
+          <div>
+            <strong>Your current look</strong>
+            <p>Saved to your student profile.</p>
+          </div>
           <a className="portal-button portal-button-secondary" href="/api/student/avatar?download=1"><Download size={16} aria-hidden="true" /> Download PNG</a>
         </div>
       )}
 
-      <form className="avatar-form" onSubmit={submit}>
-        <label className="character-field" htmlFor="avatar-description">Describe your avatar
-          <textarea
-            id="avatar-description"
-            value={description}
-            onChange={event => setDescription(event.target.value)}
-            placeholder="A curious fox explorer with round glasses, a blue scarf, and a friendly smile…"
-            minLength={3}
-            maxLength={220}
-            rows={3}
-            aria-describedby="avatar-description-help avatar-privacy-note"
-            required
-            disabled={!canGenerate}
-          />
-        </label>
-        <p id="avatar-description-help" className="character-help">A few details about a hairstyle, outfit, favourite colours, or imaginary companion help shape the illustration.</p>
-        <fieldset className="avatar-style-fieldset" disabled={!canGenerate}>
-          <legend>Choose an art style</legend>
-          <div className="avatar-style-options">
-            {styles.map(option => (
-              <label className="avatar-style-option" key={option.value} data-selected={style === option.value}>
-                <input type="radio" name="avatar-style" value={option.value} checked={style === option.value} onChange={() => setStyle(option.value)} />
-                <span><strong>{option.label}</strong><small>{option.note}</small></span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <p id="avatar-privacy-note" className="character-help">Your idea is sent to Cloudflare Workers AI to create the picture, then the image is stored privately for your student profile. Don&apos;t include your full name, school, contact details, or anything private.</p>
-        <label className="character-consent"><input type="checkbox" checked={consented} onChange={event => setConsented(event.target.checked)} required disabled={!canGenerate} /><span>I understand and want to use AI for this avatar.</span></label>
-        <button className="portal-button" type="submit" disabled={!canGenerate || !consented || description.trim().length < 3}>
-          <WandSparkles size={17} aria-hidden="true" /> {busy ? 'Creating your avatar…' : 'Create my avatar'}
-        </button>
-        {remaining === null && <p className="character-help" role="status">Your daily image allowance could not load. Refresh the page before creating an avatar.</p>}
-        {remaining === 0 && <p className="character-help" role="status">You&apos;ve used today&apos;s image allowance. It resets at midnight (India time).</p>}
-        {error && <p className="character-error" role="alert">{error}</p>}
-        {status && <p className="character-help" role="status">{status}</p>}
-      </form>
+      <fieldset className="avatar-mode-fieldset">
+        <legend>Pick your way to make it</legend>
+        <div className="avatar-mode-options">
+          <label className="avatar-mode-option" data-selected={mode === 'manual'}>
+            <input type="radio" name="avatar-mode" value="manual" checked={mode === 'manual'} onChange={() => { setMode('manual'); setError(''); setStatus('') }} />
+            <span className="avatar-mode-icon"><Paintbrush2 size={20} aria-hidden="true" /></span>
+            <span className="avatar-mode-copy"><strong>Build it yourself</strong><small>Choose the details, watch it change</small></span>
+          </label>
+          <label className="avatar-mode-option" data-selected={mode === 'ai'}>
+            <input type="radio" name="avatar-mode" value="ai" checked={mode === 'ai'} onChange={() => { setMode('ai'); setError(''); setStatus('') }} />
+            <span className="avatar-mode-icon"><WandSparkles size={20} aria-hidden="true" /></span>
+            <span className="avatar-mode-copy"><strong>Let AI sketch it</strong><small>Describe a character or a vibe</small></span>
+          </label>
+        </div>
+      </fieldset>
+
+      {mode === 'manual' ? (
+        <ManualAvatarCreator
+          initialSeed={studentName}
+          imagesRemaining={remaining}
+          imageLimit={imageLimit}
+          onSaved={handleAvatarSaved}
+        />
+      ) : (
+        <form className="avatar-form" onSubmit={submit}>
+          <label className="character-field" htmlFor="avatar-description">Describe your avatar
+            <textarea
+              id="avatar-description"
+              value={description}
+              onChange={event => setDescription(event.target.value)}
+              placeholder="A curious fox explorer with round glasses, a blue scarf, and a friendly smile…"
+              minLength={3}
+              maxLength={220}
+              rows={3}
+              aria-describedby="avatar-description-help avatar-privacy-note"
+              required
+              disabled={!canGenerate}
+            />
+          </label>
+          <p id="avatar-description-help" className="character-help">A few details about a hairstyle, outfit, favourite colours, or imaginary companion help shape the illustration.</p>
+          <fieldset className="avatar-style-fieldset" disabled={!canGenerate}>
+            <legend>Choose an art style</legend>
+            <div className="avatar-style-options">
+              {styles.map(option => (
+                <label className="avatar-style-option" key={option.value} data-selected={style === option.value}>
+                  <input type="radio" name="avatar-style" value={option.value} checked={style === option.value} onChange={() => setStyle(option.value)} />
+                  <span><strong>{option.label}</strong><small>{option.note}</small></span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <p id="avatar-privacy-note" className="character-help">Your idea is sent to Cloudflare Workers AI to create the picture, then the image is stored privately for your student profile. Don&apos;t include your full name, school, contact details, or anything private.</p>
+          <label className="character-consent"><input type="checkbox" checked={consented} onChange={event => setConsented(event.target.checked)} required disabled={!canGenerate} /><span>I understand and want to use AI for this avatar.</span></label>
+          <button className="portal-button" type="submit" disabled={!canGenerate || !consented || description.trim().length < 3}>
+            <WandSparkles size={17} aria-hidden="true" /> {busy ? 'Creating your avatar…' : 'Create my avatar'}
+          </button>
+          {remaining === null && <p className="character-help" role="status">Your daily image allowance could not load. Refresh the page before creating an avatar.</p>}
+          {remaining === 0 && <p className="character-help" role="status">You&apos;ve used today&apos;s image allowance. It resets at midnight (India time).</p>}
+          {error && <p className="character-error" role="alert">{error}</p>}
+          {status && <p className="character-help" role="status">{status}</p>}
+        </form>
+      )}
     </div>
   )
 }

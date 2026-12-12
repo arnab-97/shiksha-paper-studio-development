@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useRef, useState, type FormEvent } from 'react'
 import { drawingToSketch } from './drawing-to-sketch'
 
-const ideas = ['Fox astronaut', 'Robot with glasses', 'Bunny with a scarf', 'Bear with a magic wand']
+const ideas = ['Twilight Sparkle, a purple unicorn with a dark indigo mane and pink streaks', 'Fox astronaut', 'Robot with glasses', 'Bunny with a scarf']
 const styles = [
   { value: 'storybook', label: 'Storybook ink' },
   { value: 'cartoon', label: 'Bold cartoon' },
@@ -14,7 +14,7 @@ const styles = [
 
 type IllustrationStyle = (typeof styles)[number]['value']
 
-export function CharacterCreator({ remaining, enabled }: { remaining: number | null; enabled: boolean }) {
+export function CharacterCreator({ remaining, enabled, generationReady }: { remaining: number | null; enabled: boolean; generationReady: boolean }) {
   const router = useRouter()
   const [mode, setMode] = useState<'description' | 'drawing'>('description')
   const [title, setTitle] = useState('')
@@ -84,6 +84,7 @@ export function CharacterCreator({ remaining, enabled }: { remaining: number | n
   }
 
   const disabled = busy || !remaining || !enabled
+  const generationUnavailable = mode === 'description' && !generationReady
   return (
     <form className="character-form" onSubmit={submit}>
       <fieldset className="character-form" disabled={disabled}>
@@ -100,8 +101,8 @@ export function CharacterCreator({ remaining, enabled }: { remaining: number | n
             <label className="character-field" htmlFor="character-description">Describe your character
               <textarea id="character-description" name="description" value={description} placeholder="A fox astronaut with round glasses, a patch-covered suit, and a curious smile…" onChange={event => { setDescription(event.target.value); changeInput(true) }} maxLength={240} minLength={3} rows={3} aria-describedby="character-description-help character-privacy-note" required />
             </label>
-            <p id="character-description-help" className="character-help">Gemini turns your idea into original coloring-book vector line art. Describe its look, pose, expression, outfit, powers, patterns, or tiny details.</p>
-            <p id="character-privacy-note" className="character-help">Your description and style are sent to Google Gemini, not your character name or uploaded drawing. Free-tier prompts and responses may be used to improve Google products; projects with billing enabled may incur token charges. Avoid personal or sensitive details.</p>
+            <p id="character-description-help" className="character-help">FLUX turns your idea into black-and-white colouring-book art. Name a fictional character directly, then describe its pose, expression, outfit, colours, patterns, or distinctive details.</p>
+            <p id="character-privacy-note" className="character-help">Only your description and style are sent to Cloudflare Workers AI; your character name and uploaded drawing are not sent. Cloudflare lists this model as zero-data-retention. For no-cost use, configure a Workers Free account: it includes 10,000 neurons per day and stops requests at the limit. Paid plans may bill over the free allowance. Avoid personal or sensitive details.</p>
             <label className="character-consent"><input type="checkbox" checked={privacyAccepted} onChange={event => setPrivacyAccepted(event.target.checked)} required /><span>I understand and want to use AI for this sketch.</span></label>
             <label className="character-field" htmlFor="character-illustration-style">Illustration style
               <select id="character-illustration-style" value={style} onChange={event => { setStyle(event.target.value as IllustrationStyle); changeInput(true) }} aria-describedby="character-style-help">
@@ -120,8 +121,9 @@ export function CharacterCreator({ remaining, enabled }: { remaining: number | n
             <span id="character-drawing-help" className="character-help">Use a high-contrast PNG or JPEG of a drawing (up to 8 MB). Only the converted outline is saved; avoid photos of people.</span>
           </label>
         )}
-        <button className="portal-button" type="submit" disabled={disabled}><WandSparkles size={17} aria-hidden="true" /> {busy ? 'Drawing your character…' : 'Make character sketch'}</button>
+        <button className="portal-button" type="submit" disabled={disabled || generationUnavailable}><WandSparkles size={17} aria-hidden="true" /> {busy ? 'Drawing your character…' : 'Make character sketch'}</button>
       </fieldset>
+      {generationUnavailable && <p className="character-help" role="status">Free-tier character generation is not connected yet. Your school can configure Cloudflare Workers AI; you can still upload a drawing.</p>}
       {!enabled && <p className="character-feature-paused" role="status">Your educator has paused sketch creation. Your saved characters are still available.</p>}
       {enabled && !remaining && <p className="character-help">{remaining === null ? 'Your sketch allowance could not load. Try refreshing.' : 'You’ve used this month’s sketches. You can still colour everything in your gallery.'}</p>}
       {error && <p className="character-error" role="alert">{error}</p>}

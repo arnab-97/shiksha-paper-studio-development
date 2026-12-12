@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { normalizeCharacterPng, sketchFromDescription } from '@/lib/character-sketch'
+import { CharacterSketchError, normalizeCharacterPng, sketchFromDescription } from '@/lib/character-sketch'
 import { characterIdPattern, characterQuery, characterUsage, getActiveCharacterStudent, getCharacterStudioAccess, MONTHLY_LIMIT } from '@/lib/student-characters'
 import { createAdminClient } from '@/lib/supabase/admin'
 
@@ -71,7 +71,16 @@ export async function POST(request: Request) {
     if (input.mode === 'description') {
       try {
         sketch = await sketchFromDescription(input.description, input.style)
-      } catch {
+      } catch (cause) {
+        if (cause instanceof CharacterSketchError && cause.code === 'daily_limit') {
+          return response('The free image-generation limit has been reached for today. Try again after the daily reset.', 429)
+        }
+        if (cause instanceof CharacterSketchError && cause.code === 'not_configured') {
+          return response('AI character drawing is not set up yet. You can still upload your own drawing.', 503)
+        }
+        if (cause instanceof CharacterSketchError && cause.code === 'credentials') {
+          return response('AI character drawing is temporarily unavailable. Please ask your school to check its setup.', 503)
+        }
         return response('The AI could not make your character just now. Please try again shortly.', 503)
       }
     } else {

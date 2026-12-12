@@ -1,7 +1,7 @@
 import Link from 'next/link'
-import { BookOpenCheck, ClipboardList, FolderOpen, LogOut, MessageCircle, NotebookPen, Palette } from 'lucide-react'
+import { BookOpenCheck, ClipboardList, FolderOpen, Keyboard, LogOut, MessageCircle, NotebookPen, Palette } from 'lucide-react'
 
-type PortalSection = 'assessments' | 'resources' | 'results' | 'chat' | 'characters'
+type PortalSection = 'assessments' | 'resources' | 'results' | 'chat' | 'characters' | 'typing'
 
 const PORTAL_SECTIONS = [
   { id: 'assessments', label: 'Study desk', href: '/student/assessments', icon: NotebookPen },
@@ -9,6 +9,7 @@ const PORTAL_SECTIONS = [
   { id: 'results', label: 'Results', href: '/student/results', icon: ClipboardList },
   { id: 'chat', label: 'Chat', href: '/student/chat', icon: MessageCircle },
   { id: 'characters', label: 'Character Studio', href: '/student/characters', icon: Palette },
+  { id: 'typing', label: 'Typing practice', href: '/student/typing', icon: Keyboard },
 ] as const
 
 function initialsOf(name: string) {

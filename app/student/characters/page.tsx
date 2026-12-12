@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { ArrowLeft, ArrowRight, GalleryHorizontalEnd, LockKeyhole, PencilRuler } from 'lucide-react'
 import { pickLine } from '@/lib/student-motivation'
 import { characterIdPattern, characterQuery, characterUsage, GALLERY_SIZE, getActiveCharacterStudent, getCharacterStudioAccess, listCharacters, MONTHLY_LIMIT } from '@/lib/student-characters'
+import { isCharacterImageGenerationConfigured } from '@/lib/character-sketch'
 import { StudentPortalHeader } from '../student-portal-header'
 import { CharacterCreator } from './character-creator'
 import { CharacterSays } from '../character-says'
@@ -51,7 +52,7 @@ export default async function CharacterStudioPage({ searchParams }: { searchPara
         <div className="character-workspace">
           <section className="character-panel" aria-labelledby="creator-title">
             <div className="character-step"><span>1</span><h2 id="creator-title" className="font-serif">Make a sketch</h2></div>
-            <CharacterCreator remaining={usage.error ? null : MONTHLY_LIMIT - used} enabled={studioAccess.sketching_enabled} />
+            <CharacterCreator remaining={usage.error ? null : MONTHLY_LIMIT - used} enabled={studioAccess.sketching_enabled} generationReady={isCharacterImageGenerationConfigured()} />
           </section>
           <section className="character-panel" id="colour-bench" aria-labelledby="colour-title">
             <div className="character-step"><span>2</span><h2 id="colour-title" className="font-serif">Add your colours</h2></div>

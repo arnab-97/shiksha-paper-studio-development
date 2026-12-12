@@ -2,7 +2,7 @@
 
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
-import { Download, Paintbrush2, WandSparkles } from 'lucide-react'
+import { Download, Paintbrush2, Trash2, WandSparkles } from 'lucide-react'
 import { useRef, useState, type FormEvent } from 'react'
 import { ManualAvatarCreator } from './manual-avatar-creator'
 
@@ -33,6 +33,9 @@ export function AvatarCreator({ studentName, avatarUpdatedAt, imagesRemaining, i
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
+  const [deletingAvatar, setDeletingAvatar] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
+  const [deleteStatus, setDeleteStatus] = useState('')
   const locked = useRef(false)
 
   const avatarUrl = avatarVersion ? `/api/student/avatar?v=${encodeURIComponent(avatarVersion)}` : null
@@ -41,7 +44,33 @@ export function AvatarCreator({ studentName, avatarUpdatedAt, imagesRemaining, i
   function handleAvatarSaved(updatedAt: string, used: number) {
     setAvatarVersion(updatedAt)
     setRemaining(Math.max(0, imageLimit - used))
+    setDeleteError('')
+    setDeleteStatus('')
     router.refresh()
+  }
+
+  async function deleteAvatar() {
+    if (!avatarVersion || deletingAvatar) return
+    if (!window.confirm('Permanently remove your saved profile avatar? This removes its stored image data and does not restore today’s image creation allowance.')) return
+
+    setDeletingAvatar(true)
+    setDeleteError('')
+    setDeleteStatus('')
+    try {
+      const response = await fetch('/api/student/avatar', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+      })
+      const result = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(result?.error ?? 'Your saved avatar could not be removed.')
+      setAvatarVersion(null)
+      setDeleteStatus('Your saved avatar was removed. Today’s image creation allowance is unchanged.')
+      router.refresh()
+    } catch (cause) {
+      setDeleteError(cause instanceof Error ? cause.message : 'Your saved avatar could not be removed. Please try again.')
+    } finally {
+      setDeletingAvatar(false)
+    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -91,9 +120,16 @@ export function AvatarCreator({ studentName, avatarUpdatedAt, imagesRemaining, i
             <strong>Your current look</strong>
             <p>Saved to your student profile.</p>
           </div>
-          <a className="portal-button portal-button-secondary" href="/api/student/avatar?download=1"><Download size={16} aria-hidden="true" /> Download PNG</a>
+          <div className="avatar-current-actions">
+            <a className="portal-button portal-button-secondary" href="/api/student/avatar?download=1"><Download size={16} aria-hidden="true" /> Download PNG</a>
+            <button className="portal-button portal-button-secondary avatar-delete-button" type="button" onClick={deleteAvatar} disabled={deletingAvatar}>
+              <Trash2 size={16} aria-hidden="true" /> {deletingAvatar ? 'Removing…' : 'Delete avatar'}
+            </button>
+          </div>
         </div>
       )}
+      {deleteError && <p className="character-error" role="alert">{deleteError}</p>}
+      {deleteStatus && <p className="character-help" role="status">{deleteStatus}</p>}
 
       <fieldset className="avatar-mode-fieldset">
         <legend>Pick your way to make it</legend>

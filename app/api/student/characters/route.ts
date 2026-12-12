@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { CharacterSketchError, normalizeCharacterPng, sketchFromDescription } from '@/lib/character-sketch'
-import { characterIdPattern, characterQuery, dailyImageUsage, getActiveCharacterStudent, getCharacterStudioAccess, DAILY_IMAGE_LIMIT } from '@/lib/student-characters'
+import { characterIdPattern, characterQuery, dailyImageUsage, getActiveCharacterStudent, getCharacterStudioAccess, DAILY_IMAGE_LIMIT, GALLERY_SIZE } from '@/lib/student-characters'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 export const runtime = 'nodejs'
@@ -14,6 +14,9 @@ const createInput = z.discriminatedUnion('mode', [
   z.strictObject({ mode: z.literal('drawing'), id, title, png }),
 ])
 const colourInput = z.strictObject({ id, png })
+const deleteInput = z.strictObject({
+  ids: z.array(id).min(1).max(GALLERY_SIZE).refine(ids => new Set(ids).size === ids.length),
+})
 const headers = { 'Cache-Control': 'private, no-store' }
 const MAX_BODY = 1_074_000
 
@@ -21,8 +24,8 @@ function response(message: string, status: number) {
   return Response.json({ error: message }, { status, headers })
 }
 
-async function boundedJson(request: Request) {
-  if (!request.body || Number(request.headers.get('content-length')) > MAX_BODY) return null
+async function boundedJson(request: Request, maxBytes = MAX_BODY) {
+  if (!request.body || Number(request.headers.get('content-length')) > maxBytes) return null
   const reader = request.body.getReader()
   const chunks: Uint8Array[] = []
   let count = 0
@@ -31,7 +34,7 @@ async function boundedJson(request: Request) {
       const result = await reader.read()
       if (result.done) break
       count += result.value.length
-      if (count > MAX_BODY) { await reader.cancel(); return null }
+      if (count > maxBytes) { await reader.cancel(); return null }
       chunks.push(result.value)
     }
     return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown
@@ -122,5 +125,22 @@ export async function PATCH(request: Request) {
     return Response.json({ saved: true }, { headers })
   } catch {
     return response('Your colours could not be saved. Please try again.', 500)
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const student = await getActiveCharacterStudent()
+    if (!student) return response('Sign in to your student account to remove saved sketches.', 401)
+    if (!mutationAllowed(request)) return response('This request is not allowed.', 403)
+    const parsed = deleteInput.safeParse(await boundedJson(request, 4096))
+    if (!parsed.success) return response('Choose up to nine saved sketches to remove.', 400)
+
+    const { data, error } = await createAdminClient().from('student_characters').delete()
+      .eq('student_id', student.id).in('id', parsed.data.ids).select('id')
+    if (error) throw error
+    return Response.json({ deleted: data?.length ?? 0 }, { headers })
+  } catch {
+    return response('The selected sketches could not be removed. Please try again.', 500)
   }
 }

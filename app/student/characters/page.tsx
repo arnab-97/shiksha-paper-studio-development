@@ -3,12 +3,13 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ArrowLeft, ArrowRight, GalleryHorizontalEnd, LockKeyhole, PencilRuler } from 'lucide-react'
 import { pickLine } from '@/lib/student-motivation'
-import { characterIdPattern, characterQuery, dailyImageUsage, DAILY_IMAGE_LIMIT, GALLERY_SIZE, getActiveCharacterStudent, getCharacterStudioAccess, listCharacters } from '@/lib/student-characters'
+import { characterIdPattern, characterQuery, countCharacters, dailyImageUsage, DAILY_IMAGE_LIMIT, GALLERY_SIZE, getActiveCharacterStudent, getCharacterStudioAccess, listCharacters } from '@/lib/student-characters'
 import { isCharacterImageGenerationConfigured } from '@/lib/character-sketch'
 import { StudentPortalHeader } from '../student-portal-header'
 import { CharacterCreator } from './character-creator'
 import { CharacterSays } from '../character-says'
 import { ColourBoard } from './colour-board'
+import { CharacterGallery } from './character-gallery'
 
 export const metadata = {
   title: 'Character Studio | shiksha.studio',
@@ -22,10 +23,11 @@ export default async function CharacterStudioPage({ searchParams }: { searchPara
   const search = await searchParams
   const page = typeof search.page === 'string' && /^\d{1,6}$/.test(search.page) ? Math.max(1, Number(search.page)) : 1
   const id = typeof search.character === 'string' && characterIdPattern.test(search.character) ? search.character : null
-  const [usage, gallery, selection, studioAccess] = await Promise.all([
+  const [usage, gallery, selection, studioAccess, totalCharacters] = await Promise.all([
     dailyImageUsage(student.id), listCharacters(student.id, page),
     id ? characterQuery(student.id).eq('id', id).maybeSingle() : { data: null, error: null },
     getCharacterStudioAccess(student.id),
+    countCharacters(student.id).catch(() => null),
   ])
   const active = selection.data
   const used = usage.data?.images ?? 0
@@ -67,20 +69,18 @@ export default async function CharacterStudioPage({ searchParams }: { searchPara
         <CharacterSays className="character-says-studio" line={pickLine('joke', new Date(), 3)} note={'You don’t have to finish in one sitting. One small idea is a good place to start.'} />
         <section id="character-gallery" className="character-gallery" aria-labelledby="gallery-title">
           <div className="character-gallery-heading">
-            <h2 id="gallery-title" className="font-serif"><GalleryHorizontalEnd size={22} aria-hidden="true" /> My gallery</h2>
-            <span><LockKeyhole size={15} aria-hidden="true" /> Only visible to you</span>
+            <div className="character-gallery-title">
+              <p className="studio-kicker"><GalleryHorizontalEnd size={15} aria-hidden="true" /> YOUR IMAGE SHELF</p>
+              <h2 id="gallery-title" className="font-serif">My gallery</h2>
+              <p>Keep the sketches you love. Remove older ones to reduce saved image data; your daily creation limit stays the same.</p>
+            </div>
+            <div className="character-gallery-meta">
+              <span className="character-count">{totalCharacters === null ? 'Count unavailable' : `${totalCharacters} saved ${totalCharacters === 1 ? 'sketch' : 'sketches'}`}</span>
+              <span><LockKeyhole size={15} aria-hidden="true" /> Only visible to you</span>
+            </div>
           </div>
           {gallery.error ? <p className="character-gallery-empty">Your gallery could not load. Try refreshing the page.</p> : galleryEntries.length ? (
-            <ul className="character-tiles">
-              {galleryEntries.map(character => (
-                <li key={character.id}>
-                  <Link href={`/student/characters?character=${character.id}&page=${page}#colour-bench`} aria-current={active?.id === character.id ? 'true' : undefined}>
-                    <Image unoptimized src={`/api/student/characters/${character.id}?v=${encodeURIComponent(character.updated_at)}`} alt="" width={144} height={144} />
-                    <span>{character.title}<ArrowRight size={16} aria-hidden="true" /></span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            <CharacterGallery key={page} characters={galleryEntries} activeId={active?.id ?? null} page={page} />
           ) : <p className="character-gallery-empty">{page === 1 ? 'Your first character will appear here once you make a sketch.' : 'There are no sketches on this page.'}</p>}
           {!gallery.error && (page > 1 || (gallery.data?.length ?? 0) > GALLERY_SIZE) && (
             <nav className="character-paging" aria-label="Gallery pagination">

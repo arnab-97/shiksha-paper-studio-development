@@ -76,6 +76,20 @@ export async function GET(request: Request) {
   }
 }
 
+export async function DELETE(request: Request) {
+  try {
+    const student = await getActiveCharacterStudent()
+    if (!student) return reply({ error: 'Sign in to your student account to remove your avatar.' }, 401)
+    if (!mutationAllowed(request)) return reply({ error: 'This request is not allowed.' }, 403)
+    const { data, error } = await createAdminClient().from('student_avatars').delete()
+      .eq('student_id', student.id).select('student_id')
+    if (error) throw error
+    return reply({ deleted: (data?.length ?? 0) > 0 })
+  } catch {
+    return reply({ error: 'Your saved avatar could not be removed. Please try again.' }, 500)
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const student = await getActiveCharacterStudent()

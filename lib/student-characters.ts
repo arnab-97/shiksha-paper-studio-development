@@ -28,6 +28,13 @@ export async function listCharacters(studentId: string, page: number) {
   return characterQuery(studentId).order('updated_at', { ascending: false }).order('id').range(start, start + GALLERY_SIZE)
 }
 
+export async function countCharacters(studentId: string) {
+  const { count, error } = await createAdminClient().from('student_characters')
+    .select('id', { count: 'exact', head: true }).eq('student_id', studentId)
+  if (error) throw new Error('Character count could not be loaded.')
+  return count ?? 0
+}
+
 export async function latestCharacter(studentId: string): Promise<Character | null> {
   const { data } = await characterQuery(studentId).order('updated_at', { ascending: false }).order('id').limit(1).maybeSingle()
   return data

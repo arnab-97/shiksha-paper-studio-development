@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useRef, useState, type FormEvent } from 'react'
 import { drawingToSketch } from './drawing-to-sketch'
 
-const ideas = ['Twilight Sparkle, a purple unicorn with a dark indigo mane and pink streaks', 'Fox astronaut', 'Robot with glasses', 'Bunny with a scarf']
+const ideas = ['Twilight Sparkle, a purple alicorn pony with a dark indigo mane, pink streaks, a small horn, feathered wings, and a six-pointed star cutie mark', 'Fox astronaut', 'Robot with glasses', 'Bunny with a scarf']
 const styles = [
   { value: 'storybook', label: 'Storybook ink' },
   { value: 'cartoon', label: 'Bold cartoon' },
@@ -94,15 +94,16 @@ export function CharacterCreator({ remaining, enabled, generationReady }: { rema
           <button type="button" aria-pressed={mode === 'drawing'} onClick={() => { setMode('drawing'); changeInput(true) }}><ImageUp size={16} aria-hidden="true" /> Use a drawing</button>
         </div>
         <label className="character-field" htmlFor="character-name">Character name
-          <input id="character-name" name="title" value={title} placeholder="e.g. Luna" onChange={event => { setTitle(event.target.value); changeInput() }} maxLength={60} required />
+          <input id="character-name" name="title" value={title} placeholder="e.g. Twilight Sparkle" onChange={event => { setTitle(event.target.value); changeInput() }} maxLength={60} aria-describedby={mode === 'description' ? 'character-name-help' : undefined} required />
         </label>
+        {mode === 'description' && <p id="character-name-help" className="character-help">For a known character, enter its exact name here. The name and your description guide the generated sketch.</p>}
         {mode === 'description' ? (
           <>
             <label className="character-field" htmlFor="character-description">Describe your character
               <textarea id="character-description" name="description" value={description} placeholder="A fox astronaut with round glasses, a patch-covered suit, and a curious smile…" onChange={event => { setDescription(event.target.value); changeInput(true) }} maxLength={240} minLength={3} rows={3} aria-describedby="character-description-help character-privacy-note" required />
             </label>
             <p id="character-description-help" className="character-help">FLUX turns your idea into black-and-white colouring-book art. Name a fictional character directly, then describe its pose, expression, outfit, colours, patterns, or distinctive details.</p>
-            <p id="character-privacy-note" className="character-help">Only your description and style are sent to Cloudflare Workers AI; your character name and uploaded drawing are not sent. Cloudflare lists this model as zero-data-retention. For no-cost use, configure a Workers Free account: it includes 10,000 neurons per day and stops requests at the limit. Paid plans may bill over the free allowance. Avoid personal or sensitive details.</p>
+            <p id="character-privacy-note" className="character-help">Your character name, description, and selected style are sent to Cloudflare Workers AI to make the sketch; uploaded drawings are not sent to AI. Cloudflare lists this model as zero-data-retention. For no-cost use, configure a Workers Free account: it includes 10,000 neurons per day and stops requests at the limit. Paid plans may bill over the free allowance. Avoid personal or sensitive details.</p>
             <label className="character-consent"><input type="checkbox" checked={privacyAccepted} onChange={event => setPrivacyAccepted(event.target.checked)} required /><span>I understand and want to use AI for this sketch.</span></label>
             <label className="character-field" htmlFor="character-illustration-style">Illustration style
               <select id="character-illustration-style" value={style} onChange={event => { setStyle(event.target.value as IllustrationStyle); changeInput(true) }} aria-describedby="character-style-help">

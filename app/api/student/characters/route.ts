@@ -70,7 +70,7 @@ export async function POST(request: Request) {
     let sketch: Buffer | null
     if (input.mode === 'description') {
       try {
-        sketch = await sketchFromDescription(input.description, input.style)
+        sketch = await sketchFromDescription(input.title, input.description, input.style)
       } catch (cause) {
         if (cause instanceof CharacterSketchError && cause.code === 'daily_limit') {
           return response('The free image-generation limit has been reached for today. Try again after the daily reset.', 429)

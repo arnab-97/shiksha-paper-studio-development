@@ -126,7 +126,7 @@ export function CharacterCreator({ remaining, enabled, generationReady }: { rema
       </fieldset>
       {generationUnavailable && <p className="character-help" role="status">Free-tier character generation is not connected yet. Your school can configure Cloudflare Workers AI; you can still upload a drawing.</p>}
       {!enabled && <p className="character-feature-paused" role="status">Your educator has paused sketch creation. Your saved characters are still available.</p>}
-      {enabled && !remaining && <p className="character-help">{remaining === null ? 'Your sketch allowance could not load. Try refreshing.' : 'You’ve used this month’s sketches. You can still colour everything in your gallery.'}</p>}
+      {enabled && !remaining && <p className="character-help">{remaining === null ? 'Your image allowance could not load. Try refreshing.' : 'You’ve used today’s image allowance. You can still colour everything in your gallery.'}</p>}
       {error && <p className="character-error" role="alert">{error}</p>}
       <p className="character-help" role="status">{status}</p>
     </form>

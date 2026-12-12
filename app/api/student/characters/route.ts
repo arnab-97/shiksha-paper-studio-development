@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { CharacterSketchError, normalizeCharacterPng, sketchFromDescription } from '@/lib/character-sketch'
-import { characterIdPattern, characterQuery, characterUsage, getActiveCharacterStudent, getCharacterStudioAccess, MONTHLY_LIMIT } from '@/lib/student-characters'
+import { characterIdPattern, characterQuery, dailyImageUsage, getActiveCharacterStudent, getCharacterStudioAccess, DAILY_IMAGE_LIMIT } from '@/lib/student-characters'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 export const runtime = 'nodejs'
@@ -60,12 +60,12 @@ export async function POST(request: Request) {
     if (!studioAccess.sketching_enabled) return response('Your educator has paused sketch creation.', 403)
     const [{ data: existing, error: existingError }, { data: usage, error: usageError }] = await Promise.all([
       characterQuery(student.id).eq('id', input.id).maybeSingle(),
-      characterUsage(student.id),
+      dailyImageUsage(student.id),
     ])
     if (existingError || usageError) throw new Error('Character allowance could not be checked.')
-    if (existing) return Response.json({ id: input.id, used: usage?.sketches ?? 0 }, { headers })
-    if ((usage?.sketches ?? 0) >= MONTHLY_LIMIT) {
-      return response(`You have used all ${MONTHLY_LIMIT} sketches this month. You can still colour your saved sketches.`, 429)
+    if (existing) return Response.json({ id: input.id, used: usage?.images ?? 0 }, { headers })
+    if ((usage?.images ?? 0) >= DAILY_IMAGE_LIMIT) {
+      return response(`You have used all ${DAILY_IMAGE_LIMIT} image creations for today. You can still colour your saved sketches.`, 429)
     }
     let sketch: Buffer | null
     if (input.mode === 'description') {
@@ -90,7 +90,7 @@ export async function POST(request: Request) {
     const { data, error } = await createAdminClient().rpc('create_student_character', {
       p_student: student.id, p_id: input.id, p_title: input.title, p_sketch: `\\x${sketch.toString('hex')}`,
     })
-    if (error?.code === 'CH002') return response(`You have used all ${MONTHLY_LIMIT} sketches this month. You can still colour your saved sketches.`, 429)
+    if (error?.code === 'CH002') return response(`You have used all ${DAILY_IMAGE_LIMIT} image creations for today. You can still colour your saved sketches.`, 429)
     if (error?.code === 'CH001') return response('Sign in again to continue.', 401)
     if (error?.code === 'CH003') return response('Your educator has paused sketch creation.', 403)
     if (error) throw error

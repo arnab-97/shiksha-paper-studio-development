@@ -41,25 +41,25 @@ export async function GET() {
     const studentIds = (students ?? []).map(student => student.id)
     if (!studentIds.length) return reply({ students: [], activities: [], characters: [] })
 
-    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit' }).formatToParts()
-    const monthStart = `${parts.find(part => part.type === 'year')?.value}-${parts.find(part => part.type === 'month')?.value}-01`
+    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date())
+    const usageDay = `${parts.find(part => part.type === 'year')?.value}-${parts.find(part => part.type === 'month')?.value}-${parts.find(part => part.type === 'day')?.value}`
     const admin = createAdminClient()
     const [settingsResult, activityResult, characterResult, usageResult] = await Promise.all([
       admin.from('student_character_studio_settings').select('student_id,sketching_enabled,colouring_enabled').in('student_id', studentIds),
       admin.from('student_character_activity').select('student_id,character_id,character_title,activity_type,occurred_at').in('student_id', studentIds).order('occurred_at', { ascending: false }).limit(150),
       admin.from('student_characters').select('student_id,id,title,created_at,updated_at').in('student_id', studentIds).order('updated_at', { ascending: false }).limit(200),
-      admin.from('student_character_usage').select('student_id,sketches').eq('month_start', monthStart).in('student_id', studentIds),
+      admin.from('student_image_daily_usage').select('student_id,images').eq('usage_day', usageDay).in('student_id', studentIds),
     ])
     if (settingsResult.error || activityResult.error || characterResult.error || usageResult.error) throw new Error('Character Studio data could not load.')
     const settings = new Map((settingsResult.data ?? []).map(row => [row.student_id, row]))
-    const usage = new Map((usageResult.data ?? []).map(row => [row.student_id, row.sketches]))
+    const usage = new Map((usageResult.data ?? []).map(row => [row.student_id, row.images]))
 
     return reply({
       students: (students ?? []).map(student => ({
         ...student,
         sketching_enabled: settings.get(student.id)?.sketching_enabled ?? true,
         colouring_enabled: settings.get(student.id)?.colouring_enabled ?? true,
-        sketches_used: usage.get(student.id) ?? 0,
+        images_used_today: usage.get(student.id) ?? 0,
       })),
       activities: activityResult.data ?? [],
       characters: characterResult.data ?? [],

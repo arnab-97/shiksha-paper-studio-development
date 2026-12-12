@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ArrowLeft, ArrowRight, GalleryHorizontalEnd, LockKeyhole, PencilRuler } from 'lucide-react'
 import { pickLine } from '@/lib/student-motivation'
-import { characterIdPattern, characterQuery, characterUsage, GALLERY_SIZE, getActiveCharacterStudent, getCharacterStudioAccess, listCharacters, MONTHLY_LIMIT } from '@/lib/student-characters'
+import { characterIdPattern, characterQuery, dailyImageUsage, DAILY_IMAGE_LIMIT, GALLERY_SIZE, getActiveCharacterStudent, getCharacterStudioAccess, listCharacters } from '@/lib/student-characters'
 import { isCharacterImageGenerationConfigured } from '@/lib/character-sketch'
 import { StudentPortalHeader } from '../student-portal-header'
 import { CharacterCreator } from './character-creator'
@@ -23,12 +23,12 @@ export default async function CharacterStudioPage({ searchParams }: { searchPara
   const page = typeof search.page === 'string' && /^\d{1,6}$/.test(search.page) ? Math.max(1, Number(search.page)) : 1
   const id = typeof search.character === 'string' && characterIdPattern.test(search.character) ? search.character : null
   const [usage, gallery, selection, studioAccess] = await Promise.all([
-    characterUsage(student.id), listCharacters(student.id, page),
+    dailyImageUsage(student.id), listCharacters(student.id, page),
     id ? characterQuery(student.id).eq('id', id).maybeSingle() : { data: null, error: null },
     getCharacterStudioAccess(student.id),
   ])
   const active = selection.data
-  const used = usage.data?.sketches ?? 0
+  const used = usage.data?.images ?? 0
   const galleryEntries = gallery.data?.slice(0, GALLERY_SIZE) ?? []
   const paginationLink = (number: number) => `/student/characters?${new URLSearchParams({ page: String(number), ...(active ? { character: active.id } : {}) })}#character-gallery`
 
@@ -43,16 +43,16 @@ export default async function CharacterStudioPage({ searchParams }: { searchPara
             <p>Start with a short idea or a drawing. Turn it into a sketch, then make it yours with colour.</p>
           </div>
           <div className="character-quota">
-            <span>Monthly sketches</span>
-            <strong>{usage.error ? 'Unavailable' : `${used} / ${MONTHLY_LIMIT}`}</strong>
-            {!usage.error && <progress value={used} max={MONTHLY_LIMIT} aria-label="Monthly sketches used" />}
-            <span>Resets on the 1st (India time)</span>
+            <span>Images today</span>
+            <strong>{usage.error ? 'Unavailable' : `${used} / ${DAILY_IMAGE_LIMIT}`}</strong>
+            {!usage.error && <progress value={used} max={DAILY_IMAGE_LIMIT} aria-label="Images created today" />}
+            <span>Daily allowance shared with avatars · resets at midnight (India time)</span>
           </div>
         </header>
         <div className="character-workspace">
           <section className="character-panel" aria-labelledby="creator-title">
             <div className="character-step"><span>1</span><h2 id="creator-title" className="font-serif">Make a sketch</h2></div>
-            <CharacterCreator remaining={usage.error ? null : MONTHLY_LIMIT - used} enabled={studioAccess.sketching_enabled} generationReady={isCharacterImageGenerationConfigured()} />
+            <CharacterCreator remaining={usage.error ? null : DAILY_IMAGE_LIMIT - used} enabled={studioAccess.sketching_enabled} generationReady={isCharacterImageGenerationConfigured()} />
           </section>
           <section className="character-panel" id="colour-bench" aria-labelledby="colour-title">
             <div className="character-step"><span>2</span><h2 id="colour-title" className="font-serif">Add your colours</h2></div>

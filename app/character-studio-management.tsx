@@ -15,7 +15,7 @@ type Student = {
   is_active: boolean
   sketching_enabled: boolean
   colouring_enabled: boolean
-  sketches_used: number
+  images_used_today: number
 }
 type Activity = {
   student_id: string
@@ -128,7 +128,7 @@ export function CharacterStudioManagement() {
           <div className="character-studio-feature-controls" role="group" aria-label={`Character Studio access for ${student.full_name}`}>
             <label className="character-studio-feature">
               <span className="character-studio-feature-icon"><PencilRuler size={16} aria-hidden="true" /></span>
-              <span><strong>Sketching</strong><small>Create characters · {student.sketches_used}/15 this month</small></span>
+              <span><strong>Sketching</strong><small>{student.images_used_today}/10 images today · shared across sketches and avatars</small></span>
               <input type="checkbox" checked={student.sketching_enabled} disabled={Boolean(updating)} aria-label={`Allow ${student.full_name} to create sketches`} onChange={event => updateFeature(student, 'sketching', event.target.checked)} />
             </label>
             <label className="character-studio-feature">

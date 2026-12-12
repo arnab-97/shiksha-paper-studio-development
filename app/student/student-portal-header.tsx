@@ -1,7 +1,9 @@
+import Image from 'next/image'
 import Link from 'next/link'
-import { BookOpenCheck, ClipboardList, FolderOpen, LogOut, MessageCircle, NotebookPen, Palette } from 'lucide-react'
+import { BookOpenCheck, ClipboardList, FolderOpen, Keyboard, LogOut, MessageCircle, NotebookPen, Palette } from 'lucide-react'
+import { getCurrentStudentAvatarUpdatedAt } from '@/lib/student-characters'
 
-type PortalSection = 'assessments' | 'resources' | 'results' | 'chat' | 'characters'
+type PortalSection = 'assessments' | 'resources' | 'results' | 'chat' | 'characters' | 'typing' | 'profile'
 
 const PORTAL_SECTIONS = [
   { id: 'assessments', label: 'Study desk', href: '/student/assessments', icon: NotebookPen },
@@ -9,6 +11,7 @@ const PORTAL_SECTIONS = [
   { id: 'results', label: 'Results', href: '/student/results', icon: ClipboardList },
   { id: 'chat', label: 'Chat', href: '/student/chat', icon: MessageCircle },
   { id: 'characters', label: 'Character Studio', href: '/student/characters', icon: Palette },
+  { id: 'typing', label: 'Typing practice', href: '/student/typing', icon: Keyboard },
 ] as const
 
 function initialsOf(name: string) {
@@ -21,7 +24,8 @@ function initialsOf(name: string) {
     .toUpperCase()
 }
 
-export function StudentPortalHeader({ studentName, current }: { studentName: string; current: PortalSection }) {
+export async function StudentPortalHeader({ studentName, current }: { studentName: string; current: PortalSection }) {
+  const avatarUpdatedAt = await getCurrentStudentAvatarUpdatedAt()
   return (
     <header className="portal-header">
       <a href="#student-main" className="portal-skip-link portal-button">Skip to content</a>
@@ -31,8 +35,12 @@ export function StudentPortalHeader({ studentName, current }: { studentName: str
           <span>shiksha<span className="brand-muted">.studio</span></span>
         </Link>
         <div className="portal-user">
-          <span className="portal-avatar" aria-hidden="true">{initialsOf(studentName)}</span>
-          <span className="portal-user-name" title={studentName}>{studentName}</span>
+          <Link className="portal-profile-link" href="/student/profile" aria-label={`${studentName} profile`} aria-current={current === 'profile' ? 'page' : undefined}>
+            <span className="portal-avatar" aria-hidden="true">
+              {avatarUpdatedAt ? <Image unoptimized src={`/api/student/avatar?v=${encodeURIComponent(avatarUpdatedAt)}`} alt="" width={36} height={36} /> : initialsOf(studentName)}
+            </span>
+            <span className="portal-user-name" title={studentName}>{studentName}</span>
+          </Link>
           <form action="/api/student/logout" method="post">
             <button className="portal-signout" type="submit">
               <LogOut size={16} aria-hidden="true" /> Sign out

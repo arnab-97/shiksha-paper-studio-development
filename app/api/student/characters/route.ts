@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { normalizeCharacterPng, sketchFromDescription } from '@/lib/character-sketch'
-import { characterIdPattern, characterQuery, characterUsage, getActiveCharacterStudent, getCharacterStudioAccess, MONTHLY_LIMIT } from '@/lib/student-characters'
+import { CharacterSketchError, normalizeCharacterPng, sketchFromDescription } from '@/lib/character-sketch'
+import { characterIdPattern, characterQuery, dailyImageUsage, getActiveCharacterStudent, getCharacterStudioAccess, DAILY_IMAGE_LIMIT, GALLERY_SIZE } from '@/lib/student-characters'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 export const runtime = 'nodejs'
@@ -14,6 +14,9 @@ const createInput = z.discriminatedUnion('mode', [
   z.strictObject({ mode: z.literal('drawing'), id, title, png }),
 ])
 const colourInput = z.strictObject({ id, png })
+const deleteInput = z.strictObject({
+  ids: z.array(id).min(1).max(GALLERY_SIZE).refine(ids => new Set(ids).size === ids.length),
+})
 const headers = { 'Cache-Control': 'private, no-store' }
 const MAX_BODY = 1_074_000
 
@@ -21,8 +24,8 @@ function response(message: string, status: number) {
   return Response.json({ error: message }, { status, headers })
 }
 
-async function boundedJson(request: Request) {
-  if (!request.body || Number(request.headers.get('content-length')) > MAX_BODY) return null
+async function boundedJson(request: Request, maxBytes = MAX_BODY) {
+  if (!request.body || Number(request.headers.get('content-length')) > maxBytes) return null
   const reader = request.body.getReader()
   const chunks: Uint8Array[] = []
   let count = 0
@@ -31,7 +34,7 @@ async function boundedJson(request: Request) {
       const result = await reader.read()
       if (result.done) break
       count += result.value.length
-      if (count > MAX_BODY) { await reader.cancel(); return null }
+      if (count > maxBytes) { await reader.cancel(); return null }
       chunks.push(result.value)
     }
     return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown
@@ -60,18 +63,27 @@ export async function POST(request: Request) {
     if (!studioAccess.sketching_enabled) return response('Your educator has paused sketch creation.', 403)
     const [{ data: existing, error: existingError }, { data: usage, error: usageError }] = await Promise.all([
       characterQuery(student.id).eq('id', input.id).maybeSingle(),
-      characterUsage(student.id),
+      dailyImageUsage(student.id),
     ])
     if (existingError || usageError) throw new Error('Character allowance could not be checked.')
-    if (existing) return Response.json({ id: input.id, used: usage?.sketches ?? 0 }, { headers })
-    if ((usage?.sketches ?? 0) >= MONTHLY_LIMIT) {
-      return response(`You have used all ${MONTHLY_LIMIT} sketches this month. You can still colour your saved sketches.`, 429)
+    if (existing) return Response.json({ id: input.id, used: usage?.images ?? 0 }, { headers })
+    if ((usage?.images ?? 0) >= DAILY_IMAGE_LIMIT) {
+      return response(`You have used all ${DAILY_IMAGE_LIMIT} image creations for today. You can still colour your saved sketches.`, 429)
     }
     let sketch: Buffer | null
     if (input.mode === 'description') {
       try {
-        sketch = await sketchFromDescription(input.description, input.style)
-      } catch {
+        sketch = await sketchFromDescription(input.title, input.description, input.style)
+      } catch (cause) {
+        if (cause instanceof CharacterSketchError && cause.code === 'daily_limit') {
+          return response('The free image-generation limit has been reached for today. Try again after the daily reset.', 429)
+        }
+        if (cause instanceof CharacterSketchError && cause.code === 'not_configured') {
+          return response('AI character drawing is not set up yet. You can still upload your own drawing.', 503)
+        }
+        if (cause instanceof CharacterSketchError && cause.code === 'credentials') {
+          return response('AI character drawing is temporarily unavailable. Please ask your school to check its setup.', 503)
+        }
         return response('The AI could not make your character just now. Please try again shortly.', 503)
       }
     } else {
@@ -81,7 +93,7 @@ export async function POST(request: Request) {
     const { data, error } = await createAdminClient().rpc('create_student_character', {
       p_student: student.id, p_id: input.id, p_title: input.title, p_sketch: `\\x${sketch.toString('hex')}`,
     })
-    if (error?.code === 'CH002') return response(`You have used all ${MONTHLY_LIMIT} sketches this month. You can still colour your saved sketches.`, 429)
+    if (error?.code === 'CH002') return response(`You have used all ${DAILY_IMAGE_LIMIT} image creations for today. You can still colour your saved sketches.`, 429)
     if (error?.code === 'CH001') return response('Sign in again to continue.', 401)
     if (error?.code === 'CH003') return response('Your educator has paused sketch creation.', 403)
     if (error) throw error
@@ -113,5 +125,22 @@ export async function PATCH(request: Request) {
     return Response.json({ saved: true }, { headers })
   } catch {
     return response('Your colours could not be saved. Please try again.', 500)
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const student = await getActiveCharacterStudent()
+    if (!student) return response('Sign in to your student account to remove saved sketches.', 401)
+    if (!mutationAllowed(request)) return response('This request is not allowed.', 403)
+    const parsed = deleteInput.safeParse(await boundedJson(request, 4096))
+    if (!parsed.success) return response('Choose up to nine saved sketches to remove.', 400)
+
+    const { data, error } = await createAdminClient().from('student_characters').delete()
+      .eq('student_id', student.id).in('id', parsed.data.ids).select('id')
+    if (error) throw error
+    return Response.json({ deleted: data?.length ?? 0 }, { headers })
+  } catch {
+    return response('The selected sketches could not be removed. Please try again.', 500)
   }
 }

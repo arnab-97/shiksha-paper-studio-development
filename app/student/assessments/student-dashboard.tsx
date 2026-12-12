@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { CharacterSpotlight } from '../characters/character-spotlight'
 import type { Character } from '@/lib/student-characters'
-import { ArrowDown, ArrowRight, ArrowUpRight, BookOpen, CalendarDays, CircleCheck, ClipboardList, Clock3, FolderOpen, MessageCircle, NotebookPen } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUpRight, BookOpen, CalendarDays, CircleCheck, ClipboardList, Clock3, FolderOpen, Keyboard, MessageCircle, NotebookPen } from 'lucide-react'
 import { StudyDeskArt } from '../../study-desk-art'
 import { StudentPortalHeader } from '../student-portal-header'
 import { StudentAssessmentList, type Assessment } from './student-assessment-list'
@@ -11,6 +11,7 @@ const schoolDay = new Intl.DateTimeFormat('en-CA', { day: '2-digit', month: '2-d
 
 const studyTools = [
   { label: 'Class resources', href: '/student/resources', icon: FolderOpen },
+  { label: 'Typing practice', href: '/student/typing', icon: Keyboard },
   { label: 'Results and feedback', href: '/student/results', icon: ClipboardList },
   { label: 'Study buddy chat', href: '/student/chat', icon: MessageCircle },
 ]

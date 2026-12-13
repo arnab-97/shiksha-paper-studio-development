@@ -2,7 +2,7 @@ import { createCanvas, loadImage } from '@napi-rs/canvas'
 import { z } from 'zod'
 import { createManualAvatar } from '@/lib/student-avatar-renderer'
 import { avatarChoices, type ManualAvatarSettings } from '@/lib/student-avatar-options'
-import { DAILY_IMAGE_LIMIT, getActiveCharacterStudent } from '@/lib/student-characters'
+import { getActiveCharacterStudent } from '@/lib/student-characters'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 export const runtime = 'nodejs'
@@ -95,18 +95,14 @@ export async function POST(request: Request) {
       return reply({ error: 'Your avatar could not be created. Please try again.' }, 400)
     }
 
-    const { data: used, error } = await createAdminClient().rpc('save_student_avatar', {
+    const { data: updatedAt, error } = await createAdminClient().rpc('replace_student_avatar', {
       p_student: student.id,
       p_png: `\\x${avatarPng.toString('hex')}`,
     })
     if (error?.code === 'CH001') return reply({ error: 'Sign in again to continue.' }, 401)
-    if (error?.code === 'CH002') return reply({ error: `You have used all ${DAILY_IMAGE_LIMIT} image creations for today.` }, 429)
     if (error) throw error
-
-    const { data: savedAvatar, error: savedAvatarError } = await createAdminClient().from('student_avatars')
-      .select('updated_at').eq('student_id', student.id).maybeSingle()
-    if (savedAvatarError) throw savedAvatarError
-    return reply({ used, updatedAt: savedAvatar?.updated_at ?? new Date().toISOString() })
+    if (typeof updatedAt !== 'string') throw new Error('Avatar update timestamp was not returned.')
+    return reply({ updatedAt })
   } catch {
     return reply({ error: 'Your avatar could not be saved. Please try again.' }, 500)
   }

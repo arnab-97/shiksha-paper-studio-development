@@ -8,9 +8,7 @@ import { createManualAvatar } from '@/lib/student-avatar-renderer'
 
 type ManualAvatarCreatorProps = {
   initialSeed: string
-  imagesRemaining: number | null
-  imageLimit: number
-  onSaved: (updatedAt: string, used: number) => void
+  onSaved: (updatedAt: string) => void
 }
 
 type Choice = { value: string; label: string }
@@ -82,7 +80,7 @@ const defaults = {
   backgroundColor: 'd6e3ff',
 } satisfies Omit<ManualAvatarSettings, 'seed'>
 
-export function ManualAvatarCreator({ initialSeed, imagesRemaining, imageLimit, onSaved }: ManualAvatarCreatorProps) {
+export function ManualAvatarCreator({ initialSeed, onSaved }: ManualAvatarCreatorProps) {
   const [settings, setSettings] = useState<ManualAvatarSettings>(() => ({
     ...defaults,
     seed: initialSeed.replace(/[^\p{L}\p{N} ._'-]/gu, '').trim().slice(0, 32) || 'my-avatar',
@@ -91,7 +89,7 @@ export function ManualAvatarCreator({ initialSeed, imagesRemaining, imageLimit, 
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
   const preview = useMemo(() => createManualAvatar(settings).toDataUri(), [settings])
-  const canSave = !saving && imagesRemaining !== null && imagesRemaining > 0
+  const canSave = !saving
 
   function updateSetting<Key extends keyof ManualAvatarSettings>(key: Key, value: ManualAvatarSettings[Key]) {
     setSettings(current => ({ ...current, [key]: value }))
@@ -130,10 +128,10 @@ export function ManualAvatarCreator({ initialSeed, imagesRemaining, imageLimit, 
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error ?? 'Your avatar could not be saved.')
-      if (typeof result.updatedAt !== 'string' || typeof result.used !== 'number') {
+      if (typeof result.updatedAt !== 'string') {
         throw new Error('Your avatar was created, but its profile update could not be confirmed. Refresh and check your profile.')
       }
-      onSaved(result.updatedAt, result.used)
+      onSaved(result.updatedAt)
       setStatus('Saved. Your new look is now on your profile.')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Your avatar could not be saved. Please try again.')
@@ -141,10 +139,6 @@ export function ManualAvatarCreator({ initialSeed, imagesRemaining, imageLimit, 
       setSaving(false)
     }
   }
-
-  const remainingLabel = imagesRemaining === null
-    ? 'Daily save limit unavailable'
-    : `${imagesRemaining} of ${imageLimit} image creations left today`
 
   return (
     <div className="avatar-manual-layout">
@@ -208,9 +202,6 @@ export function ManualAvatarCreator({ initialSeed, imagesRemaining, imageLimit, 
         </section>
 
         <div className="avatar-manual-submit">
-          <p className="avatar-quota" aria-label={remainingLabel}>{remainingLabel}</p>
-          {imagesRemaining === 0 && <p className="avatar-field-hint" role="status">You&apos;ve used today&apos;s image allowance. It resets at midnight (India time).</p>}
-          {imagesRemaining === null && <p className="avatar-field-hint" role="status">Refresh your profile before saving; your daily allowance could not load.</p>}
           <button className="portal-button" type="submit" disabled={!canSave}>
             <Save size={16} aria-hidden="true" /> {saving ? 'Saving your look…' : 'Save avatar to my profile'}
           </button>

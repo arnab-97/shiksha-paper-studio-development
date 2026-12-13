@@ -8,7 +8,7 @@ import { AvatarCreator } from './avatar-creator'
 
 export const metadata = {
   title: 'My profile | shiksha.studio',
-  description: 'Create, save, and download your student profile avatar.',
+  description: 'Create an illustrated student avatar or upload a profile picture.',
   robots: { index: false, follow: false },
 }
 
@@ -26,19 +26,19 @@ export default async function StudentProfilePage() {
 
   return (
     <div className="portal-page profile-page">
-      <StudentPortalHeader studentName={student.full_name} current="profile" />
+      <StudentPortalHeader studentName={student.full_name} current="profile" avatarUpdatedAt={avatarUpdatedAt} />
       <main id="student-main" tabIndex={-1} className="portal-container profile-container">
         <div className="profile-back"><Link href="/student/assessments"><ArrowLeft size={16} aria-hidden="true" /> Back to study desk</Link></div>
         <header className="profile-intro">
           <p className="studio-kicker"><UserRound size={16} aria-hidden="true" /> YOUR STUDENT SPACE</p>
           <h1 className="font-serif text-balance">My <em>profile.</em></h1>
-          <p>Your profile picture appears across your student pages. Make an illustrated avatar that feels like you.</p>
+          <p>Your profile picture appears across your student pages. Create an illustrated avatar or upload a picture you already love.</p>
         </header>
         <section className="profile-card" aria-labelledby="profile-card-title">
           <div className="profile-summary">
             <div className="profile-avatar-preview">
               {avatarUpdatedAt ? (
-                <Image unoptimized src={`/api/student/avatar?v=${encodeURIComponent(avatarUpdatedAt)}`} alt={`${student.full_name}'s illustrated profile avatar`} width={176} height={176} priority />
+                <Image unoptimized src={`/api/student/avatar?v=${encodeURIComponent(avatarUpdatedAt)}`} alt={`${student.full_name}'s profile picture`} width={176} height={176} priority />
               ) : <span aria-hidden="true">{initialsOf(student.full_name)}</span>}
             </div>
             <div className="profile-details">
@@ -46,7 +46,7 @@ export default async function StudentProfilePage() {
               <h2 id="profile-card-title">{student.full_name}</h2>
               <p>Class {student.class_level} · Section {student.section}</p>
               <p>Student ID: {student.student_id}</p>
-              {avatarUpdatedAt && <a className="portal-button portal-button-secondary profile-download" href="/api/student/avatar?download=1"><Download size={16} aria-hidden="true" /> Download avatar</a>}
+              {avatarUpdatedAt && <a className="portal-button portal-button-secondary profile-download" href="/api/student/avatar?download=1"><Download size={16} aria-hidden="true" /> Download picture</a>}
             </div>
           </div>
           <div className="profile-divider" />

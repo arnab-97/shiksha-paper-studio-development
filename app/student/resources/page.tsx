@@ -15,14 +15,12 @@ export default async function StudentResourcesPage() {
   if (!session) redirect('/student/login')
 
   const admin = createAdminClient()
-  const { data: student } = await admin
-    .from('students')
-    .select('id,owner_id,full_name,is_active')
-    .eq('id', session.studentId)
-    .maybeSingle()
+  const [{ data: student }, { data: recipients }] = await Promise.all([
+    admin.from('students').select('id,owner_id,full_name,is_active').eq('id', session.studentId).maybeSingle(),
+    admin.from('shared_resource_recipients').select('resource_id').eq('student_id', session.studentId),
+  ])
   if (!student?.is_active) redirect('/student/login')
 
-  const { data: recipients } = await admin.from('shared_resource_recipients').select('resource_id').eq('student_id', student.id)
   const resourceIds = (recipients ?? []).map(row => row.resource_id)
   const { data: resourceRows } = resourceIds.length
     ? await admin

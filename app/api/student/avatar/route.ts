@@ -101,7 +101,7 @@ export async function POST(request: Request) {
     const { data: usage, error: usageError } = await dailyImageUsage(student.id)
     if (usageError) throw usageError
     if ((usage?.images ?? 0) >= DAILY_IMAGE_LIMIT) {
-      return reply({ error: `You have used all ${DAILY_IMAGE_LIMIT} image creations for today.` }, 429)
+      return reply({ error: `You have used all ${DAILY_IMAGE_LIMIT} AI image generations for today.` }, 429)
     }
 
     let avatar: Buffer
@@ -125,7 +125,7 @@ export async function POST(request: Request) {
       p_png: `\\x${avatar.toString('hex')}`,
     })
     if (error?.code === 'CH001') return reply({ error: 'Sign in again to continue.' }, 401)
-    if (error?.code === 'CH002') return reply({ error: `You have used all ${DAILY_IMAGE_LIMIT} image creations for today.` }, 429)
+    if (error?.code === 'CH002') return reply({ error: `You have used all ${DAILY_IMAGE_LIMIT} AI image generations for today.` }, 429)
     if (error) throw error
 
     const { data: savedAvatar, error: savedAvatarError } = await createAdminClient().from('student_avatars')

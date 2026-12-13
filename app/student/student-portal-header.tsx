@@ -1,7 +1,6 @@
-import Image from 'next/image'
 import Link from 'next/link'
 import { BookOpenCheck, ClipboardList, FolderOpen, Keyboard, LogOut, MessageCircle, NotebookPen, Palette } from 'lucide-react'
-import { getCurrentStudentAvatarUpdatedAt } from '@/lib/student-characters'
+import { StudentAvatarImage } from './student-avatar-image'
 
 type PortalSection = 'assessments' | 'resources' | 'results' | 'chat' | 'characters' | 'typing' | 'profile'
 
@@ -14,18 +13,7 @@ const PORTAL_SECTIONS = [
   { id: 'typing', label: 'Typing practice', href: '/student/typing', icon: Keyboard },
 ] as const
 
-function initialsOf(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map(part => part[0])
-    .join('')
-    .toUpperCase()
-}
-
-export async function StudentPortalHeader({ studentName, current }: { studentName: string; current: PortalSection }) {
-  const avatarUpdatedAt = await getCurrentStudentAvatarUpdatedAt()
+export function StudentPortalHeader({ studentName, current, avatarUpdatedAt }: { studentName: string; current: PortalSection; avatarUpdatedAt?: string | null }) {
   return (
     <header className="portal-header">
       <a href="#student-main" className="portal-skip-link portal-button">Skip to content</a>
@@ -37,7 +25,7 @@ export async function StudentPortalHeader({ studentName, current }: { studentNam
         <div className="portal-user">
           <Link className="portal-profile-link" href="/student/profile" aria-label={`${studentName} profile`} aria-current={current === 'profile' ? 'page' : undefined}>
             <span className="portal-avatar" aria-hidden="true">
-              {avatarUpdatedAt ? <Image unoptimized src={`/api/student/avatar?v=${encodeURIComponent(avatarUpdatedAt)}`} alt="" width={36} height={36} /> : initialsOf(studentName)}
+              <StudentAvatarImage key={avatarUpdatedAt ?? 'current'} name={studentName} version={avatarUpdatedAt ?? null} />
             </span>
             <span className="portal-user-name" title={studentName}>{studentName}</span>
           </Link>

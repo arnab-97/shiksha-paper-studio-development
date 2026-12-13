@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { CharacterSpotlight } from '../characters/character-spotlight'
 import type { Character } from '@/lib/student-characters'
-import { ArrowDown, ArrowRight, ArrowUpRight, BookOpen, CalendarDays, CircleCheck, ClipboardList, Clock3, FolderOpen, Keyboard, MessageCircle, NotebookPen } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUpRight, BookOpen, CalendarDays, CircleCheck, Clock3, Keyboard, MessageCircle, NotebookPen, Palette } from 'lucide-react'
 import { StudyDeskArt } from '../../study-desk-art'
 import { StudentPortalHeader } from '../student-portal-header'
 import { StudentAssessmentList, type Assessment } from './student-assessment-list'
@@ -10,15 +10,15 @@ const schoolDate = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'num
 const schoolDay = new Intl.DateTimeFormat('en-CA', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Kolkata' })
 
 const studyTools = [
-  { label: 'Class resources', href: '/student/resources', icon: FolderOpen },
   { label: 'Typing practice', href: '/student/typing', icon: Keyboard },
-  { label: 'Results and feedback', href: '/student/results', icon: ClipboardList },
+  { label: 'Character Studio', href: '/student/characters', icon: Palette },
   { label: 'Study buddy chat', href: '/student/chat', icon: MessageCircle },
 ]
 
 export function StudentDashboard({ studentName, assessments, date, character }: { studentName: string; assessments: Assessment[]; date: Date; character: Character | null }) {
   const firstName = studentName.trim().split(/\s+/)[0]
   const resume = assessments.find(assessment => assessment.attempt?.status === 'in_progress')
+  const nextReady = assessments.find(assessment => !assessment.attempt)
   const ready = assessments.filter(assessment => !assessment.attempt).length
   const inProgress = assessments.filter(assessment => assessment.attempt?.status === 'in_progress').length
   const counts = [
@@ -40,7 +40,7 @@ export function StudentDashboard({ studentName, assessments, date, character }: 
             <p className="studio-kicker">STUDENT PORTAL</p>
             <h1 id="desk-heading" className="desk-hero-title font-serif text-balance">My study <em>desk.</em></h1>
             <p className="desk-greeting">{firstName ? `Welcome back, ${firstName}.` : 'Welcome back.'}</p>
-            <p className="desk-intro">{resume ? `Pick up where you left off on ${resume.title}.` : ready ? 'Have a code from your teacher? Your next assessment is ready.' : 'Check your assignments or open the materials your teachers have shared.'}</p>
+            <p className="desk-intro">{resume ? `Pick up where you left off on ${resume.title}.` : nextReady ? `${nextReady.title} is ready. Enter the access code from your teacher to start.` : 'Check your assignments or open the materials your teachers have shared.'}</p>
             {resume ? (
               <Link className="portal-button desk-cta" href={`/student/assessments/${resume.id}`}>Resume assessment <ArrowRight size={17} aria-hidden="true" /></Link>
             ) : ready ? (

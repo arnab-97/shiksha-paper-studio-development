@@ -29,7 +29,7 @@ export default async function StudentAssessmentsPage() {
   const ownedAssessments = (assessments ?? []).filter(assessment => paperById.has(assessment.paper_id))
   const available = ownedAssessments.filter(assessment => {
     const attempt = attemptByAssessment.get(assessment.id)
-    if (attempt?.status === 'in_progress') return true
+    if (attempt) return true
     const canStart = assessment.status === 'live' || (assessment.status === 'scheduled' && assessment.starts_at && Date.parse(assessment.starts_at) <= now)
     if (!canStart || (assessment.starts_at && Date.parse(assessment.starts_at) > now) || (assessment.ends_at && Date.parse(assessment.ends_at) <= now) || (assessment.access_code_expires_at && Date.parse(assessment.access_code_expires_at) <= now)) return false
     return true

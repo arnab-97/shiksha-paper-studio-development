@@ -26,7 +26,7 @@ export async function GET() {
   const ownedAssessments = (assessments ?? []).filter(item => paperById.has(item.paper_id))
   const available = ownedAssessments.filter(item => {
     const attempt = attemptById.get(item.id)
-    if (attempt?.status === 'in_progress') return true
+    if (attempt) return true
     const canStart = item.status === 'live' || (item.status === 'scheduled' && item.starts_at && new Date(item.starts_at).getTime() <= now)
     if (!canStart) return false
     if (item.starts_at && new Date(item.starts_at).getTime() > now) return false

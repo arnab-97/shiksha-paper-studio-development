@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { BookOpenCheck, ClipboardList, FolderOpen, Keyboard, LogOut, MessageCircle, NotebookPen, Palette } from 'lucide-react'
+import { BookOpenCheck, ClipboardList, FolderOpen, LogOut, NotebookPen } from 'lucide-react'
 import { StudentAvatarImage } from './student-avatar-image'
 
 type PortalSection = 'assessments' | 'resources' | 'results' | 'chat' | 'characters' | 'typing' | 'profile'
@@ -8,9 +8,6 @@ const PORTAL_SECTIONS = [
   { id: 'assessments', label: 'Study desk', href: '/student/assessments', icon: NotebookPen },
   { id: 'resources', label: 'Resources', href: '/student/resources', icon: FolderOpen },
   { id: 'results', label: 'Results', href: '/student/results', icon: ClipboardList },
-  { id: 'chat', label: 'Chat', href: '/student/chat', icon: MessageCircle },
-  { id: 'characters', label: 'Character Studio', href: '/student/characters', icon: Palette },
-  { id: 'typing', label: 'Typing practice', href: '/student/typing', icon: Keyboard },
 ] as const
 
 export function StudentPortalHeader({ studentName, current, avatarUpdatedAt }: { studentName: string; current: PortalSection; avatarUpdatedAt?: string | null }) {

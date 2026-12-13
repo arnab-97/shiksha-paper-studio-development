@@ -116,21 +116,41 @@ export async function assignStudents(_state: { error?: string; success?: string 
   return { success: `${studentIds.length} student${studentIds.length === 1 ? '' : 's'} assigned.` }
 }
 
-export async function publishAssessment(formData: FormData) {
+export async function publishAssessment(formData: FormData): Promise<{ error?: string; success?: string }> {
   const { supabase, user } = await educator()
   const assessmentId = String(formData.get('assessment_id') ?? '')
-  if (!uuidPattern.test(assessmentId)) return
-  const { data: assessment } = await supabase.from('assessments').select('id,paper_id,access_code_hash,starts_at').eq('id', assessmentId).eq('owner_id', user.id).maybeSingle()
-  if (!assessment?.access_code_hash) return
-  const [{ count: assignmentCount }, { count: questionCount }, { data: paper }] = await Promise.all([
+  if (!uuidPattern.test(assessmentId)) return { error: 'This assessment could not be identified. Refresh and try again.' }
+
+  const { data: assessment, error: assessmentError } = await supabase.from('assessments').select('id,paper_id,access_code_hash,access_code_expires_at,starts_at,ends_at,status').eq('id', assessmentId).eq('owner_id', user.id).maybeSingle()
+  if (assessmentError) return { error: 'Could not verify this assessment. Refresh and try again.' }
+  if (!assessment || assessment.status !== 'draft') return { error: 'Only an assessment draft can be published.' }
+  if (!assessment.access_code_hash) return { error: 'Generate an access code before publishing.' }
+
+  const now = Date.now()
+  const opensAt = assessment.starts_at ? Date.parse(assessment.starts_at) : now
+  const closesAt = assessment.ends_at ? Date.parse(assessment.ends_at) : null
+  const codeExpiresAt = assessment.access_code_expires_at ? Date.parse(assessment.access_code_expires_at) : null
+  if (closesAt !== null && closesAt <= now) return { error: 'The closing time has already passed. Update the assessment window first.' }
+  if (closesAt !== null && closesAt <= opensAt) return { error: 'The closing time must be after the opening time.' }
+  if (codeExpiresAt !== null && codeExpiresAt <= opensAt) return { error: 'The access code expires before this assessment opens. Generate a later expiry.' }
+
+  const [{ count: assignmentCount, error: assignmentsError }, { count: questionCount, error: questionsError }, { data: paper, error: paperError }] = await Promise.all([
     supabase.from('assessment_assignments').select('id', { count: 'exact', head: true }).eq('assessment_id', assessmentId),
     supabase.from('questions').select('id', { count: 'exact', head: true }).eq('paper_id', assessment.paper_id).eq('owner_id', user.id).eq('approval_status', 'approved'),
     supabase.from('question_papers').select('status').eq('id', assessment.paper_id).eq('owner_id', user.id).maybeSingle(),
   ])
-  if (!assignmentCount || !questionCount || paper?.status !== 'approved') return
-  const scheduled = Boolean(assessment.starts_at && new Date(assessment.starts_at).getTime() > Date.now())
-  await supabase.from('assessments').update({ status: scheduled ? 'scheduled' : 'live' }).eq('id', assessmentId).eq('owner_id', user.id)
+  if (assignmentsError || questionsError || paperError) return { error: 'Could not verify the paper or student assignments. Refresh and try again.' }
+  if (!assignmentCount) return { error: 'Assign at least one student before publishing.' }
+  if (!questionCount || paper?.status !== 'approved') return { error: 'The paper must be approved and contain approved questions before publishing.' }
+
+  const scheduled = Boolean(assessment.starts_at && opensAt > now)
+  const { data: published, error: publishError } = await supabase.from('assessments').update({ status: scheduled ? 'scheduled' : 'live' }).eq('id', assessmentId).eq('owner_id', user.id).eq('status', 'draft').select('id').maybeSingle()
+  if (publishError) return { error: 'The assessment could not be published. Refresh and try again.' }
+  if (!published) return { error: 'This assessment was already updated. Refresh to see its current status.' }
+
   revalidatePath('/')
+  revalidatePath(`/assessments/${assessmentId}/results`)
+  return { success: `Assessment published to ${assignmentCount} assigned student${assignmentCount === 1 ? '' : 's'}.` }
 }
 
 export async function closeAssessment(formData: FormData) {

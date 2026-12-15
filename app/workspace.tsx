@@ -14,6 +14,7 @@ import { GeminiKeySettings } from './gemini-key-settings'
 import { AssessmentManagement } from './assessment-management'
 import { SharedResourcesManager, type SharedResource } from './shared-resources-manager'
 import { CharacterStudioManagement } from './character-studio-management'
+import { StorybookModeration } from './storybook-moderation'
 
 type Paper = { id: string; title: string; subject: string; class_level: number; total_marks: number; status: string; question_count: number; created_at: string }
 type Textbook = { id: string; title: string; subject: string; class_level: number; status: string; page_count: number; created_at: string }
@@ -49,6 +50,7 @@ const navigation = [
   { label: 'Shared resources', icon: Share2, group: 'SCHOOL' },
   { label: 'Students', icon: Users, group: 'SCHOOL' },
   { label: 'Character Studio', icon: PencilRuler, group: 'SCHOOL' },
+  { label: 'Storybook moderation', icon: BookOpen, group: 'SCHOOL' },
   { label: 'AI settings', icon: Settings2, group: 'SCHOOL' },
 ]
 
@@ -153,6 +155,7 @@ function sectionDescription(active: string) {
     Students: 'Manage student access for your school workspace.',
     'Shared resources': 'Share PDFs and images with the students you choose.',
     'Character Studio': 'Review student creations and manage sketching and colouring access.',
+  'Storybook moderation': 'Review reported publications for your student roster.',
     'AI settings': 'Configure and verify your document and question-generation models.',
   }
   return descriptions[active] ?? 'Manage your school workspace.'
@@ -233,7 +236,8 @@ function SectionContent({ active, papers, paperLibrary, paperLibraryCount, paper
   </section>
   if (active === 'Textbook library') return <div className="library-stack"><section className="module-card"><div className="section-heading"><div><h2>Your source materials</h2><p>{textbooks.length} {textbooks.length === 1 ? 'textbook' : 'textbooks'} saved</p></div><span className="coming-soon-pill">AI TEXT EXTRACTION</span></div>{textbooks.length ? <div className="paper-table-wrap"><table className="paper-table"><thead><tr><th>Document</th><th>Class</th><th>Status</th><th>Added</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{textbooks.map(book => <tr key={book.id}><td><div className="paper-name"><span className="paper-file-icon"><BookOpen size={16} /></span><div><strong>{book.title}</strong><small>{book.subject}</small></div></div></td><td>Class {book.class_level}</td><td><span className={`status-pill ${book.status === 'ready' ? 'status-approved' : book.status === 'failed' ? 'status-review' : 'status-draft'}`}>{book.status === 'ready' ? `Ready · ${book.page_count} pages` : book.status}</span></td><td>{new Date(book.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</td><td><div className="row-actions"><ParseTextbookButton textbookId={book.id} status={book.status} /><RecordDeleteButton kind="textbook" id={book.id} label={book.title} /></div></td></tr>)}</tbody></table></div> : <EmptyState icon={<Library size={20} />} title="Build your source library" copy="Upload a textbook PDF or page image. Text is extracted privately and becomes available as a source for paper generation." />}</section><TextbookUpload /></div>
   if (active === 'Students') return <StudentRoster students={students} studentsCount={studentsCount} />
-  if (active === 'Character Studio') return <CharacterStudioManagement />
+    if (active === 'Character Studio') return <CharacterStudioManagement />
+    if (active === 'Storybook moderation') return <StorybookModeration />
   if (active === 'Online assessments') return <AssessmentManagement assessments={assessments} papers={approvedPapers} students={students} />
   if (active === 'Shared resources') return <SharedResourcesManager students={students} resources={sharedResources} />
   if (active === 'AI settings') return <section className="module-card settings-card"><div className="settings-icon"><BrainCircuit size={20} /></div><div className="settings-content"><h2>AI model connection</h2><p>Verify your NVIDIA API credential and confirm that each selected model is available to your account before starting any generation work.</p><div className="settings-status"><span className="status-indicator" /> Model connection has not been tested</div><div className="settings-callout"><ShieldCheck size={16} /><span>AI results remain drafts with educator review required. The API credential is used only by server-side routes.</span></div><AiConnectionCheck /></div></section>

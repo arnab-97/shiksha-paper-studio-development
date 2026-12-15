@@ -1,13 +1,14 @@
 import Link from 'next/link'
-import { BookOpenCheck, ClipboardList, FolderOpen, LogOut, NotebookPen } from 'lucide-react'
+import { BookOpen, BookOpenCheck, ClipboardList, FolderOpen, LogOut, NotebookPen } from 'lucide-react'
 import { StudentAvatarImage } from './student-avatar-image'
 
-type PortalSection = 'assessments' | 'resources' | 'results' | 'chat' | 'characters' | 'typing' | 'profile'
+type PortalSection = 'assessments' | 'resources' | 'results' | 'chat' | 'characters' | 'typing' | 'profile' | 'storybooks'
 
 const PORTAL_SECTIONS = [
   { id: 'assessments', label: 'Study desk', href: '/student/assessments', icon: NotebookPen },
   { id: 'resources', label: 'Resources', href: '/student/resources', icon: FolderOpen },
   { id: 'results', label: 'Results', href: '/student/results', icon: ClipboardList },
+  { id: 'storybooks', label: 'Storybooks', href: '/student/storybooks', icon: BookOpen },
 ] as const
 
 export function StudentPortalHeader({ studentName, current, avatarUpdatedAt }: { studentName: string; current: PortalSection; avatarUpdatedAt?: string | null }) {

@@ -1,0 +1,50 @@
+import { z } from 'zod'
+
+export const uuid = z.uuid()
+export const MAX_PAGES = 24
+export const pageCounts = [4, 8, 12] as const
+export const TEXT_LIMIT = 15
+export const IMAGE_LIMIT = 10
+const note = z.string().trim().min(1).max(420)
+export const titleSchema = z.string().trim().min(1).max(100)
+const mark = z.strictObject({ type: z.enum(['bold', 'italic', 'underline']) })
+const inline = z.union([
+  z.strictObject({ type: z.literal('text'), text: z.string().min(1).max(8000), marks: z.array(mark).max(3).optional() }),
+  z.strictObject({ type: z.literal('hardBreak'), marks: z.array(mark).max(3).optional() }),
+])
+const paragraph = z.strictObject({ type: z.literal('paragraph'), content: z.array(inline).max(160).optional() })
+const heading = z.strictObject({ type: z.literal('heading'), attrs: z.strictObject({ level: z.union([z.literal(2), z.literal(3)]) }), content: z.array(inline).max(160).optional() })
+const quote = z.strictObject({ type: z.literal('blockquote'), content: z.array(z.union([paragraph, heading])).min(1).max(40) })
+const listItem = z.strictObject({ type: z.literal('listItem'), content: z.array(z.union([paragraph, heading, quote])).min(1).max(40) })
+const list = z.union([
+  z.strictObject({ type: z.literal('bulletList'), content: z.array(listItem).min(1).max(60) }),
+  z.strictObject({ type: z.literal('orderedList'), attrs: z.strictObject({ start: z.number().int().min(1).max(9999), type: z.null().optional() }).optional(), content: z.array(listItem).min(1).max(60) }),
+])
+export const documentSchema = z.strictObject({ type: z.literal('doc'), content: z.array(z.union([paragraph, heading, quote, list])).min(1).max(80) })
+  .refine(doc => JSON.stringify(doc).length <= 25_000 && plainText(doc).length <= 8_000, 'This page is too long.')
+export const artSchema = z.strictObject({ id: uuid, alt: z.string().trim().min(1).max(240) })
+export const pageSchema = z.strictObject({ id: uuid, doc: documentSchema, art: artSchema.nullable() })
+export const pagesSchema = z.array(pageSchema).max(MAX_PAGES).refine(pages => new Set(pages.map(page => page.id)).size === pages.length)
+export const guideInput = z.strictObject({ idea: z.string().trim().min(5).max(1500), language: z.string().trim().max(55), tone: z.string().trim().max(70), style: z.string().trim().max(100), count: z.union([z.literal(4), z.literal(8), z.literal(12)]) })
+export const briefSchema = z.strictObject({ language: z.string().trim().min(1).max(55), premise: note, characters: z.array(note).min(1).max(6), setting: note, beginning: note, middle: note, ending: note, style: note, cover: note, scenes: z.array(z.strictObject({ beat: note, art: note })).refine(scenes => pageCounts.some(count => count === scenes.length)) })
+export const snapshotSchema = z.strictObject({ title: titleSchema, byline: z.string().min(1).max(100), pages: pagesSchema.min(1), cover: artSchema.nullable() })
+export type StoryDocument = z.infer<typeof documentSchema>
+export type StoryPage = z.infer<typeof pageSchema>
+export type Art = z.infer<typeof artSchema>
+export type StoryBrief = z.infer<typeof briefSchema>
+export type StorySnapshot = z.infer<typeof snapshotSchema>
+export type StoryMode = 'manual' | 'guided'
+export type StoryBook = { id: string; title: string; mode: StoryMode; pages: StoryPage[]; cover: Art | null; revision: number; storyboard: StoryBrief | null; brief_id: string | null; approved_brief_id: string | null; published_id: string | null; hidden: boolean }
+export function blankPage(id: string): StoryPage { return { id, doc: { type: 'doc', content: [{ type: 'paragraph' }] }, art: null } }
+export function plainText(node: { type?: string; text?: string; content?: readonly unknown[] }): string {
+  if (node.text !== undefined) return node.text
+  if (node.type === 'hardBreak') return '\n'
+  const separator = node.type === 'paragraph' || node.type === 'heading' ? '' : '\n'
+  return node.content?.map(child => plainText(child as Parameters<typeof plainText>[0])).join(separator) ?? ''
+}
+export function bookByline(name: string) {
+  const [first, ...rest] = name.trim().split(/\s+/u)
+  const initial = rest.at(-1)?.match(/\p{L}/u)?.[0]
+  return `${first?.slice(0, 80) || 'Student author'}${initial ? ` ${initial.toUpperCase()}.` : ''}`
+}
+export const reportReasons = { safety: 'Unsafe content', personal_information: 'Personal information', other: 'Something else' } as const

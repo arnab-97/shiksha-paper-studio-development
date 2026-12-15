@@ -1,5 +1,6 @@
 "use client"
 
+import type { Editor } from '@tiptap/core'
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import { Bold, Italic, List, ListOrdered, Quote, Redo2, Sparkles, Underline, Undo2 } from 'lucide-react'
 import { useState } from 'react'
@@ -9,20 +10,27 @@ import { StoryDialog } from './story-controls'
 
 export type PassageRequest = { pageId: string; from: number; to: number; slice: string; instruction: string }
 type Passage = Omit<PassageRequest, 'instruction'> & { original: string[]; doc: string; revision?: number; replacement?: string[] }
-export function StoryPageEditor({ page, index, update, unavailable, suggest, isCurrent }: { page: StoryPage; index: number; update: (doc: StoryPage['doc']) => void; unavailable: boolean; suggest: (selection: PassageRequest) => Promise<{ replacement: string[]; revision: number }>; isCurrent: (revision: number) => boolean }) {
+type EditorProps = { page: StoryPage; index: number; update: (doc: StoryPage['doc']) => void; unavailable: boolean; suggest: (selection: PassageRequest) => Promise<{ replacement: string[]; revision: number }>; isCurrent: (revision: number) => boolean }
+
+export function StoryPageEditor(props: EditorProps) {
+  const editor = useEditor({
+    immediatelyRender: false,
+    extensions: storyExtensions,
+    content: props.page.doc,
+    editorProps: { attributes: { class: 'story-prose story-writing', 'aria-label': 'Story page text', role: 'textbox', 'aria-multiline': 'true' } },
+    onUpdate({ editor }) { props.update(editor.getJSON() as StoryPage['doc']) },
+  })
+  // A TipTap state watcher initialized with a null editor needs a transaction to refresh its snapshot.
+  if (!editor) return <p className="story-muted" role="status">Opening page…</p>
+  return <MountedStoryPageEditor {...props} editor={editor} />
+}
+
+function MountedStoryPageEditor({ editor, page, index, unavailable, suggest, isCurrent }: EditorProps & { editor: Editor }) {
   const [passage, setPassage] = useState<Passage | null>(null)
   const [instruction, setInstruction] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const editor = useEditor({
-    immediatelyRender: false,
-    extensions: storyExtensions,
-    content: page.doc,
-    editorProps: { attributes: { class: 'story-prose story-writing', 'aria-label': 'Story page text', role: 'textbox', 'aria-multiline': 'true' } },
-    onUpdate({ editor }) { update(editor.getJSON() as StoryPage['doc']) },
-  })
-  const state = useEditorState({ editor, selector: ({ editor: active }) => active && ({ selected: !!capturePassage(active.state.doc, active.state.selection.from, active.state.selection.to), bold: active.isActive('bold'), italic: active.isActive('italic'), underline: active.isActive('underline'), bullet: active.isActive('bulletList'), ordered: active.isActive('orderedList'), quote: active.isActive('blockquote'), heading: active.isActive('heading', { level: 2 }), undo: active.can().undo(), redo: active.can().redo() }) })
-  if (!editor || !state) return <p className="story-muted" role="status">Opening page…</p>
+  const state = useEditorState({ editor, selector: ({ editor: active }) => ({ selected: !!capturePassage(active.state.doc, active.state.selection.from, active.state.selection.to), bold: active.isActive('bold'), italic: active.isActive('italic'), underline: active.isActive('underline'), bullet: active.isActive('bulletList'), ordered: active.isActive('orderedList'), quote: active.isActive('blockquote'), heading: active.isActive('heading', { level: 2 }), undo: active.can().undo(), redo: active.can().redo() }) })
   const actions = [
     { name: 'Heading', icon: null, active: state.heading, run: () => editor.chain().focus().toggleHeading({ level: 2 }).run() },
     { name: 'Bold', icon: Bold, active: state.bold, run: () => editor.chain().focus().toggleBold().run() },

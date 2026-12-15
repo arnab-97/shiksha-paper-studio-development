@@ -36,6 +36,18 @@ export type StorySnapshot = z.infer<typeof snapshotSchema>
 export type StoryMode = 'manual' | 'guided'
 export type StoryBook = { id: string; title: string; mode: StoryMode; pages: StoryPage[]; cover: Art | null; revision: number; storyboard: StoryBrief | null; brief_id: string | null; approved_brief_id: string | null; published_id: string | null; hidden: boolean }
 export function blankPage(id: string): StoryPage { return { id, doc: { type: 'doc', content: [{ type: 'paragraph' }] }, art: null } }
+export function illustrationPrompt(book: StoryBook, { target, direction, scene }: { target: string; direction: string; scene?: number }) {
+  const pageIndex = book.pages.findIndex(page => page.id === target)
+  const guide = target === 'preview' || book.brief_id === book.approved_brief_id ? book.storyboard : null
+  const sceneIndex = pageIndex >= 0 ? pageIndex : scene
+  const guideArt = sceneIndex === undefined ? guide?.cover : guide?.scenes[sceneIndex]?.art
+  return [direction.trim(), guide?.style, guide?.characters.join('; '), guideArt, pageIndex >= 0 ? plainText(book.pages[pageIndex].doc).trim().slice(0, 650) : ''].filter(Boolean).join('\n').slice(0, 2600)
+}
+export function appendedDraftPages(base: StoryBook, latest: StoryBook) {
+  if (latest.revision <= base.revision || !latest.approved_brief_id || latest.brief_id !== base.brief_id || latest.approved_brief_id !== latest.brief_id || latest.title !== base.title || latest.published_id !== base.published_id || latest.hidden !== base.hidden || JSON.stringify(latest.cover) !== JSON.stringify(base.cover)) return []
+  if (!base.pages.every((page, index) => JSON.stringify(page) === JSON.stringify(latest.pages[index]))) return []
+  return latest.pages.slice(base.pages.length)
+}
 export function plainText(node: { type?: string; text?: string; content?: readonly unknown[] }): string {
   if (node.text !== undefined) return node.text
   if (node.type === 'hardBreak') return '\n'

@@ -157,6 +157,7 @@ export async function POST(request: Request, context: Context) {
       if (chunks.error) throw chunks.error
       const existing = new Set(book.pages.map(page => page.id))
       const extras = (chunks.data ?? []).flatMap(chunk => z.array(pageSchema).max(3).parse(chunk.result)).filter(page => !existing.has(page.id))
+      if (!extras.length) return reply({ book })
       const pages = [...book.pages, ...extras]
       if (!pagesSchema.safeParse(pages).success) throw new StoryError('There isn’t enough room to add those draft pages.')
       update = { pages }

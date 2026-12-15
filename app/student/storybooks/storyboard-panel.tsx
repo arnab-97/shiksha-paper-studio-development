@@ -6,7 +6,7 @@ import { briefSchema, pageCounts, type StoryBrief } from '@/lib/storybook-schema
 
 const defaults = { idea: '', language: '', tone: '', style: '', count: 4 }
 const fields = [['premise', 'Premise'], ['setting', 'Setting'], ['beginning', 'Beginning'], ['middle', 'Middle'], ['ending', 'Ending'], ['style', 'Illustration style'], ['cover', 'Cover direction'], ['language', 'Story language']] as const
-export function StoryboardPanel({ initial, credits, drafting, onGenerate, onSave, onApprove, onPreview }: { initial: StoryBrief | null; credits: number | undefined; drafting: boolean; onGenerate: (input: typeof defaults, revise: string) => Promise<StoryBrief>; onSave: (brief: StoryBrief) => Promise<void>; onApprove: (brief: StoryBrief) => Promise<void>; onPreview: () => void }) {
+export function StoryboardPanel({ initial, credits, drafting, locked, onGenerate, onSave, onApprove, onPreview }: { initial: StoryBrief | null; credits: number | undefined; drafting: boolean; locked: boolean; onGenerate: (input: typeof defaults, revise: string) => Promise<StoryBrief>; onSave: (brief: StoryBrief) => Promise<void>; onApprove: (brief: StoryBrief) => Promise<void>; onPreview: () => void }) {
   const [open, setOpen] = useState(!initial)
   const [idea, setIdea] = useState({ ...defaults, count: initial?.scenes.length ?? 4, language: initial?.language ?? '' })
   const [brief, setBrief] = useState(initial)
@@ -30,7 +30,7 @@ export function StoryboardPanel({ initial, credits, drafting, onGenerate, onSave
         <label className="story-field">Number of pages<select value={idea.count} onChange={event => setIdea({ ...idea, count: Number(event.target.value) })}>{pageCounts.map(value => <option key={value}>{value}</option>)}</select></label>
       </div>
       <button className="portal-button story-primary" disabled={!(credits && credits > 0) || !!working || idea.idea.trim().length < 5} onClick={() => act('Making a storyboard…', async () => { const result = await onGenerate(idea, ''); setBrief(result); await onSave(result) })}><Sparkles size={17} aria-hidden="true" /> Make my storyboard · 1 text credit</button>
-    </div> : <div className="story-fields">
+    </div> : <fieldset className="story-fields min-w-0" disabled={locked} aria-label="Storyboard fields">
       <div className="story-field-grid">{fields.map(([key, label]) => <label key={key} className="story-field">{label}<textarea maxLength={key === 'language' ? 55 : 420} value={brief[key]} onChange={event => setBrief({ ...brief, [key]: event.target.value })} /></label>)}</div>
       <label className="story-field">Characters <small>One per line, with appearance details</small><textarea maxLength={2500} value={brief.characters.join('\n')} onChange={event => setBrief({ ...brief, characters: event.target.value.split('\n') })} /></label>
       <ol className="story-beats">{brief.scenes.map((scene, index) => <li key={index}><div className="story-beat-top"><strong>Page {index + 1}</strong><div className="story-actions">
@@ -39,8 +39,9 @@ export function StoryboardPanel({ initial, credits, drafting, onGenerate, onSave
       <div className="story-actions"><button className="portal-button portal-button-secondary" disabled={!valid || !!working} onClick={() => act('Saving the storyboard…', () => onSave(brief))}>Save storyboard</button><button className="portal-button portal-button-secondary" disabled={!valid || !!working} onClick={() => act('Saving art directions…', async () => { await onSave(brief); onPreview() })}><ImagePlus size={16} aria-hidden="true" /> Art preview options</button></div>
       <label className="story-field">Ask AI to revise the storyboard<textarea maxLength={400} value={revision} onChange={event => setRevision(event.target.value)} /></label>
       <div className="story-actions"><button className="portal-button portal-button-secondary" disabled={!(credits && credits > 0) || !revision.trim() || !valid || !!working} onClick={() => act('Revising the storyboard…', async () => { await onSave(brief); const result = await onGenerate({ ...idea, idea: idea.idea.trim() || brief.premise, count: brief.scenes.length }, revision); setBrief(result); await onSave(result); setRevision('') })}>Revise · 1 text credit</button>
-      <button className="portal-button story-primary" disabled={drafting || !(credits && credits > 0) || !valid || !!working} onClick={() => act('Approving the storyboard…', () => onApprove(brief))}>Approve &amp; write draft · 1 text credit</button></div>
-    </div>}
+      <button className="portal-button story-primary" disabled={drafting || !(credits && credits > 0) || !valid || !!working} onClick={() => act('Approving the storyboard…', async () => { await onApprove(brief); setOpen(false) })}>Approve &amp; write draft · 1 text credit</button></div>
+    </fieldset>}
+    {locked && <p className="story-muted">The approved storyboard is locked while draft pages are being written.</p>}
     {working && <p role="status">{working}</p>}{error && <p className="story-error" role="alert">{error}</p>}
   </details>
 }

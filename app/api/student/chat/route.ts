@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getStudentSession } from '@/lib/student-session'
 import { generateGeminiReply, type GeminiTurn } from '@/lib/ai/gemini'
-import { getTeacherGeminiKey } from '@/lib/ai/teacher-keys'
+import { resolveStudentGeminiKey } from '@/lib/ai/student-gemini'
 import { DAILY_MESSAGE_LIMIT, WINDOW_MS } from '@/lib/student-chat'
 
 const MAX_HISTORY_MESSAGES = 24
@@ -24,7 +24,6 @@ const SYSTEM_PROMPT = [
 ].join(' ')
 
 type ChatHistoryRow = { role: 'user' | 'assistant'; content: string; created_at: string }
-type AdminClient = ReturnType<typeof createAdminClient>
 
 function errorResponse(message: string, status: number) {
   return NextResponse.json({ error: message }, { status })
@@ -69,11 +68,6 @@ async function readChatInput(request: Request): Promise<{ ok: true; input: ChatI
   }
 
   return { ok: true, input: { message, file } }
-}
-
-async function resolveGeminiKey(admin: AdminClient, teacherId: string) {
-  const teacherKey = await getTeacherGeminiKey(admin, teacherId)
-  return teacherKey ?? process.env.GCP_API_KEY ?? null
 }
 
 export async function GET() {
@@ -126,7 +120,7 @@ export async function POST(request: Request) {
 
   let apiKey: string | null
   try {
-    apiKey = await resolveGeminiKey(admin, student.owner_id)
+    apiKey = await resolveStudentGeminiKey(admin, student.owner_id)
   } catch {
     return errorResponse('The chatbot key needs to be saved again in AI settings by your teacher.', 503)
   }

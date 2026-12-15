@@ -12,6 +12,7 @@ const schoolDay = new Intl.DateTimeFormat('en-CA', { day: '2-digit', month: '2-d
 const studyTools = [
   { label: 'Typing practice', href: '/student/typing', icon: Keyboard },
   { label: 'Character Studio', href: '/student/characters', icon: Palette },
+  { label: 'Storybook Studio', href: '/student/storybooks', icon: BookOpen },
   { label: 'Study buddy chat', href: '/student/chat', icon: MessageCircle },
 ]
 

@@ -1,3 +1,5 @@
+import { withWorkflow } from 'workflow/next'
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   serverExternalPackages: ['@napi-rs/canvas', '@react-pdf/renderer'],
@@ -28,4 +30,4 @@ const nextConfig = {
   },
 }
 
-export default nextConfig
+export default withWorkflow(nextConfig)

@@ -7,9 +7,9 @@ import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { ManualAvatarCreator } from './manual-avatar-creator'
 
 const styles = [
-  { value: 'storybook', label: 'Storybook', note: 'Soft and expressive' },
-  { value: 'cartoon', label: 'Playful cartoon', note: 'Bright and bold' },
-  { value: 'fantasy', label: 'Gentle fantasy', note: 'Whimsical details' },
+  { value: 'storybook', label: 'Storybook ink', note: 'Hand-drawn lines, soft colour' },
+  { value: 'cartoon', label: 'Bold cartoon', note: 'Thick outlines, bright colour' },
+  { value: 'fantasy', label: 'Dreamy fantasy', note: 'Flowing details, magical colour' },
 ] as const
 
 type AvatarStyle = (typeof styles)[number]['value']

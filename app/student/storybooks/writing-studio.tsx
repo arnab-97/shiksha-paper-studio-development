@@ -4,10 +4,10 @@ import Link from 'next/link'
 import { ArrowLeft, ArrowRight, ArrowDown, ArrowUp, BookOpen, Check, Copy, ImagePlus, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import useSWR from 'swr'
-import { appendedDraftPages, blankPage, briefSchema, illustrationPrompt, MAX_PAGES, pagesSchema, placementSchema, plainText, titleSchema, typographySchema, type StoryBook, type StoryBrief, type StorySnapshot } from '@/lib/storybook-schema'
+import { appendedDraftPages, blankPage, illustrationPrompt, MAX_PAGES, pagesSchema, placementSchema, plainText, titleSchema, typographySchema, type StoryBook, type StorySnapshot } from '@/lib/storybook-schema'
+import { ProseDraftPanel } from './prose-draft'
 import { api, artSrc, StoryDialog, studioRequest, StudioRequestError } from './story-controls'
 import { StoryPageEditor, type PassageRequest } from './story-page-editor'
-import { StoryboardPanel } from './storyboard-panel'
 import { StoryReader } from './story-reader'
 
 type CreditBalance = { text: number; images: number }
@@ -63,7 +63,7 @@ export function WritingStudio({ initial, credits, byline }: { initial: StoryBook
   const draftPagesMissing = draft?.versioned ? !!plan?.review : !!plan?.pageIds?.some(id => !book.pages.some(item => item.id === id))
   const waiting = !!plan?.retryAt && Date.parse(plan.retryAt) > Date.now()
   const resumeDraft = draft?.canStart || (!draftActive && (draft?.versioned ? !!plan?.resume : draft?.state === 'done' && !draftReady && !plan?.attempt && !!book.approved_brief_id))
-  const currentStage = preview || assetOpen ? 3 : draftActive || book.pages.length || book.approved_brief_id ? 2 : book.storyboard ? 1 : 0
+  const currentStage = preview || assetOpen ? 2 : book.pages.length ? 1 : 0
   const imageTarget = assetPreview ? 'preview' : artTarget
   const imageScene = assetPreview && artScene !== '' ? Number(artScene) : undefined
   const artPrompt = illustrationPrompt(book, { target: imageTarget, direction: artNotes, scene: imageScene })
@@ -155,17 +155,22 @@ export function WritingStudio({ initial, credits, byline }: { initial: StoryBook
       throw err
     } finally { await jobFeed.mutate().catch(() => undefined) }
   }
-  async function saveBrief(brief: StoryBrief) {
+  async function addProse(id: string) {
     const snapshot = await flush()
-    if (snapshot.storyboard && JSON.stringify(briefSchema.parse(snapshot.storyboard)) === JSON.stringify(briefSchema.parse(brief))) return snapshot
-    const result = await studioRequest<{ book: StoryBook }>(endpoint, { action: 'brief', revision: snapshot.revision, brief })
-    if (dirty.current) {
-      const local = current.current
-      lastSaved.current = result.book
-      current.current = { ...result.book, title: local.title, pages: local.pages, cover: local.cover, typography: local.typography }
-      setBook(current.current)
-    } else replace(result.book)
-    return result.book
+    const { book: updated } = await studioRequest<{ book: StoryBook }>(`${api}/prose/${initial.id}`, { action: 'add', draft: id, revision: snapshot.revision })
+    if (updated.revision > current.current.revision) {
+      if (dirty.current) {
+        const local = current.current
+        if (local.revision !== snapshot.revision) throw new Error('The book changed while the story was being added. Review the latest version before saving.')
+        const appended = updated.pages.slice(snapshot.pages.length)
+        lastSaved.current = updated
+        current.current = { ...updated, title: local.title, cover: local.cover, typography: local.typography, pages: [...local.pages, ...appended] }
+        setBook(current.current)
+        setSequence(++serial.current)
+      } else replace(updated)
+    }
+    setNotice('Story added to the book. Your existing pages were kept.')
+    void jobFeed.mutate()
   }
   async function selectedText(selection: PassageRequest) {
     const revision = (await flush()).revision
@@ -251,10 +256,11 @@ export function WritingStudio({ initial, credits, byline }: { initial: StoryBook
   return <div className="story-work">
     <Link href="/student/storybooks" className="story-back" onNavigate={event => { if (dirty.current) { event.preventDefault(); void leave().then(() => { window.location.href = '/student/storybooks' }).catch(() => {}) } }}><ArrowLeft size={17} aria-hidden="true" /> My Books</Link>
     <header className="story-work-title"><div><p className="story-kicker">THE WRITING ROOM</p><h1 className="font-serif">Writing Studio</h1></div><div><div className="story-credit-pair" aria-label="Storybook AI credits remaining"><span>Text <strong>{balance?.text ?? '—'}</strong></span><span>Image <strong>{balance?.images ?? '—'}</strong></span></div><p className="story-credit">{balance ? 'Daily credits · midnight India time' : 'Credit balance unavailable'}</p></div></header>
-    {book.mode === 'guided' && <ol className="story-steps" aria-label="Guided book steps">{['Idea', 'Storyboard', 'Write pages', 'Illustrate & preview'].map((label, step) => <li key={label} aria-current={step === currentStage ? 'step' : undefined}>{step > 0 && <ArrowRight size={14} aria-hidden="true" />}{label}</li>)}</ol>}
+    {book.mode === 'guided' && <ol className="story-steps" aria-label="Guided book steps">{['Story', 'Edit book', 'Illustrate & preview'].map((label, step) => <li key={label} aria-current={step === currentStage ? 'step' : undefined}>{step > 0 && <ArrowRight size={14} aria-hidden="true" />}{label}</li>)}</ol>}
     <div className="story-top-controls"><label className="story-field">Book title<input maxLength={100} required value={book.title} onChange={event => change(value => ({ ...value, title: event.target.value }))} /></label><div className="story-actions"><span className="story-status" role="status">{saveState === 'saved' ? 'Saved' : saveState === 'pending' ? 'Saving…' : 'Couldn’t save'}</span>{saveState === 'error' && <button className="portal-button portal-button-secondary" onClick={() => void flush().catch(() => {})}>Retry save</button>}<button className="portal-button portal-button-secondary" onClick={showPreview}><BookOpen size={16} aria-hidden="true" /> Preview &amp; share</button></div></div>
     {saveError && <p role="alert" className="story-error">{saveError}</p>}{!preview && error && <p role="alert" className="story-error">{error}</p>}{notice && <p role="status" className="story-status">{notice}</p>}
-    {draft && <div className="story-panel story-job">
+    {book.mode === 'guided' && <ProseDraftPanel endpoint={`${api}/prose/${initial.id}`} idea={initial.storyboard?.premise ?? ''} language={initial.storyboard?.language} tone={initial.storyboard?.tone} legacyActive={draftActive} onAdd={addProse} onCreditsChange={() => { void jobFeed.mutate() }} onPages={() => pagesRegion.current?.focus()} />}
+    {draft && <details className="story-panel" open={draftActive || undefined}><summary>Earlier page draft</summary><div className="story-job">
       <div aria-live="polite"><strong>{draftReady ? draftPagesMissing ? 'Generated pages ready to add' : 'Draft ready' : waiting ? 'Waiting for the AI service' : draftActive ? plan?.start ? `Writing ${plan.start === plan.end ? `page ${plan.start}` : `pages ${plan.start}–${plan.end}`} of ${plan.total}` : 'Starting your approved draft' : draft.state === 'uncertain' ? 'The next AI result is unconfirmed' : 'Draft paused'}</strong>
       <p>{plan?.total ? `${savedDraft} of ${plan.total} pages saved to this book.` : draftActive ? 'You can leave this page and come back.' : 'Your saved writing is unchanged.'}</p>
       {plan?.total ? <progress className="story-progress" value={savedDraft} max={plan.total} aria-label="Draft pages saved" /> : null}
@@ -266,7 +272,7 @@ export function WritingStudio({ initial, credits, byline }: { initial: StoryBook
         {!draftActive && !draftReady && !draftPagesMissing && <button className="portal-button portal-button-secondary" onClick={() => pagesRegion.current?.focus()}>Continue writing by hand</button>}
         {draftReady && !draftPagesMissing && <button className="portal-button portal-button-secondary" onClick={() => pagesRegion.current?.focus()}>Open book pages</button>}
       </div>
-    </div>}
+    </div></details>}
     {retryDraft && <StoryDialog title="Retry the unconfirmed pages?" onClose={() => setRetryDraft(null)}>
       <p>The AI service may already have processed the last request, but it didn&apos;t return a confirmed result. Retrying may send that work again. Your saved pages and edits will stay as they are, and no additional Storybook credit will be used.</p>
       <div className="story-actions">
@@ -274,7 +280,6 @@ export function WritingStudio({ initial, credits, byline }: { initial: StoryBook
         <button type="button" className="portal-button story-primary" onClick={() => resume(retryDraft, false, true)}>Retry unconfirmed pages</button>
       </div>
     </StoryDialog>}
-    {book.mode === 'guided' && <StoryboardPanel initial={book.storyboard} credits={balance?.text} locked={draftActive} drafting={!!book.approved_brief_id || draftActive || !!book.pages.length} onSave={async brief => { await saveBrief(brief) }} onGenerate={async (idea, revise) => { const response = await ai<{ brief: StoryBrief }>({ kind: 'storyboard', idea, revise }); if (!response.result) throw new Error('No storyboard is available yet.'); return response.result.brief }} onApprove={async brief => { const saved = await saveBrief(brief); await ai({ kind: 'draft', briefId: saved.brief_id }) }} onPreview={() => openArt(true)} />}
     <div className="story-work-grid"><section className="story-desk" aria-label="Book pages" tabIndex={-1} ref={pagesRegion}>
       {book.pages.length > 0 && <>
         <nav className="story-film" aria-label="Page filmstrip">{book.pages.map((item, number) => <button key={item.id} type="button" aria-label={`Page ${number + 1}`} aria-current={item.id === page?.id ? 'page' : undefined} onClick={() => setActive(item.id)}><strong>{String(number + 1).padStart(2, '0')}</strong>{item.art ? <img src={artSrc(book.id, item.art.id, undefined, true)} alt="" loading="lazy" /> : <span>{plainText(item.doc).trim() || 'Blank page'}</span>}</button>)}</nav>

@@ -33,7 +33,7 @@ export class StorybookGeminiError extends GeminiRequestError {
   }
 }
 
-async function storybookHttpError(response: Response) {
+export async function storybookHttpError(response: Response) {
   const status = response.status
   const body = await response.json().catch(() => null)
   const details = Array.isArray(body?.error?.details) ? body.error.details : []
@@ -88,7 +88,7 @@ export async function generateGeminiReply({ apiKey, systemInstruction, turns, op
   return text
 }
 
-const storyModels = [...new Set([GEMINI_CHAT_MODEL, 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'])]
+export const storyModels = [...new Set([GEMINI_CHAT_MODEL, 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'])]
 
 export async function generateGeminiStructuredReply<T>(request: GeminiRequest, validate: (value: unknown) => T | undefined): Promise<T> {
   const deadline = Date.now() + (request.options?.timeoutMs ?? 22_000)

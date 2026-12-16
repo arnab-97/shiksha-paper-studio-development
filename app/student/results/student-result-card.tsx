@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { BookOpenCheck, ChevronDown, ClipboardList, Download, FileCheck2, PencilLine } from 'lucide-react'
 import type { ResultAnalysis } from '@/lib/result-analysis'
+import { QuestionText } from '@/components/question-text'
+import { formatReportQuestion } from '@/lib/question-format'
 import type { StudentPracticeSet } from '@/lib/student-practice'
 import { StudentResultInsights } from './student-result-insights'
 import { PracticeSetPanel } from './practice-set-panel'
@@ -69,9 +71,12 @@ export function StudentResultCard({ attemptId, title, subject, submittedAt, scor
         <div className="result-report-sections">
           {questions.length > 0 && <ResultDisclosure label="Question-by-question marks" icon={ClipboardList}>
             <ol className="result-question-list">{questions.map((question, index) => <li key={question.id}>
-              <div><strong>Question {index + 1}</strong><span>{question.response?.awarded_marks ?? '—'} / {question.marks} marks</span></div>
-              <p>{question.question_text}</p>
-              {question.response?.feedback && <p className="result-question-feedback"><strong>Feedback: </strong>{question.response.feedback}</p>}
+              <header className="result-question-top">
+                <h4>Question {index + 1}</h4>
+                <span className="result-question-score">{question.response?.awarded_marks ?? '—'} / {question.marks} {Number(question.marks) === 1 ? 'mark' : 'marks'}</span>
+              </header>
+              <p className="result-question-copy"><QuestionText text={formatReportQuestion(question.question_text)} /></p>
+              {question.response?.feedback && <p className="result-question-feedback"><strong>Feedback: </strong><QuestionText text={question.response.feedback} /></p>}
             </li>)}</ol>
           </ResultDisclosure>}
           {insight && <ResultDisclosure label="Teacher feedback" icon={BookOpenCheck}>

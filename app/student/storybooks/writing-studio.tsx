@@ -11,7 +11,7 @@ import { StoryboardPanel } from './storyboard-panel'
 import { StoryReader } from './story-reader'
 
 type CreditBalance = { text: number; images: number }
-type Job = { id: string; kind: string; state: string; canStart?: boolean; versioned?: boolean; result: { ready?: number; saved?: number; review?: number; total?: number; start?: number; end?: number; attempt?: number; resume?: boolean; retryAt?: string | null; target?: string; asset?: string; pageIds?: string[]; message?: string | null } | null }
+type Job = { id: string; kind: string; state: string; canStart?: boolean; canRetryUnconfirmed?: boolean; versioned?: boolean; result: { ready?: number; saved?: number; review?: number; total?: number; start?: number; end?: number; attempt?: number; resume?: boolean; retryAt?: string | null; target?: string; asset?: string; pageIds?: string[]; message?: string | null } | null }
 type Jobs = { book: StoryBook; jobs: Job[]; credits: CreditBalance }
 const pending = (job: Job) => ['queued', 'processing'].includes(job.state)
 
@@ -44,6 +44,8 @@ export function WritingStudio({ initial, credits, byline }: { initial: StoryBook
   const [artBusy, setArtBusy] = useState(false)
   const [artError, setArtError] = useState('')
   const [activeJob, setActiveJob] = useState('')
+  const [retryDraft, setRetryDraft] = useState<Job | null>(null)
+  const [resumeBusy, setResumeBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const requestIds = useRef(new Map<string, string>())
   const jobFeed = useSWR<Jobs>(`${endpoint}/jobs`, studioRequest, { refreshInterval: latest => latest?.jobs.some(job => pending(job) || !!job.result?.retryAt && Date.parse(job.result.retryAt) > Date.now()) ? 2200 : 0, errorRetryCount: 2 })
@@ -224,12 +226,21 @@ export function WritingStudio({ initial, credits, byline }: { initial: StoryBook
     change(value => artTarget === 'cover' ? { ...value, cover: art } : { ...value, pages: value.pages.map(item => item.id === artTarget ? { ...item, art } : item) })
     setAssetOpen(false); setActiveJob('')
   }
-  async function resume(job: Job, illustration = false) {
+  async function resume(job: Job, illustration = false, retryUnconfirmed = false) {
     if (illustration) { setArtBusy(true); setArtError('') }
-    else setError('')
-    try { await studioRequest(`${endpoint}/resume`, { job: job.id }); await jobFeed.mutate() }
-    catch (err) { (illustration ? setArtError : setError)((err as Error).message) }
-    finally { if (illustration) setArtBusy(false) }
+    else { setResumeBusy(true); setError(''); setRetryDraft(null) }
+    try {
+      await studioRequest(`${endpoint}/resume`, {
+        job: job.id,
+        ...(job.versioned ? { attempt: job.result?.attempt ?? 0 } : {}),
+        ...(retryUnconfirmed ? { retryUnconfirmed: true } : {}),
+      })
+    } catch (err) { (illustration ? setArtError : setError)((err as Error).message) }
+    finally {
+      await jobFeed.mutate().catch(() => undefined)
+      if (illustration) setArtBusy(false)
+      else setResumeBusy(false)
+    }
   }
   async function importDraft() {
     if (!draft) return
@@ -248,8 +259,21 @@ export function WritingStudio({ initial, credits, byline }: { initial: StoryBook
       <p>{plan?.total ? `${savedDraft} of ${plan.total} pages saved to this book.` : draftActive ? 'You can leave this page and come back.' : 'Your saved writing is unchanged.'}</p>
       {plan?.total ? <progress className="story-progress" value={savedDraft} max={plan.total} aria-label="Draft pages saved" /> : null}
       {plan?.message && <p>{plan.message}</p>}{draftPagesMissing && <p>{plan?.review ? `${plan.review} generated ${plan.review === 1 ? 'page can' : 'pages can'} be added after your current pages.` : 'You can add generated pages after your current pages.'} Your edits stay in place.</p>}</div>
-      <div className="story-actions">{resumeDraft && <button className="portal-button story-primary" disabled={waiting} onClick={() => resume(draft)}>Resume remaining pages</button>}{draftPagesMissing && <button className="portal-button portal-button-secondary" onClick={importDraft}>Add generated pages</button>}{!resumeDraft && !draftPagesMissing && book.pages.length > 0 && <button className="portal-button portal-button-secondary" onClick={() => pagesRegion.current?.focus()}>Open book pages</button>}</div>
+      <div className="story-actions">
+        {draft.canRetryUnconfirmed ? <button className="portal-button story-primary" disabled={resumeBusy || waiting} onClick={() => setRetryDraft(draft)}>{resumeBusy ? 'Starting retry…' : 'Resume remaining pages'}</button>
+          : resumeDraft && <button className="portal-button story-primary" disabled={resumeBusy || waiting} onClick={() => resume(draft)}>{resumeBusy ? 'Resuming…' : draft.canStart ? 'Retry starting draft' : 'Resume remaining pages'}</button>}
+        {draftPagesMissing && <button className="portal-button portal-button-secondary" onClick={importDraft}>Add generated pages</button>}
+        {!draftActive && !draftReady && !draftPagesMissing && <button className="portal-button portal-button-secondary" onClick={() => pagesRegion.current?.focus()}>Continue writing by hand</button>}
+        {draftReady && !draftPagesMissing && <button className="portal-button portal-button-secondary" onClick={() => pagesRegion.current?.focus()}>Open book pages</button>}
+      </div>
     </div>}
+    {retryDraft && <StoryDialog title="Retry the unconfirmed pages?" onClose={() => setRetryDraft(null)}>
+      <p>The AI service may already have processed the last request, but it didn&apos;t return a confirmed result. Retrying may send that work again. Your saved pages and edits will stay as they are, and no additional Storybook credit will be used.</p>
+      <div className="story-actions">
+        <button type="button" className="portal-button portal-button-secondary" autoFocus onClick={() => setRetryDraft(null)}>Cancel</button>
+        <button type="button" className="portal-button story-primary" onClick={() => resume(retryDraft, false, true)}>Retry unconfirmed pages</button>
+      </div>
+    </StoryDialog>}
     {book.mode === 'guided' && <StoryboardPanel initial={book.storyboard} credits={balance?.text} locked={draftActive} drafting={!!book.approved_brief_id || draftActive || !!book.pages.length} onSave={async brief => { await saveBrief(brief) }} onGenerate={async (idea, revise) => { const response = await ai<{ brief: StoryBrief }>({ kind: 'storyboard', idea, revise }); if (!response.result) throw new Error('No storyboard is available yet.'); return response.result.brief }} onApprove={async brief => { const saved = await saveBrief(brief); await ai({ kind: 'draft', briefId: saved.brief_id }) }} onPreview={() => openArt(true)} />}
     <div className="story-work-grid"><section className="story-desk" aria-label="Book pages" tabIndex={-1} ref={pagesRegion}>
       {book.pages.length > 0 && <>

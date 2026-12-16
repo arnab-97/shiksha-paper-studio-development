@@ -18,7 +18,7 @@ const requestSchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...requestBase, kind: z.literal('image'), target: z.union([uuid, z.literal('cover'), z.literal('preview')]), direction: z.string().trim().max(450), scene: z.number().int().min(0).max(11).optional() }),
 ])
 type Input = z.infer<typeof requestSchema>
-type Job = { id: string; book_id: string; student_id: string; kind: Input['kind']; state: string; payload: { input: Input; draftVersion?: number; briefId?: string; brief?: StoryBrief; parts?: string[]; artText?: string }; result: unknown }
+type Job = { id: string; book_id: string; student_id: string; kind: Input['kind']; state: string; updated_at: string; payload: { input: Input; draftVersion?: number; briefId?: string; brief?: StoryBrief; parts?: string[]; artText?: string }; result: unknown }
 const draftResultSchema = z.object({ attempt: z.number().int().nonnegative().optional(), message: z.string().nullish(), retryAt: z.string().nullish(), resume: z.boolean().optional(), uncertain: z.boolean().optional(), start: z.number().optional(), end: z.number().optional() })
 const currentDraftResult = (result: unknown) => draftResultSchema.safeParse(result).data ?? {}
 const progressSchema = z.object({ attempt: z.literal(1).optional(), ready: z.number().optional(), total: z.number().optional() })
@@ -56,7 +56,7 @@ export async function moderation(owner: string, book: string, snapshot: StorySna
 }
 
 async function getJob(id: string, book: string, student: string) {
-  const { data, error } = await bookDb().from('storybook_requests').select('id,book_id,student_id,kind,payload,state,result').eq('id', id).eq('book_id', book).eq('student_id', student).maybeSingle()
+  const { data, error } = await bookDb().from('storybook_requests').select('id,book_id,student_id,kind,payload,state,result,updated_at').eq('id', id).eq('book_id', book).eq('student_id', student).maybeSingle()
   if (error) throw error
   return data as Job | null
 }
@@ -114,15 +114,21 @@ export async function admitJob(student: StoryStudent, book: StoryBook, raw: unkn
 }
 
 async function claim(job: Job) {
-  const { data, error } = await bookDb().from('storybook_requests').update({ state: 'processing', updated_at: new Date().toISOString() }).eq('id', job.id).eq('student_id', job.student_id).eq('book_id', job.book_id).eq('state', 'queued').select('id').maybeSingle()
+  const { data, error } = await bookDb().from('storybook_requests').update({ state: 'processing', updated_at: new Date().toISOString() }).eq('id', job.id).eq('student_id', job.student_id).eq('book_id', job.book_id).eq('state', 'queued').eq('updated_at', job.updated_at).select('id').maybeSingle()
   if (error) throw error
   return !!data
 }
-async function finish(job: Job, state: string, result: unknown = null, terminal = true) {
-  const reply = await bookDb().from('storybook_requests').update({ state, result, updated_at: new Date().toISOString() }).eq('id', job.id).eq('student_id', job.student_id).eq('book_id', job.book_id).eq('state', 'processing')
-  if (reply.error) throw reply.error
-  if (terminal) console.info('[storybook] AI request settled', { kind: job.kind, state })
-  return { state, result }
+async function finish(job: Job, state: string, result: unknown = null, terminal = true, checkHeartbeat = false) {
+  let update = bookDb().from('storybook_requests').update({ state, result, updated_at: new Date().toISOString() }).eq('id', job.id).eq('student_id', job.student_id).eq('book_id', job.book_id).eq('state', 'processing')
+  if (job.payload.draftVersion === 2) {
+    const attempt = currentDraftResult(job.result).attempt
+    update = attempt === undefined ? update.is('result->>attempt', null) : update.eq('result->>attempt', String(attempt))
+  }
+  if (checkHeartbeat) update = update.eq('updated_at', job.updated_at)
+  const { data, error } = await update.select('id').maybeSingle()
+  if (error) throw error
+  if (terminal && data) console.info('[storybook] AI request settled', { kind: job.kind, state })
+  return { state, result, applied: !!data }
 }
 function failureState(error: unknown) {
   if (error instanceof StoryError || error instanceof CharacterSketchError && error.code !== 'provider_failed' || error instanceof GeminiRequestError && (error.status < 500 || error.unusable)) return 'failed'
@@ -285,8 +291,8 @@ export async function attachVersionedDraft(id: string, book: string, student: st
   return data === true
 }
 
-async function versionedProgress(job: Job) {
-  const rows = await checkpoints(job.id)
+async function versionedProgress(job: Job, available?: Awaited<ReturnType<typeof checkpoints>>) {
+  const rows = available ?? await checkpoints(job.id)
   const ready = rows.filter(row => row.state === 'ready')
   let contiguous = 0
   while (ready[contiguous]?.page_index === contiguous) contiguous++
@@ -333,30 +339,26 @@ export async function writeVersionedDraft(id: string, bookId: string, studentId:
   const candidate = row?.state === 'candidate'
   const indices = !row && first + 1 < count && !byPage.has(first + 1) ? [first, first + 1] : [first]
   const progress = await versionedProgress(job)
-  await finish(job, 'processing', { ...progress, message: null, retryAt: null, resume: false, start: first + 1, end: indices.at(-1)! + 1 }, false)
+  const started = await finish(job, 'processing', { ...progress, message: null, retryAt: null, resume: false, start: first + 1, end: indices.at(-1)! + 1 }, false)
+  if (!started.applied) return stopDraft
   const db = bookDb()
-  const save = async (index: number, state: string, result: unknown = null) => {
-    const { error } = await db.from(draftTable).update({ state, result }).eq('request_id', id).eq('page_index', index)
+  const save = async (pages: number[], expected: string | null, state: string, result: unknown = null) => {
+    const { data, error } = await db.rpc('storybook_write_checkpoint', {
+      p_request: id, p_book: bookId, p_student: studentId, p_attempt: attempt,
+      p_indices: pages, p_expected: expected, p_state: state, p_result: result,
+    })
     if (error) throw error
+    return data === true
   }
-  const needRepair = async (index: number) => {
-    if (row?.state !== 'repair' && row?.result?.repair !== true) { await save(index, 'repair', { repair: true }); return }
-    await save(index, 'blocked')
-  }
-  if (!candidate) {
-    if (row) await save(first, 'calling', { repair: row.state === 'repair' || row.result?.repair === true })
-    else {
-      const { error } = await db.from(draftTable).insert(indices.map(page_index => ({ request_id: id, page_index, state: 'calling' })))
-      if (error?.code === '23505') return stopDraft
-      if (error) throw error
-    }
-  }
+  const repair = row?.state === 'repair' || row?.result?.repair === true
+  const needRepair = (index: number) => repair ? save([index], 'calling', 'blocked') : save([index], 'calling', 'repair', { repair: true })
+  if (!candidate && !(await save(indices, row?.state ?? null, 'calling', { repair }))) return stopDraft
   try {
     if (candidate) {
       const content = checkpointResult.parse(row.result)
       await check(student.owner_id, { prose: plainText(content.page.doc), continuity: content.continuity })
       if ((await studentById(studentId))?.owner_id !== student.owner_id) throw new StoryError('The student account is no longer available.', 403)
-      await save(first, 'ready', content)
+      if (!(await save([first], 'candidate', 'ready', content))) return stopDraft
       await attachVersionedDraft(id, bookId, studentId)
     } else {
       const prior = rows.filter(item => item.page_index < first && item.state === 'ready').map(item => checkpointResult.parse(item.result))
@@ -364,8 +366,8 @@ export async function writeVersionedDraft(id: string, bookId: string, studentId:
       const output = await structured(student.owner_id, draftProsePrompt, material, draftEnvelope.refine(value => value.pages.length <= indices.length), 6500)
       for (const [offset, index] of indices.entries()) {
         const content = parseDraftPage(output.pages[offset], stablePageId(id, index), index, job.payload.brief.language)
-        if (content) await save(index, 'candidate', content)
-        else await needRepair(index)
+        const saved = content ? await save([index], 'calling', 'candidate', content) : await needRepair(index)
+        if (!saved) return stopDraft
       }
     }
     await finish(job, 'processing', { ...await versionedProgress(job), message: null, retryAt: null, resume: false }, false)
@@ -373,13 +375,15 @@ export async function writeVersionedDraft(id: string, bookId: string, studentId:
   } catch (error) {
     const kind = error instanceof StorybookGeminiError ? error.kind : null
     if (!candidate && (kind === 'invalid' || kind === 'truncated')) {
-      for (const index of indices) await needRepair(index)
+      for (const index of indices) if (!(await needRepair(index))) return stopDraft
       return { next: 'advance' }
     }
     const unknown = error instanceof StorybookGeminiError ? kind === 'unknown' : !(error instanceof StoryError)
     const refused = error instanceof StoryError && error.status < 500 || kind === 'refused'
-    if (!unknown && !candidate) for (const index of indices) await save(index, refused ? 'blocked' : 'retry', { repair: row?.state === 'repair' || row?.result?.repair === true })
-    if (refused && candidate) await save(first, 'blocked')
+    if (!unknown && !candidate) {
+      for (const index of indices) if (!(await save([index], 'calling', refused ? 'blocked' : 'retry', { repair }))) return stopDraft
+    }
+    if (refused && candidate && !(await save([first], 'candidate', 'blocked'))) return stopDraft
     const pause = retryableQuota(error) || kind === 'daily-quota' || kind === 'configuration' || kind === 'unavailable' || candidate && (kind === 'invalid' || kind === 'truncated') || error instanceof StoryError && error.status === 503
     const providerHint = error instanceof StorybookGeminiError ? error.retryAfterMs : undefined
     const delay = Math.max(providerHint ?? 0, kind === 'daily-quota' ? 60_000 : 3_000)
@@ -389,30 +393,33 @@ export async function writeVersionedDraft(id: string, bookId: string, studentId:
   }
 }
 
-export async function settleVersionedDraft(id: string, book: string, student: string, attempt: number) {
+const isStaleDraft = (job: Job) => Date.now() - Date.parse(job.updated_at) > 240_000
+
+export async function settleVersionedDraft(id: string, book: string, student: string, attempt: number, staleOnly = false) {
   const job = await getJob(id, book, student)
-  if (!draftJob(job, attempt) || job.state !== 'processing') return
+  if (!draftJob(job, attempt) || job.state !== 'processing' || (staleOnly && !isStaleDraft(job))) return
   if (await studentById(student)) await attachVersionedDraft(id, book, student)
-  const result = await versionedProgress(job)
   const rows = await checkpoints(id)
-  const uncertain = result.uncertain || rows.some(row => row.state === 'calling')
+  const result = await versionedProgress(job, rows)
   const complete = result.ready === result.total
+  const uncertain = !complete && (result.uncertain || rows.some(row => row.state === 'calling'))
   const blocked = rows.some(row => row.state === 'blocked')
   const currentBook = await ownBook(book, student)
-  const resume = !complete && !uncertain && !blocked && !!draftGuard(job, currentBook) && (result.resume ?? attempt < 5) && (result.resume || !result.message)
+  const resume = !complete && !uncertain && !blocked && attempt < 5 && !!draftGuard(job, currentBook) && (result.resume || !result.message)
   const message = complete ? null : result.message || (uncertain ? 'The provider didn’t confirm the next result. No duplicate call was sent.' : blocked ? 'A page couldn’t be completed safely or with enough prose. You can finish it by hand.' : 'Drafting paused. Your saved work is safe.')
-  await finish(job, uncertain ? 'uncertain' : result.ready ? 'done' : 'failed', { ...result, resume: !!resume, message })
+  await finish(job, uncertain ? 'uncertain' : result.ready ? 'done' : 'failed', { ...result, resume, uncertain: !!uncertain, message }, true, true)
 }
 
-export async function recoverVersionedDraft(id: string, book: string, student: string, stale: boolean) {
+export async function recoverVersionedDraft(id: string, book: string, student: string, currentBook: StoryBook, stale: boolean) {
   const job = await getJob(id, book, student)
   if (!job || job.payload.draftVersion !== 2) return null
-  const attempt = currentDraftResult(job.result).attempt ?? 0
-  if (stale && job.state === 'processing') await settleVersionedDraft(id, book, student, attempt)
+  if (stale && job.state === 'processing') await settleVersionedDraft(id, book, student, currentDraftResult(job.result).attempt ?? 0, true)
   const updated = stale ? await getJob(id, book, student) ?? job : job
-  let result = await versionedProgress(updated)
+  const rows = await checkpoints(id)
+  let result = await versionedProgress(updated, rows)
   if (result.review && updated.state !== 'queued' && updated.state !== 'processing' && await attachVersionedDraft(id, book, student)) result = await versionedProgress(updated)
-  return { state: updated.state, result }
+  const canRetryUnconfirmed = updated.state === 'uncertain' && !!draftGuard(updated, currentBook) && result.ready < result.total && (result.attempt ?? 0) < 5 && !rows.some(row => row.state === 'blocked')
+  return { state: updated.state, result, canRetryUnconfirmed }
 }
 
 export async function executeImage(id: string, bookId: string, studentId: string) {

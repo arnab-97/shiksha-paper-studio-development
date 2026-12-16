@@ -67,8 +67,8 @@ export async function GET(request: Request, context: Context) {
       const rows = await Promise.all([...(draft?.data ? [draft.data] : []), ...(jobs.data ?? [])].map(async job => {
         const stale = job.state === 'processing' && Date.now() - Date.parse(job.updated_at) > 240_000
         const versioned = job.draftVersion === '2'
-        const recovered = versioned ? await recoverVersionedDraft(job.id, id, student.id, stale) : null
-        return { id: job.id, kind: job.kind, versioned, canStart: job.state === 'queued' && Date.now() - Date.parse(job.updated_at) > 8000, state: recovered?.state ?? (stale ? 'uncertain' : job.state), result: recovered?.result ?? job.result }
+        const recovered = versioned ? await recoverVersionedDraft(job.id, id, student.id, book, stale) : null
+        return { id: job.id, kind: job.kind, versioned, canStart: job.state === 'queued' && Date.now() - Date.parse(job.updated_at) > 8000, canRetryUnconfirmed: recovered?.canRetryUnconfirmed ?? false, state: recovered?.state ?? (stale ? 'uncertain' : job.state), result: recovered?.result ?? job.result }
       }))
       const [credits, latest] = await Promise.all([creditBalance(student.id), rows.some(row => row.kind === 'draft') ? ownBook(id, student.id) : book])
       return reply({ jobs: rows, credits, book: latest ?? book })
@@ -94,7 +94,7 @@ export async function POST(request: Request, context: Context) {
     }
     if (!uuid.safeParse(id).success || parts.length > 2) throw missing()
     if (section === 'resume') {
-      const input = z.strictObject({ job: uuid }).safeParse(await readStoryBody(request, 350))
+      const input = z.strictObject({ job: uuid, attempt: z.number().int().min(0).max(5).optional(), retryUnconfirmed: z.literal(true).optional() }).safeParse(await readStoryBody(request, 350))
       if (!input.success) throw new StoryError('Choose a job to resume.')
       const book = await ownBook(id, student.id)
       if (!book) throw missing()
@@ -103,21 +103,29 @@ export async function POST(request: Request, context: Context) {
       if (!data || (data.kind !== 'draft' && data.kind !== 'image')) throw missing()
       let attempt = jobAttempt(data.result)
       if (data.kind === 'draft' && data.payload?.draftVersion === 2) {
-        if (data.state !== 'queued') {
-          if (attempt >= 5) throw new StoryError('This draft has reached its retry limit.', 409)
-          const resumed = await db.rpc('storybook_resume_draft', { p_request: data.id, p_book: id, p_student: student.id })
+        if (data.state === 'queued' && !attempt) {
+          if (input.data.retryUnconfirmed || (input.data.attempt ?? 0) !== 0 || book.brief_id !== data.payload.briefId) throw new StoryError('The draft has changed. Check its latest progress before retrying.', 409)
+        } else {
+          const expected = input.data.attempt
+          if (expected === undefined) throw new StoryError('Refresh the draft progress before retrying.', 409)
+          if (data.state === 'uncertain' && !input.data.retryUnconfirmed) throw new StoryError('Confirm that you want to retry the unconfirmed pages first.', 409)
+          if (input.data.retryUnconfirmed && !['uncertain', 'queued'].includes(data.state)) throw new StoryError('The draft has changed. Check its latest progress before retrying.', 409)
+          if (data.state !== 'queued' && attempt >= 5) throw new StoryError('This draft has reached its retry limit.', 409)
+          const resumed = await db.rpc('storybook_retry_draft', { p_request: data.id, p_book: id, p_student: student.id, p_attempt: expected, p_retry_uncertain: input.data.retryUnconfirmed === true })
           if (resumed.error) throw resumed.error
           if (resumed.data === 'wait') throw new StoryError('The AI provider asked us to wait. Try again when the pause ends.', 429)
           if (resumed.data === 'limit') throw new StoryError('No text credits left today. Your remaining pages have not been requested.', 429)
-          if (resumed.data !== 'queued') throw new StoryError('This draft has no confirmed work to resume.', 409)
+          if (resumed.data !== 'queued') throw new StoryError('The draft can’t be resumed in its current state. Check its latest progress.', 409)
           const current = await db.from('storybook_requests').select('result,state').eq('id', data.id).eq('book_id', id).eq('student_id', student.id).maybeSingle()
           if (current.error) throw current.error
           if (current.data?.state !== 'queued') return reply({ id: data.id }, 202)
           attempt = jobAttempt(current.data.result)
+          if (attempt !== expected && attempt !== expected + 1) throw new StoryError('The draft has changed. Check its latest progress before retrying.', 409)
         }
         await enqueueJob(data.id, id, student.id, 'draft', attempt, true)
         return reply({ id: data.id }, 202)
       }
+      if (input.data.retryUnconfirmed) throw new StoryError('Unconfirmed retries are only available for drafts with page checkpoints.', 409)
       if (data.state !== 'queued') {
         if (data.kind !== 'draft' || data.state !== 'done' || !data.result?.ready || data.result.ready >= data.result.total || attempt >= 1 || book.approved_brief_id !== data.payload.briefId) throw new StoryError('This job does not have confirmed missing work to retry.', 409)
         attempt++

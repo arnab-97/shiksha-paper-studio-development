@@ -6,12 +6,13 @@ import { ChevronDown, ClipboardList, FileText, LoaderCircle, Save, Sparkles } fr
 import { AssessmentMessages } from '@/app/student/assessments/assessment-messages'
 import { TeacherResultAnalysis } from './teacher-result-analysis'
 import type { ResultAnalysis } from '@/lib/result-analysis'
+import { QuestionText } from '@/components/question-text'
 
 type Question = { id: string; question_text: string; question_type: string; correct_answer: string | null; marking_scheme: string | null; marks: number }
 type ResponseItem = { question_id: string; response: unknown; awarded_marks: number | null; feedback: string | null }
 type Suggestion = { suggested_marks: number; faults: string[]; feedback: string; confidence: 'low' | 'medium' | 'high' }
 type Review = { id: string; status: 'draft' | 'accepted'; ai_analysis: ResultAnalysis; teacher_analysis: ResultAnalysis | null; teacher_note: string | null }
-type Attempt = { id: string; status: string; score: number | null; focus_events: number; student: { id: string; full_name: string; student_id: string } | null; responses: ResponseItem[]; messages: Array<{ id: string; sender_role: 'student' | 'teacher'; body: string; created_at: string }>; resultReview: Review | null }
+type Attempt = { id: string; status: string; score: number | null; focus_events: number; student: { id: string; full_name: string; student_id: string } | null; responses: ResponseItem[]; answerSheets: Array<{ id: string; name: string }>; messages: Array<{ id: string; sender_role: 'student' | 'teacher'; body: string; created_at: string }>; resultReview: Review | null }
 
 function Answer({ response }: { response: unknown }) {
   if (response === null || response === undefined) return <p className="grading-answer grading-no-answer">No answer submitted</p>
@@ -63,8 +64,14 @@ export function GradingWorkspace({ assessmentId, questions, attempts, analysis }
 
   async function save(attempt: Attempt) {
     setStatus(previous => ({ ...previous, [attempt.id]: 'Saving…' }))
-    const payload = questions.map(question => ({ questionId: question.id, awardedMarks: Number(grades[attempt.id]?.[question.id]?.marks ?? 0), feedback: grades[attempt.id]?.[question.id]?.feedback ?? '' }))
-    if (payload.some((item, index) => !Number.isFinite(item.awardedMarks) || item.awardedMarks < 0 || item.awardedMarks > Number(questions[index].marks))) {
+    const entries = questions.map(question => ({ question, value: grades[attempt.id]?.[question.id] }))
+    const selected = attempt.answerSheets.length ? entries.filter(({ value }) => value?.marks.trim()) : entries
+    if (!selected.length) {
+      setStatus(previous => ({ ...previous, [attempt.id]: 'Enter marks for at least one question. Type 0 to award zero.' }))
+      return
+    }
+    const payload = selected.map(({ question, value }) => ({ questionId: question.id, awardedMarks: Number(value?.marks ?? 0), feedback: value?.feedback ?? '' }))
+    if (payload.some((item, index) => !Number.isFinite(item.awardedMarks) || item.awardedMarks < 0 || item.awardedMarks > Number(selected[index].question.marks))) {
       setStatus(previous => ({ ...previous, [attempt.id]: 'Check marks and try again.' }))
       return
     }
@@ -126,13 +133,21 @@ export function GradingWorkspace({ assessmentId, questions, attempts, analysis }
             <div><span className="review-overline">{attempt.student?.student_id ? `Student ID · ${attempt.student.student_id}` : 'Student attempt'}</span><h2 id={`review-student-${attempt.id}`}>{attempt.student?.full_name ?? 'Student'}</h2><p>{score === null ? 'No marks yet' : `${score} / ${analysis.totalMarks} marks`}{attempt.focus_events > 0 ? ` · ${attempt.focus_events} tab switch${attempt.focus_events === 1 ? '' : 'es'} recorded` : ''}</p></div>
             <span className="review-attempt-status" data-status={currentStatus}>{attemptStatus[currentStatus] ?? currentStatus}</span>
           </div>
+          {attempt.answerSheets.length > 0 && <section className="flex flex-col gap-3 rounded-lg border border-border bg-muted p-4" aria-labelledby={`answer-sheets-${attempt.id}`}>
+            <h3 className="font-semibold" id={`answer-sheets-${attempt.id}`}>Submitted answer sheet</h3>
+            <p className="text-sm text-muted-foreground">Use these files to grade each question. Leave ungraded questions blank and type 0 only where you intend to award zero.</p>
+            <ul className="flex flex-col gap-2">{attempt.answerSheets.map(file => <li key={file.id}><a className="grading-file-link break-all" href={`/api/assessments/${assessmentId}/answer-sheet?${new URLSearchParams({ attempt: attempt.id, file: file.id })}`}><FileText size={15} aria-hidden="true" />{file.name} · Download</a></li>)}</ul>
+          </section>}
           {questions.map((question, index) => {
     const response = attempt.responses.find(item => item.question_id === question.id)
     const value = grades[attempt.id]?.[question.id] ?? { marks: '', feedback: '' }
     const reviewable = currentStatus === 'submitted' || currentStatus === 'evaluated'
     const suggestionKey = `${attempt.id}:${question.id}`
     const review = suggestions[suggestionKey]
-    return <section className="grading-question" key={question.id}><div><span className="eyebrow">QUESTION {index + 1} · {question.marks} marks</span><h3>{question.question_text}</h3><Answer response={response?.response} />{question.correct_answer && <p className="grading-key"><strong>Answer key:</strong> {question.correct_answer}</p>}{question.marking_scheme && <p className="grading-key"><strong>Marking guidance:</strong> {question.marking_scheme}</p>}</div><div className="grading-controls"><button className="secondary-button ai-suggest-button" type="button" onClick={() => void suggest(attempt, question)} disabled={!reviewable || review?.loading}><Sparkles size={14} />{!reviewable ? 'Available after submission' : review?.loading ? 'Reviewing answer…' : 'Suggest with AI'}</button>{review?.error && <p className="form-error" role="alert">{review.error}</p>}{review?.result && <div className="ai-suggestion" role="status"><div><strong>AI suggestion</strong><span>{review.result.confidence} confidence · teacher decides</span></div><b>{review.result.suggested_marks} / {question.marks}</b>{review.result.faults.length > 0 && <ul>{review.result.faults.map((fault, faultIndex) => <li key={faultIndex}>{fault}</li>)}</ul>}<p>{review.result.feedback}</p><button className="text-button" type="button" onClick={() => applySuggestion(attempt.id, question.id, review.result!)}>Use suggestion as draft</button></div>}<label className="form-field">Marks<input type="number" min="0" max={question.marks} step="0.25" value={value.marks} disabled={!reviewable || saving} onChange={event => setGrades(current => ({ ...current, [attempt.id]: { ...current[attempt.id], [question.id]: { ...value, marks: event.target.value } } }))} /></label><label className="form-field">Feedback<textarea rows={2} maxLength={2000} value={value.feedback} disabled={!reviewable || saving} onChange={event => setGrades(current => ({ ...current, [attempt.id]: { ...current[attempt.id], [question.id]: { ...value, feedback: event.target.value } } }))} /></label></div></section>
+    const online = response?.response
+    const hasOnlineAnswer = typeof online === 'string' ? Boolean(online.trim()) : online && typeof online === 'object' && (('text' in online && typeof online.text === 'string' && Boolean(online.text.trim())) || ('answerFiles' in online && Array.isArray(online.answerFiles) && online.answerFiles.length > 0))
+    const sheetOnly = !hasOnlineAnswer && attempt.answerSheets.length > 0
+    return <section className="grading-question" key={question.id}><div><span className="eyebrow">QUESTION {index + 1} · {question.marks} marks</span><h3><QuestionText text={question.question_text} /></h3>{sheetOnly ? <p className="grading-answer grading-no-answer">No online answer. Check the submitted answer sheet above.</p> : <Answer response={response?.response} />}{question.correct_answer && <p className="grading-key"><strong>Answer key:</strong> {question.correct_answer}</p>}{question.marking_scheme && <p className="grading-key"><strong>Marking guidance:</strong> {question.marking_scheme}</p>}</div><div className="grading-controls"><button className="secondary-button ai-suggest-button" type="button" onClick={() => void suggest(attempt, question)} disabled={!reviewable || sheetOnly || review?.loading}><Sparkles size={14} />{sheetOnly ? 'Grade from the answer sheet' : !reviewable ? 'Available after submission' : review?.loading ? 'Reviewing answer…' : 'Suggest with AI'}</button>{review?.error && <p className="form-error" role="alert">{review.error}</p>}{review?.result && <div className="ai-suggestion" role="status"><div><strong>AI suggestion</strong><span>{review.result.confidence} confidence · teacher decides</span></div><b>{review.result.suggested_marks} / {question.marks}</b>{review.result.faults.length > 0 && <ul>{review.result.faults.map((fault, faultIndex) => <li key={faultIndex}>{fault}</li>)}</ul>}<p>{review.result.feedback}</p><button className="text-button" type="button" onClick={() => applySuggestion(attempt.id, question.id, review.result!)}>Use suggestion as draft</button></div>}<label className="form-field">Marks<input type="number" min="0" max={question.marks} step="0.25" value={value.marks} disabled={!reviewable || saving} onChange={event => setGrades(current => ({ ...current, [attempt.id]: { ...current[attempt.id], [question.id]: { ...value, marks: event.target.value } } }))} /></label><label className="form-field">Feedback<textarea rows={2} maxLength={2000} value={value.feedback} disabled={!reviewable || saving} onChange={event => setGrades(current => ({ ...current, [attempt.id]: { ...current[attempt.id], [question.id]: { ...value, feedback: event.target.value } } }))} /></label></div></section>
           })}
           <div className="grading-submit-row"><span role="status">{status[attempt.id] ?? ''}</span><button className="primary-button" type="button" onClick={() => void save(attempt)} disabled={currentStatus === 'in_progress' || saving || questions.length === 0}>{saving ? <LoaderCircle size={16} className="spin" aria-hidden="true" /> : <Save size={16} aria-hidden="true" />}{saving ? 'Saving grades…' : 'Save grades'}</button></div>
           {currentStatus === 'evaluated' ? <TeacherResultAnalysis key={saved?.revision ?? 0} assessmentId={assessmentId} attemptId={attempt.id} initialReview={saved ? null : attempt.resultReview} disabled={saving} /> : <p className="review-report-pending">The learning report becomes available after this attempt is fully graded.</p>}

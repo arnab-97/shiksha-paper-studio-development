@@ -1,4 +1,35 @@
-import { closeDraft, draftChunk, executeImage, prepareDraft } from '@/lib/storybook-ai'
+import { sleep } from 'workflow'
+import { closeDraft, draftChunk, executeImage, openVersionedDraft, prepareDraft, settleVersionedDraft, writeVersionedDraft } from '@/lib/storybook-ai'
+
+async function beginVersionedDraft(id: string, book: string, student: string, attempt: number) {
+  'use step'
+  return openVersionedDraft(id, book, student, attempt)
+}
+beginVersionedDraft.maxRetries = 0
+
+async function advanceVersionedDraft(id: string, book: string, student: string, attempt: number, backsOff: boolean) {
+  'use step'
+  return writeVersionedDraft(id, book, student, attempt, backsOff)
+}
+advanceVersionedDraft.maxRetries = 0
+
+async function closeVersionedDraft(id: string, book: string, student: string, attempt: number) {
+  'use step'
+  await settleVersionedDraft(id, book, student, attempt)
+}
+
+export async function runVersionedStorybookDraft(id: string, book: string, student: string, attempt: number) {
+  'use workflow'
+  if (!(await beginVersionedDraft(id, book, student, attempt))) return
+  let waits = 0
+  try {
+    for (let operation = 0; operation < 42; operation++) {
+      const result = await advanceVersionedDraft(id, book, student, attempt, waits < 2)
+      if (result.next === 'stop') break
+      if (result.next === 'wait') { waits++; await sleep(result.delay ?? 3000) }
+    }
+  } finally { await closeVersionedDraft(id, book, student, attempt) }
+}
 
 async function makeImage(id: string, book: string, student: string) {
   'use step'

@@ -1,16 +1,16 @@
 import { z } from 'zod'
 import { start } from 'workflow/api'
 import { HookConflictError } from 'workflow/errors'
-import { runStorybookJob } from '@/workflows/storybook'
-import { artSchema, blankPage, bookByline, briefSchema, pageSchema, pagesSchema, plainText, reportReasons, snapshotSchema, titleSchema, uuid } from '@/lib/storybook-schema'
+import { runStorybookJob, runVersionedStorybookDraft } from '@/workflows/storybook'
+import { artSchema, blankPage, bookByline, briefSchema, pageSchema, pagesSchema, plainText, reportReasons, snapshotSchema, titleSchema, typographySchema, uuid } from '@/lib/storybook-schema'
 import { storyNode } from '@/lib/storybook-editor'
 import { artBucket, bookCols, bookDb, creditBalance, getActiveStoryStudent, imagePath, libraryBook, noStore, ownBook, readStoryBody, reply, snapshotArt, StoryError, storyError, studentById } from '@/lib/storybook-store'
-import { admitJob, executeShortJob, moderation } from '@/lib/storybook-ai'
+import { admitJob, attachVersionedDraft, executeShortJob, moderation, recoverVersionedDraft } from '@/lib/storybook-ai'
 
 export const maxDuration = 60
 const version = z.number().int().positive()
 const mutations = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('save'), revision: version, title: titleSchema, pages: pagesSchema, cover: artSchema.nullable() }),
+  z.strictObject({ action: z.literal('save'), revision: version, title: titleSchema, pages: pagesSchema, cover: artSchema.nullable(), typography: typographySchema.optional() }),
   z.strictObject({ action: z.literal('brief'), revision: version, brief: briefSchema }),
   z.strictObject({ action: z.literal('publish'), revision: version }),
   z.strictObject({ action: z.literal('unpublish'), publication: uuid }),
@@ -20,9 +20,13 @@ const mutations = z.discriminatedUnion('action', [
 ])
 type Context = { params: Promise<{ parts?: string[] }> }
 const missing = () => new StoryError('This book is not available.', 404)
-const jobAttempt = (result: unknown) => result && typeof result === 'object' && 'attempt' in result && result.attempt === 1 ? 1 : 0
-async function enqueueJob(id: string, book: string, student: string, kind: 'draft' | 'image', attempt = 0) {
-  try { await start(runStorybookJob, [id, book, student, kind], { hook: { token: `storybook:${id}:${attempt}`, minRetention: '1 day' } }) }
+const jobAttempt = (result: unknown) => z.object({ attempt: z.number().int().min(0).max(5) }).safeParse(result).data?.attempt ?? 0
+async function enqueueJob(id: string, book: string, student: string, kind: 'draft' | 'image', attempt = 0, versioned = false) {
+  const options = { hook: { token: `storybook:${id}:${attempt}`, minRetention: '1 day' } } as const
+  try {
+    if (versioned && kind === 'draft') await start(runVersionedStorybookDraft, [id, book, student, attempt], options)
+    else await start(runStorybookJob, [id, book, student, kind], options)
+  }
   catch (error) { if (!HookConflictError.is(error)) throw new StoryError('We couldn’t confirm the job started. Check its progress or retry starting the same job.', 503) }
 }
 
@@ -53,13 +57,21 @@ export async function GET(request: Request, context: Context) {
     const book = await ownBook(id, student.id)
     if (!book) throw missing()
     if (section === 'jobs' && !target) {
-      const [jobs, credits] = await Promise.all([
-        db.from('storybook_requests').select('id,kind,state,result,created_at,updated_at').eq('book_id', id).eq('student_id', student.id).order('created_at', { ascending: false }).limit(40),
-        creditBalance(student.id),
+      const cols = 'id,kind,state,result,updated_at,draftVersion:payload->>draftVersion'
+      const scoped = () => db.from('storybook_requests').select(cols).eq('book_id', id).eq('student_id', student.id).order('created_at', { ascending: false })
+      const [jobs, draft] = await Promise.all([
+        scoped().neq('kind', 'draft').limit(40),
+        book.brief_id ? scoped().eq('kind', 'draft').eq('payload->>briefId', book.brief_id).limit(1).maybeSingle() : null,
       ])
-      if (jobs.error) throw jobs.error
-      const rows = (jobs.data ?? []).map(job => ({ ...job, canStart: job.state === 'queued' && Date.now() - Date.parse(job.updated_at) > 8000, state: job.state === 'processing' && Date.now() - Date.parse(job.updated_at) > 240_000 ? 'uncertain' : job.state }))
-      return reply({ jobs: rows, credits, book })
+      if (jobs.error || draft?.error) throw jobs.error ?? draft?.error
+      const rows = await Promise.all([...(draft?.data ? [draft.data] : []), ...(jobs.data ?? [])].map(async job => {
+        const stale = job.state === 'processing' && Date.now() - Date.parse(job.updated_at) > 240_000
+        const versioned = job.draftVersion === '2'
+        const recovered = versioned ? await recoverVersionedDraft(job.id, id, student.id, stale) : null
+        return { id: job.id, kind: job.kind, versioned, canStart: job.state === 'queued' && Date.now() - Date.parse(job.updated_at) > 8000, state: recovered?.state ?? (stale ? 'uncertain' : job.state), result: recovered?.result ?? job.result }
+      }))
+      const [credits, latest] = await Promise.all([creditBalance(student.id), rows.some(row => row.kind === 'draft') ? ownBook(id, student.id) : book])
+      return reply({ jobs: rows, credits, book: latest ?? book })
     }
     if (section) throw missing()
     return reply({ book })
@@ -89,7 +101,23 @@ export async function POST(request: Request, context: Context) {
       const { data, error } = await db.from('storybook_requests').select('id,kind,state,updated_at,result,payload').eq('id', input.data.job).eq('book_id', id).eq('student_id', student.id).maybeSingle()
       if (error) throw error
       if (!data || (data.kind !== 'draft' && data.kind !== 'image')) throw missing()
-      let attempt = Number(data.result?.attempt ?? 0)
+      let attempt = jobAttempt(data.result)
+      if (data.kind === 'draft' && data.payload?.draftVersion === 2) {
+        if (data.state !== 'queued') {
+          if (attempt >= 5) throw new StoryError('This draft has reached its retry limit.', 409)
+          const resumed = await db.rpc('storybook_resume_draft', { p_request: data.id, p_book: id, p_student: student.id })
+          if (resumed.error) throw resumed.error
+          if (resumed.data === 'wait') throw new StoryError('The AI provider asked us to wait. Try again when the pause ends.', 429)
+          if (resumed.data === 'limit') throw new StoryError('No text credits left today. Your remaining pages have not been requested.', 429)
+          if (resumed.data !== 'queued') throw new StoryError('This draft has no confirmed work to resume.', 409)
+          const current = await db.from('storybook_requests').select('result,state').eq('id', data.id).eq('book_id', id).eq('student_id', student.id).maybeSingle()
+          if (current.error) throw current.error
+          if (current.data?.state !== 'queued') return reply({ id: data.id }, 202)
+          attempt = jobAttempt(current.data.result)
+        }
+        await enqueueJob(data.id, id, student.id, 'draft', attempt, true)
+        return reply({ id: data.id }, 202)
+      }
       if (data.state !== 'queued') {
         if (data.kind !== 'draft' || data.state !== 'done' || !data.result?.ready || data.result.ready >= data.result.total || attempt >= 1 || book.approved_brief_id !== data.payload.briefId) throw new StoryError('This job does not have confirmed missing work to retry.', 409)
         attempt++
@@ -105,7 +133,7 @@ export async function POST(request: Request, context: Context) {
       if (!book) throw missing()
       const job = await admitJob(student, book, await readStoryBody(request, 35_000))
       if (job.kind === 'draft' || job.kind === 'image') {
-        if (job.state === 'queued') await enqueueJob(job.id, id, student.id, job.kind, jobAttempt(job.result))
+        if (job.state === 'queued') await enqueueJob(job.id, id, student.id, job.kind, jobAttempt(job.result), job.payload.draftVersion === 2)
         return reply({ id: job.id }, 202)
       }
       const result = await executeShortJob(job.id, id, student.id)
@@ -137,7 +165,7 @@ export async function POST(request: Request, context: Context) {
     if (input.action === 'publish') {
       if (book.hidden) throw new StoryError('An educator has hidden this book. Ask your educator before sharing it again.', 403)
       if (!book.pages.some(page => plainText(page.doc).trim() || page.art)) throw new StoryError('Add some writing or an illustration before publishing.')
-      const snapshot = snapshotSchema.parse({ title: book.title, byline: bookByline(student.full_name), pages: book.pages, cover: book.cover })
+      const snapshot = snapshotSchema.parse({ title: book.title, byline: bookByline(student.full_name), pages: book.pages, cover: book.cover, typography: book.typography })
       await moderation(student.owner_id, book.id, snapshot)
       const current = await studentById(student.id)
       if (!current || current.owner_id !== student.owner_id) throw missing()
@@ -150,13 +178,18 @@ export async function POST(request: Request, context: Context) {
       if (book.mode !== 'guided') throw missing()
       update = { storyboard: input.brief, brief_id: crypto.randomUUID(), approved_brief_id: null }
     } else if (input.action === 'import') {
-      const job = await db.from('storybook_requests').select('id').eq('book_id', id).eq('student_id', student.id).eq('id', input.job).eq('kind', 'draft').maybeSingle()
+      const job = await db.from('storybook_requests').select('draftVersion:payload->>draftVersion').eq('book_id', id).eq('student_id', student.id).eq('id', input.job).eq('kind', 'draft').maybeSingle()
       if (job.error) throw job.error
       if (!job.data) throw missing()
+      if (job.data.draftVersion === '2') {
+        if (!(await attachVersionedDraft(input.job, id, student.id, input.revision))) throw new StoryError('The pages changed or there isn’t enough room. Review the current book before adding draft pages.', 409)
+        return reply({ book: await ownBook(id, student.id) })
+      }
       const chunks = await db.from('storybook_chunks').select('result').eq('request_id', input.job).eq('state', 'done').order('chunk')
       if (chunks.error) throw chunks.error
       const existing = new Set(book.pages.map(page => page.id))
       const extras = (chunks.data ?? []).flatMap(chunk => z.array(pageSchema).max(3).parse(chunk.result)).filter(page => !existing.has(page.id))
+      if (!extras.length) return reply({ book })
       const pages = [...book.pages, ...extras]
       if (!pagesSchema.safeParse(pages).success) throw new StoryError('There isn’t enough room to add those draft pages.')
       update = { pages }
@@ -169,7 +202,7 @@ export async function POST(request: Request, context: Context) {
         if (data.length !== artIds.length) throw new StoryError('An illustration is unavailable or still being made.')
       }
       if (input.pages.reduce((total, page) => total + plainText(page.doc).length, 0) > 32_000) throw new StoryError('Keep the full book under 32,000 characters.')
-      update = { title: input.title, pages: input.pages, cover: input.cover }
+      update = { title: input.title, pages: input.pages, cover: input.cover, typography: input.typography ?? book.typography }
     }
     const { data, error } = await db.from('storybook_books').update({ ...update, revision: book.revision + 1, updated_at: new Date().toISOString() }).eq('id', id).eq('student_id', student.id).eq('revision', book.revision).select(bookCols).maybeSingle()
     if (error) throw error

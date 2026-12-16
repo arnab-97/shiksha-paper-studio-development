@@ -5,6 +5,8 @@ import { ArrowLeft, ArrowRight, BookOpen, Flag, Heart } from 'lucide-react'
 import { plainText, reportReasons, type Art, type StoryDocument, type StorySnapshot } from '@/lib/storybook-schema'
 import { api, artSrc, StoryDialog, studioRequest } from './story-controls'
 
+import { StoryPageLayout } from './story-page-layout'
+
 export function Cover({ bookId, title, cover, publication, variant = 0, thumbnail = false }: { bookId: string; title: string; cover: Art | null; publication?: string | null; variant?: number; thumbnail?: boolean }) {
   return <div className="story-cover" data-variant={variant}>
     {cover ? <img src={artSrc(bookId, cover.id, publication, thumbnail)} alt={cover.alt} loading="lazy" decoding="async" /> : <><BookOpen size={30} aria-hidden="true" /><span className="font-serif">{title}</span></>}
@@ -29,27 +31,30 @@ function renderNode(node: ContentNode, key: number): ReactNode {
 export function StoryText({ doc, plain = false }: { doc: StoryDocument; plain?: boolean }) {
   return <div className="story-prose">{plain ? doc.content.map((block, index) => <p key={index}>{plainText(block)}</p>) : doc.content.map(renderNode)}</div>
 }
-export function StoryReader({ bookId, snapshot, publication }: { bookId: string; snapshot: StorySnapshot; publication?: string }) {
-  const [index, setIndex] = useState(0)
+export function StoryReader({ bookId, snapshot, publication, assetSource, initialPage = 0 }: { bookId: string; snapshot: StorySnapshot; publication?: string; assetSource?: (id: string) => string; initialPage?: number }) {
+  const [index, setIndex] = useState(initialPage)
   const [plain, setPlain] = useState(false)
-  if (!snapshot.pages.length) return <p>Add a page to preview your book.</p>
-  const active = Math.min(index, snapshot.pages.length - 1)
-  return <div className="story-reading">
-    <div className="story-reader-title"><Cover bookId={bookId} title={snapshot.title} cover={snapshot.cover} publication={publication} thumbnail /><div><p className="story-kicker">STORYBOOK</p><h2 className="font-serif">{snapshot.title}</h2><p>By {snapshot.byline}</p></div></div>
+  const total = snapshot.pages.length
+  if (!total) return <p>Add a page to preview your book.</p>
+  const active = Math.min(index, total - 1)
+  const page = snapshot.pages[active]
+  const source = assetSource ?? ((id: string) => artSrc(bookId, id, publication))
+  function turn(delta: number) { setIndex(value => Math.max(0, Math.min(total - 1, value + delta))) }
+  return <section className="story-reading" aria-label="Storybook reader" tabIndex={0} onKeyDown={event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return
+    event.preventDefault(); turn(event.key === 'ArrowLeft' ? -1 : 1)
+  }}>
+    <div className="story-reader-title">{assetSource && snapshot.cover ? <img className="story-reader-cover" src={source(snapshot.cover.id)} alt={snapshot.cover.alt} /> : <Cover bookId={bookId} title={snapshot.title} cover={snapshot.cover} publication={publication} thumbnail />}<div><p className="story-kicker">STORYBOOK</p><h2 className="font-serif">{snapshot.title}</h2><p>By {snapshot.byline}</p></div></div>
     <div className="story-reader-tools"><button className="portal-button portal-button-secondary" onClick={() => setPlain(!plain)} aria-pressed={plain}>Plain reading mode</button></div>
-    <div className="story-spread" data-plain={plain}>
-      {snapshot.pages.slice(active, plain ? active + 1 : active + 2).map((page, offset) => <article className="story-paper" key={page.id} aria-label={`Page ${active + offset + 1}`}>
-        {!plain && page.art && <img className="story-page-art" src={artSrc(bookId, page.art.id, publication)} alt={page.art.alt} loading="lazy" decoding="async" />}
-        {plain && page.art && <p className="story-muted">Illustration: {page.art.alt}</p>}
-        <StoryText doc={page.doc} plain={plain} /><footer className="story-page-number">{active + offset + 1}</footer>
-      </article>)}
-    </div>
     <nav className="story-reader-nav" aria-label="Book pages">
-      <button className="story-icon-button" disabled={!active} aria-label="Previous page" onClick={() => setIndex(active - 1)}><ArrowLeft size={19} /></button>
-      <span aria-live="polite">Page {active + 1} of {snapshot.pages.length}</span>
-      <button className="story-icon-button" disabled={active >= snapshot.pages.length - 1} aria-label="Next page" onClick={() => setIndex(active + 1)}><ArrowRight size={19} /></button>
+      <button className="story-icon-button" disabled={!active} aria-label="Previous page" onClick={() => turn(-1)}><ArrowLeft size={19} /></button>
+      <span aria-live="polite">Page {active + 1} of {total}</span>
+      <button className="story-icon-button" disabled={active + 1 === total} aria-label="Next page" onClick={() => turn(1)}><ArrowRight size={19} /></button>
     </nav>
-  </div>
+    <StoryPageLayout page={page} number={active + 1} typography={snapshot.typography} source={page.art ? source(page.art.id) : undefined} plain={plain}>
+      <StoryText doc={page.doc} plain={plain} />
+    </StoryPageLayout>
+  </section>
 }
 
 export function LibraryReactions({ bookId, publication, initiallyLiked, initialCount }: { bookId: string; publication: string; initiallyLiked: boolean; initialCount: number }) {

@@ -16,7 +16,8 @@ const importedQuestionSchema = z.object({
   correct_answer: z.string().trim().max(3000).nullable().default(null),
   explanation: z.string().trim().max(4000).nullable().default(null),
   marking_scheme: z.string().trim().max(4000).nullable().default(null),
-  marks: z.number().int().positive().max(100),
+  marks: z.number().min(0.01).max(100),
+  section_heading: z.string().trim().min(1).max(180).nullable().default(null),
   difficulty: z.enum(['Easy', 'Moderate', 'Difficult']).default('Moderate'),
   source_page: z.number().int().positive(),
 })
@@ -41,7 +42,7 @@ async function extractQuestions(pages: Array<{ page_number: number; extracted_te
       },
       {
         role: 'user',
-        content: `Extract every complete question appearing in these pages, in printed order. Map each question to the exact PDF page label where it begins. Use only these question types: ${questionTypes.join(', ')}. For multiple-choice questions, include each printed choice as {"label":"A","text":"..."}; do not invent choices. Preserve passage text, equations, and relevant directions within question_text. If marks are not printed, use 1 only as a provisional draft value; never infer a mark. If an answer key is absent, set correct_answer, explanation, and marking_scheme to null. If the pages contain no complete questions, return {"questions":[]}. Return JSON shaped as {"questions":[{"question_type":"MCQ","question_text":"...","options":[{"label":"A","text":"..."}],"correct_answer":null,"explanation":null,"marking_scheme":null,"marks":1,"difficulty":"Moderate","source_page":1}]}.\n\n${source}`,
+        content: `Extract every complete question appearing in these pages, in printed order. Map each question to the exact PDF page label where it begins. Use only these question types: ${questionTypes.join(', ')}. For multiple-choice questions, include each printed choice as {"label":"A","text":"..."}; do not invent choices. Preserve passage text, equations, line breaks, printed subpart labels and relevant directions within question_text. For separately numbered and scored items, return separate questions with the same section_heading (copy the printed heading or short shared instruction verbatim; use null if absent). If an item is scored as a whole, keep its subparts together as separate lines in one question and use the printed total. Use explicit per-item marks including fractions, and interpret a printed pattern such as 6 × 1 = 6 as six 1-mark items, not one 1-mark question. Only use a provisional value of 1 when no applicable mark or total is printed. Copy confirmed underlines as <u>exact printed words</u>; do not guess what was underlined or add other HTML. If an answer key is absent, set correct_answer, explanation, and marking_scheme to null. If the pages contain no complete questions, return {"questions":[]}. Return JSON shaped as {"questions":[{"question_type":"MCQ","question_text":"...","options":[{"label":"A","text":"..."}],"correct_answer":null,"explanation":null,"marking_scheme":null,"marks":1,"difficulty":"Moderate","source_page":1,"section_heading":null}]}.\n\n${source}`,
       },
     ],
   })
@@ -94,7 +95,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (!imported.length) return NextResponse.json({ error: 'No complete questions were found in this PDF. Check that it contains readable exam questions.' }, { status: 422 })
     if (imported.length > MAX_IMPORTED_QUESTIONS) return NextResponse.json({ error: `This PDF contains more than ${MAX_IMPORTED_QUESTIONS} questions. Split it into smaller papers before importing.` }, { status: 422 })
 
-    const rows = imported.map(question => ({
+    const rows = imported.map((question, index) => ({
+      source_position: index + 1,
+      section_heading: question.section_heading,
       owner_id: user.id,
       paper_id: paperId,
       textbook_id: textbook.id,

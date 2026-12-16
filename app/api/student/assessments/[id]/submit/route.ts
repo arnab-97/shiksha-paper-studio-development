@@ -12,7 +12,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   const admin = createAdminClient()
   const [{ data: assessment }, { data: attempt }, { data: assignment }, { data: student }] = await Promise.all([
     admin.from('assessments').select('id,owner_id,paper_id').eq('id', id).maybeSingle(), 
-    admin.from('student_attempts').select('id,status,started_at,paused_seconds').eq('assessment_id', id).eq('student_id', session.studentId).maybeSingle(),
+    admin.from('student_attempts').select('id,status,started_at,paused_seconds,answer_sheet_files').eq('assessment_id', id).eq('student_id', session.studentId).maybeSingle(),
     admin.from('assessment_assignments').select('id').eq('assessment_id', id).eq('student_id', session.studentId).maybeSingle(),
     admin.from('students').select('id,owner_id,is_active').eq('id', session.studentId).maybeSingle(),
   ])
@@ -24,8 +24,9 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     admin.from('questions').select('id,question_type,options,correct_answer,marks').eq('owner_id', assessment.owner_id).eq('paper_id', assessment.paper_id).eq('approval_status', 'approved'),
     admin.from('student_responses').select('id,question_id,response').eq('attempt_id', attempt.id),
   ])
+  const hasAnswerSheet = Array.isArray(attempt.answer_sheet_files) && attempt.answer_sheet_files.length > 0
   let objectiveScore = 0
-  let hasManualQuestions = false
+  let hasManualQuestions = hasAnswerSheet
   for (const question of questions ?? []) {
     const response = responses?.find(item => item.question_id === question.id)
     const type = question.question_type.toLowerCase().replace(/[ /-]/g, '_')
@@ -42,7 +43,8 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       hasManualQuestions = true
       continue
     }
-    const answer = normalize(typeof responseObject?.text === 'string' ? responseObject.text : responseValue)
+    const answer = normalize(typeof responseObject?.text === 'string' ? responseObject.text : responseObject ? '' : responseValue)
+    if (hasAnswerSheet && !answer) continue
     const options = Array.isArray(question.options) ? question.options : []
     const selectedIndex = options.findIndex((option, index) => {
       if (typeof option === 'string') return normalize(option) === answer || String(index + 1) === answer || String.fromCharCode(65 + index).toLowerCase() === answer
@@ -61,7 +63,10 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       if (responseError) return NextResponse.json({ error: 'Your answers could not be graded. Please retry submission.' }, { status: 500 })
     }
   }
-  const { error } = await admin.from('student_attempts').update({ status: hasManualQuestions ? 'submitted' : 'evaluated', submitted_at: new Date().toISOString(), score: objectiveScore }).eq('id', attempt.id).eq('student_id', session.studentId).eq('status', 'in_progress')
+  const finalize = admin.from('student_attempts').update({ status: hasManualQuestions ? 'submitted' : 'evaluated', submitted_at: new Date().toISOString(), score: objectiveScore }).eq('id', attempt.id).eq('student_id', session.studentId).eq('status', 'in_progress')
+  if (!hasAnswerSheet) finalize.eq('answer_sheet_files', '[]')
+  const { data: finalized, error } = await finalize.select('id').maybeSingle()
   if (error) return NextResponse.json({ error: 'Your submission could not be finalized. Please try again.' }, { status: 500 })
+  if (!finalized) return NextResponse.json({ error: 'The attempt changed while submitting. Refresh to check its status and try again if it is still open.' }, { status: 409 })
   return NextResponse.json({ submitted: true, needsManualGrading: hasManualQuestions }, { headers: { 'Cache-Control': 'no-store' } })
 }

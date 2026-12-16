@@ -7,23 +7,24 @@ export const maxDuration = 300
 const MAX_PAGES = 30
 const PAGE_PROMPT = '<predict_bbox><predict_classes><output_markdown><predict_text_in_pic> Extract all readable educational content from this textbook page. Preserve headings, equations, table structure, exercise numbers and page language. Return the extracted content faithfully; do not summarize, answer questions, or add information not printed on the page.'
 
-async function extractPage(imageBytes: Uint8Array, contentType: string) {
+async function extractPage(imageBytes: Uint8Array, contentType: string, examFormatting = false, timeoutMs = 110_000) {
   const dataUrl = `data:${contentType};base64,${Buffer.from(imageBytes).toString('base64')}`
   return nvidiaChat({
     model: MODEL_IDS.parser,
     maxTokens: 9000,
-    timeoutMs: 110_000,
+    timeoutMs,
     messages: [
       { role: 'system', content: 'You are a faithful textbook page transcription service. Transcribe only content visible in the image. Preserve original language and meaningful formatting.' },
       { role: 'user', content: [
-        { type: 'text', text: PAGE_PROMPT },
+        { type: 'text', text: examFormatting ? `${PAGE_PROMPT} Copy printed marks and section headings exactly. When words in a question are visibly underlined, wrap only those words in <u> and </u>. Do not guess and do not mark blank answer lines as underlined words.` : PAGE_PROMPT },
         { type: 'image_url', image_url: { url: dataUrl } },
       ] },
     ],
   })
 }
 
-export async function POST(_request: Request, context: { params: Promise<{ id: string }> }) {
+export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+  const examFormatting = new URL(request.url).searchParams.get('format') === 'exam'
   const { id } = await context.params
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -53,18 +54,30 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
         return { page_number: pageNumber, text }
       }))
       const textPageMap = pageTexts.filter(page => page.text.length > 40)
-      extracted.push(...textPageMap.map(page => ({ page_number: page.page_number, extracted_text: page.text.slice(0, 60_000), extraction_status: 'complete' })))
+      const visualExamPages = new Set(examFormatting ? textPageMap.slice(0, 9).map(page => page.page_number) : [])
+      extracted.push(...textPageMap.filter(page => !visualExamPages.has(page.page_number)).map(page => ({ page_number: page.page_number, extracted_text: page.text.slice(0, 60_000), extraction_status: 'complete' })))
 
-      const scannedPages = pageTexts.filter(page => page.text.length <= 40).map(page => page.page_number)
-      for (let offset = 0; offset < scannedPages.length; offset += 3) {
-        const batch = scannedPages.slice(offset, offset + 3)
-        const results = await Promise.all(batch.map(async pageNumber => {
-          const png = await renderPageAsImage(pdf, pageNumber, { width: 1664, format: 'png', canvasImport: () => import('@napi-rs/canvas') })
-          const text = await extractPage(png, 'image/png')
-          return { page_number: pageNumber, extracted_text: text.slice(0, 60_000), extraction_status: text.trim() ? 'complete' : 'unreadable' }
+      const visualPages = pageTexts.filter(page => page.text.length <= 40 || visualExamPages.has(page.page_number))
+      for (let offset = 0; offset < visualPages.length; offset += 3) {
+        const results = await Promise.all(visualPages.slice(offset, offset + 3).map(async ({ page_number, text: nativeText }) => {
+          try {
+            const page = await pdf.getPage(page_number)
+            const viewport = page.getViewport({ scale: 1 })
+            const scale = 1664 / Math.max(viewport.width, viewport.height)
+            const png = await renderPageAsImage(pdf, page_number, { scale, format: 'png', canvasImport: () => import('@napi-rs/canvas') })
+            const text = await extractPage(png, 'image/png', examFormatting, nativeText.length > 40 ? 18_000 : 110_000)
+            const transcription = nativeText.length > 40
+              ? (/\<u\>[^<>]+<\/u>/i.test(text) && text.trim().length >= nativeText.length * 0.8 ? text : nativeText)
+              : (text.trim() || nativeText)
+            return { page_number, extracted_text: transcription.slice(0, 60_000), extraction_status: transcription.trim() ? 'complete' : 'unreadable' }
+          } catch (error) {
+            if (!examFormatting || nativeText.length <= 40) throw error
+            return { page_number, extracted_text: nativeText.slice(0, 60_000), extraction_status: 'complete' }
+          }
         }))
         extracted.push(...results)
       }
+      await pdf.loadingTask.destroy()
     } else if (textbook.file_type === 'image/jpeg' || textbook.file_type === 'image/png') {
       pageCount = 1
       const text = await extractPage(fileBytes, textbook.file_type)

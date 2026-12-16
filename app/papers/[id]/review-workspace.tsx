@@ -2,11 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { Fragment } from 'react'
 import { AlertCircle, Check, CircleHelp, LoaderCircle, Save, Sparkles, Trash2 } from 'lucide-react'
+import { QuestionText } from '@/components/question-text'
+import { QuestionEditForm, type QuestionChanges } from './question-edit-form'
 
 type Paper = { id: string; title: string; board: string; class_level: number; subject: string; exam_type: string; total_marks: number; duration_minutes: number; status: string; question_count: number }
 type Textbook = { id: string; title: string; board: string; class_level: number; subject: string; medium: string; page_count: number; status: string }
-type Question = { id: string; question_text: string; question_type: string; options: unknown; correct_answer: string | null; explanation: string | null; marking_scheme: string | null; marks: number; difficulty: string; chapter: string | null; topic: string | null; source_page: number | null; learning_objective: string | null; approval_status: string; verification_status: string }
+type Question = { id: string; question_text: string; question_type: string; options: unknown; correct_answer: string | null; explanation: string | null; marking_scheme: string | null; marks: number; difficulty: string; chapter: string | null; topic: string | null; source_page: number | null; section_heading: string | null; learning_objective: string | null; approval_status: string; verification_status: string }
 const types = ['MCQ', 'Short answer', 'Long answer', 'True/False', 'Fill in the blank', 'Assertion-Reason', 'Match the following', 'Case-based']
 
 function PaperSourceUpload({ paper, onReady, onLibraryChange, purpose = 'source' }: { paper: Paper; onReady: (textbook: Textbook) => void; onLibraryChange: () => void; purpose?: 'source' | 'question-paper' }) {
@@ -40,7 +43,7 @@ function PaperSourceUpload({ paper, onReady, onLibraryChange, purpose = 'source'
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'The document could not be uploaded.')
       saved = true
-      const parseResponse = await fetch(`/api/textbooks/${result.textbook.id}/parse`, { method: 'POST' })
+      const parseResponse = await fetch(`/api/textbooks/${result.textbook.id}/parse${purpose === 'question-paper' ? '?format=exam' : ''}`, { method: 'POST' })
       const parseResult = await parseResponse.json()
       if (!parseResponse.ok || !parseResult.parsedPages) throw new Error(parseResult.error || 'No readable pages were extracted.')
       onReady({ ...result.textbook, board: paper.board, class_level: paper.class_level, subject: paper.subject, medium, page_count: parseResult.parsedPages, status: 'ready' })
@@ -141,6 +144,8 @@ export function PaperReviewWorkspace({ paper, textbooks, initialQuestions }: { p
   const [generationMode, setGenerationMode] = useState<'textbook' | 'topic'>('textbook')
   const [topicPrompt, setTopicPrompt] = useState('')
   const [questions, setQuestions] = useState(initialQuestions)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const editable = paper.status === 'draft' || paper.status === 'review'
   const [decisions, setDecisions] = useState<Record<string, 'approved' | 'rejected' | 'pending'>>({})
   const [generating, setGenerating] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -199,13 +204,32 @@ export function PaperReviewWorkspace({ paper, textbooks, initialQuestions }: { p
       })
       const result = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(result.error || 'Questions could not be imported from this PDF.')
-      setMessage(`${result.importedCount} questions imported · ${result.totalMarks} total marks. Review the wording and marks; reject and remove any incorrect extraction before approval.${result.questionsWithoutAnswers ? ` ${result.questionsWithoutAnswers} have no printed answer key and will need manual grading after submission.` : ''} Then create an assessment and assign only the intended student in Online assessments.`)
+      setMessage(`${result.importedCount} questions imported · ${result.totalMarks} total marks. Use Edit question to correct wording, marks, underlines, or section headings before approval.${result.questionsWithoutAnswers ? ` ${result.questionsWithoutAnswers} have no printed answer key and will need manual grading after submission.` : ''} Then create an assessment and assign only the intended student in Online assessments.`)
       router.refresh()
     } catch (error) {
       setIsError(true)
       setMessage(error instanceof Error ? error.message : 'Questions could not be imported from this PDF.')
     } finally {
       setImporting(false)
+    }
+  }
+
+  async function saveQuestion(questionId: string, changes: QuestionChanges) {
+    setSaving(true)
+    try {
+      const response = await fetch(`/api/papers/${paper.id}/questions`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ questionId, changes }),
+      })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || 'Question changes could not be saved.')
+      setQuestions(current => current.map(question => question.id === questionId ? { ...question, ...changes, section_heading: changes.section_heading || null, approval_status: 'pending', verification_status: 'requires_review' } : question))
+      setDecisions(current => ({ ...current, [questionId]: 'pending' }))
+      setEditingId(null)
+      setIsError(false)
+      setMessage(`Question updated and returned to review. Paper total: ${result.marksTotal} marks.`)
+      router.refresh()
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -272,12 +296,27 @@ export function PaperReviewWorkspace({ paper, textbooks, initialQuestions }: { p
         <button className="primary-button generate-button" type="submit" disabled={generating || (generationMode === 'textbook' ? !selectedSources.length : topicPrompt.trim().length < 4) || questionCount < 1 || questionCount > 30 || difficulty.easy + difficulty.moderate + difficulty.difficult !== 100}>{generating ? <><LoaderCircle size={15} className="spin" /> Analyzing source and drafting…</> : <><Sparkles size={15} /> Generate questions for review</>}</button>
       </form>}
     </section>
-    <section className="generated-section"><div className="generated-heading"><div><h2>Review questions</h2><p>{questions.length} questions · {questions.reduce((total, question) => total + Number(question.marks), 0)} / {paper.total_marks} marks · {questions.filter(question => question.approval_status === 'approved').length} approved · {questions.filter(question => question.approval_status === 'pending').length} awaiting review</p></div>{questions.length > 0 && <div className="review-bulk-actions">{questions.some(question => question.approval_status !== 'approved' || decisions[question.id] !== 'approved') && <button className="secondary-button" type="button" onClick={() => { const allApproved = questions.map(question => ({ id: question.id, status: 'approved' as const })); setDecisions(Object.fromEntries(questions.map(question => [question.id, 'approved']))); void saveReview(allApproved) }} disabled={saving}>{saving ? <LoaderCircle size={14} className="spin" /> : <Check size={14} />}Approve all {questions.length}</button>}<button className="primary-button" onClick={() => void saveReview()} disabled={saving}>{saving ? <LoaderCircle size={14} className="spin" /> : <Save size={14} />}{saving ? 'Saving…' : 'Save decisions'}</button></div>}</div>
+    <section className="generated-section"><div className="generated-heading"><div><h2>Review questions</h2><p>{questions.length} questions · {questions.reduce((total, question) => total + Number(question.marks), 0)} / {paper.total_marks} marks · {questions.filter(question => question.approval_status === 'approved').length} approved · {questions.filter(question => question.approval_status === 'pending').length} awaiting review</p></div>{editable && questions.length > 0 && <div className="review-bulk-actions">{questions.some(question => question.approval_status !== 'approved' || decisions[question.id] !== 'approved') && <button className="secondary-button" type="button" onClick={() => { const allApproved = questions.map(question => ({ id: question.id, status: 'approved' as const })); void saveReview(allApproved) }} disabled={saving || editingId !== null}>{saving ? <LoaderCircle size={14} className="spin" /> : <Check size={14} />}Approve all {questions.length}</button>}<button className="primary-button" onClick={() => void saveReview()} disabled={saving || editingId !== null}>{saving ? <LoaderCircle size={14} className="spin" /> : <Save size={14} />}{saving ? 'Saving…' : 'Save decisions'}</button></div>}</div>
       {message && <p className={`review-message ${isError ? 'form-error' : 'inline-success'}`} role={isError ? 'alert' : 'status'}>{message}</p>}
       {!questions.length ? <div className="questions-empty"><span><CircleHelp size={18} /></span><strong>Your questions will appear here</strong><p>Generate questions with AI, import an existing exam PDF, or switch to manual mode to write your own.</p></div> : <div className="question-list">{questions.map((question, index) => {
         const options = Array.isArray(question.options) ? question.options as Array<{ label?: string; text?: string }> : []
-        const decision = decisions[question.id] ?? (question.approval_status === 'rejected' ? 'rejected' : 'approved')
-        return <article className="question-card" key={question.id}><div className="question-card-top"><span className="question-number">Q{index + 1}</span><span className="question-type-label">{question.question_type}</span><span className={`difficulty-label difficulty-${question.difficulty.toLowerCase()}`}>{question.difficulty}</span><span className="question-marks">{question.marks} {question.marks === 1 ? 'mark' : 'marks'}</span></div><p className="question-copy">{question.question_text}</p>{options.length > 0 && <ol className="answer-options">{options.map((option, optionIndex) => <li key={`${option.label ?? ''}-${optionIndex}`}><strong>{option.label ?? String.fromCharCode(65 + optionIndex)}.</strong> {option.text ?? ''}</li>)}</ol>}<div className="question-answer"><strong>Suggested answer</strong><p>{question.correct_answer || 'Not supplied'}</p>{question.explanation && <p>{question.explanation}</p>}{question.marking_scheme && <p><strong>Marking:</strong> {question.marking_scheme}</p>}</div><div className="question-meta"><span>{question.chapter || question.topic || 'Source aligned'}</span><span>Page {question.source_page ?? '—'}</span><span>{question.learning_objective || 'Learning objective unavailable'}</span></div><div className="question-review-bar"><span className={`status-pill status-${question.approval_status}`}>{question.approval_status.replace('_', ' ')}</span><div className="review-choice-group"><button type="button" className={`review-choice ${decision === 'approved' ? 'review-choice-approve' : ''}`} onClick={() => setDecisions(current => ({ ...current, [question.id]: 'approved' }))}><Check size={13} /> Approve</button><button type="button" className={`review-choice ${decision === 'rejected' ? 'review-choice-reject' : ''}`} onClick={() => setDecisions(current => ({ ...current, [question.id]: 'rejected' }))}>Reject</button><button type="button" className={`review-choice ${decision === 'pending' ? 'review-choice-pending' : ''}`} onClick={() => setDecisions(current => ({ ...current, [question.id]: 'pending' }))}>Keep pending</button></div>{question.approval_status === 'rejected' && decision === 'rejected' && <button type="button" className="review-choice review-choice-reject" onClick={() => void removeRejectedQuestion(question.id)} disabled={saving} aria-label={`Remove rejected question ${index + 1}`}><Trash2 size={13} /> Remove</button>}</div></article>
+        const decision = decisions[question.id] ?? question.approval_status
+        const showHeading = question.section_heading && question.section_heading !== questions[index - 1]?.section_heading
+        return <Fragment key={question.id}>
+          {showHeading && <h3 className="text-base font-semibold text-foreground">{question.section_heading}</h3>}
+          <article className="question-card">
+            <div className="question-card-top"><span className="question-number">Q{index + 1}</span><span className="question-type-label">{question.question_type}</span><span className={`difficulty-label difficulty-${question.difficulty.toLowerCase()}`}>{question.difficulty}</span><span className="question-marks">{question.marks} {Number(question.marks) === 1 ? 'mark' : 'marks'}</span></div>
+            {editingId === question.id ? <QuestionEditForm question={{ ...question, section_heading: question.section_heading ?? '' }} onSave={changes => saveQuestion(question.id, changes)} onCancel={() => setEditingId(null)} /> : <p className="question-copy"><QuestionText text={question.question_text} /></p>}
+            {options.length > 0 && <ol className="answer-options">{options.map((option, optionIndex) => <li key={`${option.label ?? ''}-${optionIndex}`}><strong>{option.label ?? String.fromCharCode(65 + optionIndex)}.</strong> <QuestionText text={option.text ?? ''} /></li>)}</ol>}
+            <div className="question-answer"><strong>Suggested answer</strong><p>{question.correct_answer || 'Not supplied'}</p>{question.explanation && <p>{question.explanation}</p>}{question.marking_scheme && <p><strong>Marking:</strong> {question.marking_scheme}</p>}</div>
+            <div className="question-meta"><span>{question.chapter || question.topic || 'Source aligned'}</span><span>Page {question.source_page ?? '—'}</span><span>{question.learning_objective || 'Learning objective unavailable'}</span></div>
+            <div className="question-review-bar flex-wrap"><span className={`status-pill status-${question.approval_status}`}>{question.approval_status.replace('_', ' ')}</span>{editable && <>
+              <div className="review-choice-group">{(['approved', 'rejected', 'pending'] as const).map(status => <button key={status} type="button" aria-pressed={decision === status} disabled={saving || editingId !== null} className={`review-choice ${decision === status ? `review-choice-${status === 'approved' ? 'approve' : status === 'rejected' ? 'reject' : 'pending'}` : ''}`} onClick={() => setDecisions(current => ({ ...current, [question.id]: status }))}>{status === 'approved' ? 'Approve' : status === 'rejected' ? 'Reject' : 'Keep pending'}</button>)}</div>
+              {editingId !== question.id && <button className="secondary-button" type="button" disabled={saving || editingId !== null} onClick={() => setEditingId(question.id)} aria-label={`Edit question ${index + 1}`}>Edit question</button>}
+              {question.approval_status === 'rejected' && decision === 'rejected' && <button type="button" className="review-choice review-choice-reject" onClick={() => void removeRejectedQuestion(question.id)} disabled={saving || editingId !== null} aria-label={`Remove rejected question ${index + 1}`}><Trash2 size={13} /> Remove</button>}
+            </>}</div>
+          </article>
+        </Fragment>
       })}</div>}
     </section>
   </div>

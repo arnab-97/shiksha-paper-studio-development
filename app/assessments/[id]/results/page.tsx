@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { GradingWorkspace } from './grading-workspace'
 import type { ResultAnalysis } from '@/lib/result-analysis'
+import { answerSheetPrefix, isStoredAnswerSheet } from '@/lib/answer-sheet'
 
 export const metadata = { title: 'Assessment review | shiksha.studio', description: 'Review submissions, save marks, and approve student learning reports.' }
 
@@ -19,8 +20,8 @@ export default async function AssessmentResultsPage({ params }: Props) {
   if (!assessment) notFound()
   const admin = createAdminClient()
   const [{ data: questions }, { data: attempts }, { data: messages }] = await Promise.all([
-    supabase.from('questions').select('id,question_text,question_type,correct_answer,marking_scheme,marks').eq('owner_id', user.id).eq('paper_id', assessment.paper_id).eq('approval_status', 'approved').order('created_at', { ascending: true }).order('id'),
-    supabase.from('student_attempts').select('id,student_id,status,score,submitted_at,focus_events').eq('assessment_id', id).order('submitted_at', { ascending: true }),
+    supabase.from('questions').select('id,question_text,question_type,correct_answer,marking_scheme,marks').eq('owner_id', user.id).eq('paper_id', assessment.paper_id).eq('approval_status', 'approved').order('source_position', { ascending: true, nullsFirst: false }).order('created_at').order('id'),
+    supabase.from('student_attempts').select('id,student_id,status,score,submitted_at,focus_events,answer_sheet_files').eq('assessment_id', id).order('submitted_at', { ascending: true }),
     admin.from('assessment_messages').select('id,student_id,sender_role,body,created_at').eq('assessment_id', id).eq('owner_id', user.id).order('created_at', { ascending: true }).limit(200),
   ])
   const studentIds = [...new Set((attempts ?? []).map(attempt => attempt.student_id))]
@@ -56,7 +57,13 @@ export default async function AssessmentResultsPage({ params }: Props) {
   }))
   const responsesByAttempt = new Map<string, typeof signedResponses>()
   for (const response of signedResponses) responsesByAttempt.set(response.attempt_id, [...(responsesByAttempt.get(response.attempt_id) ?? []), response])
-  const graderAttempts = (attempts ?? []).map(attempt => ({ ...attempt, student: studentById.get(attempt.student_id) ?? null, responses: responsesByAttempt.get(attempt.id) ?? [], messages: messagesByStudent.get(attempt.student_id) ?? [], resultReview: reviewByAttempt.get(attempt.id) ?? null }))
+  const graderAttempts = (attempts ?? []).map(({ answer_sheet_files, ...attempt }) => {
+    const student = studentById.get(attempt.student_id) ?? null
+    const prefix = answerSheetPrefix(user.id, id, attempt.student_id, attempt.id)
+    const files: unknown[] = student && ['submitted', 'evaluated'].includes(attempt.status) && Array.isArray(answer_sheet_files) ? answer_sheet_files : []
+    const answerSheets = files.filter(file => isStoredAnswerSheet(file, prefix)).map(file => ({ id: file.path.slice(prefix.length), name: file.fileName }))
+    return { ...attempt, student, answerSheets, responses: responsesByAttempt.get(attempt.id) ?? [], messages: messagesByStudent.get(attempt.student_id) ?? [], resultReview: reviewByAttempt.get(attempt.id) ?? null }
+  })
   const totalMarks = questions?.reduce((sum, question) => sum + Number(question.marks), 0) ?? 0
   const scoredAttempts = (attempts ?? []).filter(attempt => attempt.status === 'evaluated' && attempt.score !== null)
   const averageScore = scoredAttempts.length ? scoredAttempts.reduce((sum, attempt) => sum + Number(attempt.score), 0) / scoredAttempts.length : null

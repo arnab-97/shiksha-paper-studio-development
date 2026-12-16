@@ -19,6 +19,14 @@ const manualQuestionSchema = z.object({
 const reviewSchema = z.object({
   decisions: z.array(z.object({ id: z.string().uuid(), status: z.enum(['approved', 'rejected', 'pending']) })).min(1).max(200),
 }).refine(value => new Set(value.decisions.map(decision => decision.id)).size === value.decisions.length, { message: 'Question IDs must be unique.' })
+const editSchema = z.strictObject({
+  questionId: z.string().uuid(),
+  changes: z.strictObject({
+    question_text: z.string().trim().min(8).max(3000),
+    marks: z.number().min(0.01).max(100),
+    section_heading: z.string().trim().max(180),
+  }),
+})
 const deleteSchema = z.object({ questionId: z.string().uuid() })
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -84,28 +92,21 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Sign in required.' }, { status: 401 })
-  const parsed = reviewSchema.safeParse(await request.json().catch(() => null))
-  if (!parsed.success) return NextResponse.json({ error: 'Review decisions are invalid.' }, { status: 400 })
+  if (!z.string().uuid().safeParse(paperId).success) return NextResponse.json({ error: 'Paper not found.' }, { status: 404 })
+  const parsed = z.union([editSchema, reviewSchema]).safeParse(await request.json().catch(() => null))
+  if (!parsed.success) return NextResponse.json({ error: 'Check the question wording, marks, and section before saving.' }, { status: 400 })
 
-  const { data: existing, error: queryError } = await supabase.from('questions').select('id').eq('paper_id', paperId).eq('owner_id', user.id).in('id', parsed.data.decisions.map(decision => decision.id))
-  if (queryError) return NextResponse.json({ error: 'Questions could not be loaded.' }, { status: 500 })
-  if ((existing?.length ?? 0) !== parsed.data.decisions.length) return NextResponse.json({ error: 'One or more questions were not found.' }, { status: 404 })
-
-  const updates = await Promise.all(parsed.data.decisions.map(decision => supabase.from('questions').update({
-    approval_status: decision.status,
-    verification_status: decision.status === 'approved' ? 'verified' : 'requires_review',
-  }).eq('id', decision.id).eq('paper_id', paperId).eq('owner_id', user.id)))
-  if (updates.some(result => result.error)) return NextResponse.json({ error: 'Some review decisions could not be saved. Refresh and check each question.' }, { status: 500 })
-
-  const { data: allQuestions, error: stateError } = await supabase.from('questions').select('approval_status,marks').eq('paper_id', paperId).eq('owner_id', user.id)
-  if (stateError) return NextResponse.json({ error: 'Decisions were saved, but the paper state could not be updated.' }, { status: 500 })
-  const marksTotal = (allQuestions ?? []).reduce((total, question) => total + Number(question.marks), 0)
-  const allApproved = Boolean(allQuestions?.length) && allQuestions!.every(question => question.approval_status === 'approved')
-  const paperStatus = allApproved ? 'approved' : 'review'
-  const { error: paperError } = await supabase.from('question_papers').update({ status: paperStatus, question_count: allQuestions?.length ?? 0, total_marks: marksTotal, updated_at: new Date().toISOString() }).eq('id', paperId).eq('owner_id', user.id)
-  if (paperError) return NextResponse.json({ error: 'Review decisions were saved, but the paper state could not be updated.' }, { status: 500 })
-
-  return NextResponse.json({ saved: parsed.data.decisions.length, paperStatus, marksTotal, targetMarks: marksTotal, marksComplete: true })
+  const input = parsed.data
+  const { data, error } = await supabase.rpc('save_paper_question_review', {
+    p_paper_id: paperId,
+    p_question_id: 'questionId' in input ? input.questionId : null,
+    p_changes: 'changes' in input ? input.changes : null,
+    p_decisions: 'decisions' in input ? input.decisions : [],
+  })
+  if (data?.error === 'not_found') return NextResponse.json({ error: 'Paper or question not found.' }, { status: 404 })
+  if (data?.error === 'finalized') return NextResponse.json({ error: 'This paper is finalized and cannot be edited.' }, { status: 409 })
+  if (error || !data || data.error) return NextResponse.json({ error: 'The question review could not be saved.' }, { status: 500 })
+  return NextResponse.json(data)
 }
 
 export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {

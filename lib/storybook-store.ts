@@ -2,11 +2,10 @@ import 'server-only'
 import { cache } from 'react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getStudentSession } from '@/lib/student-session'
-import { currentStudentDay } from '@/lib/student-characters'
-import { IMAGE_LIMIT, TEXT_LIMIT, type StoryBook, snapshotSchema, type StorySnapshot } from './storybook-schema'
+import { creditUsageSchema, type StoryBook, snapshotSchema, type StorySnapshot } from './storybook-schema'
 
 export const noStore = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }
-export const bookCols = 'id,title,mode,pages,cover,revision,storyboard,brief_id,approved_brief_id,published_id,hidden'
+export const bookCols = 'id,title,mode,pages,cover,typography,revision,storyboard,brief_id,approved_brief_id,published_id,hidden'
 export const bookDb = createAdminClient
 export const artBucket = 'storybook-private'
 export const imagePath = (book: string, asset: string, thumb = false) => `${book}/${asset}${thumb ? '-thumb' : ''}.jpg`
@@ -27,10 +26,10 @@ export async function ownBook(bookId: string, studentId: string) {
   return data as StoryBook | null
 }
 export async function creditBalance(id: string) {
-  const { data, error } = await bookDb().from('storybook_requests').select('kind').eq('student_id', id).eq('credit_day', currentStudentDay()).neq('state', 'failed')
+  const { data, error } = await bookDb().rpc('storybook_credit_balance', { p_student: id })
   if (error) throw error
-  const images = data.filter(row => row.kind === 'image').length
-  return { text: Math.max(0, TEXT_LIMIT - (data.length - images)), images: Math.max(0, IMAGE_LIMIT - images) }
+  const usage = creditUsageSchema.parse(data)
+  return { text: Math.max(0, usage.textLimit - usage.textUsed), images: Math.max(0, usage.imageLimit - usage.imageUsed) }
 }
 export function reply(body: unknown, status = 200) { return Response.json(body, { status, headers: noStore }) }
 export class StoryError extends Error { constructor(message: string, readonly status = 400) { super(message) } }

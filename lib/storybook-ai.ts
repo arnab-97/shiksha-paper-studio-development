@@ -1,7 +1,9 @@
 import 'server-only'
 import { createCanvas, loadImage } from '@napi-rs/canvas'
 import { z } from 'zod'
-import { generateGeminiStructuredReply, GeminiRequestError, type GeminiPart } from './ai/gemini'
+import { createHash } from 'node:crypto'
+import { generateGeminiStructuredReply, GeminiRequestError, StorybookGeminiError, type GeminiPart } from './ai/gemini'
+import { draftEnvelope, draftMaterial, draftProsePrompt, parseDraftPage } from './storybook-draft-format'
 import { resolveStudentGeminiKey } from './ai/student-gemini'
 import { CharacterSketchError, requestGeneratedImage } from './character-sketch'
 import { capturePassage, storyNode } from './storybook-editor'
@@ -16,7 +18,9 @@ const requestSchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...requestBase, kind: z.literal('image'), target: z.union([uuid, z.literal('cover'), z.literal('preview')]), direction: z.string().trim().max(450), scene: z.number().int().min(0).max(11).optional() }),
 ])
 type Input = z.infer<typeof requestSchema>
-type Job = { id: string; book_id: string; student_id: string; kind: Input['kind']; state: string; payload: { input: Input; briefId?: string; brief?: StoryBrief; parts?: string[]; artText?: string }; result: unknown }
+type Job = { id: string; book_id: string; student_id: string; kind: Input['kind']; state: string; payload: { input: Input; draftVersion?: number; briefId?: string; brief?: StoryBrief; parts?: string[]; artText?: string }; result: unknown }
+const draftResultSchema = z.object({ attempt: z.number().int().nonnegative().optional(), message: z.string().nullish(), retryAt: z.string().nullish(), resume: z.boolean().optional(), uncertain: z.boolean().optional(), start: z.number().optional(), end: z.number().optional() })
+const currentDraftResult = (result: unknown) => draftResultSchema.safeParse(result).data ?? {}
 const progressSchema = z.object({ attempt: z.literal(1).optional(), ready: z.number().optional(), total: z.number().optional() })
 const jobProgress = (result: unknown) => progressSchema.safeParse(result).data ?? {}
 const verdict = z.discriminatedUnion('allowed', [z.strictObject({ allowed: z.literal(true) }), z.strictObject({ allowed: z.literal(false) })])
@@ -28,7 +32,7 @@ function protect(value: string) { if (contact.test(value)) throw rejected() }
 async function structured<T>(owner: string, instruction: string, input: unknown, schema: z.ZodType<T>, tokens = 3200, images: GeminiPart[] = []): Promise<T> {
   const key = await resolveStudentGeminiKey(bookDb(), owner)
   if (!key) throw new StoryError('AI is not configured. You can keep writing without it.', 503)
-  return generateGeminiStructuredReply({ apiKey: key, systemInstruction: `${schoolRules} ${instruction} Return exactly the described JSON, not Markdown.`, turns: [{ role: 'user', parts: [{ text: JSON.stringify(input) }, ...images] }], options: { maxOutputTokens: tokens, temperature: 0.35 } }, value => schema.safeParse(value).data)
+  return generateGeminiStructuredReply({ apiKey: key, systemInstruction: `${schoolRules} ${instruction} Return exactly the described JSON, not Markdown.`, turns: [{ role: 'user', parts: [{ text: JSON.stringify(input) }, ...images] }], options: { maxOutputTokens: tokens, temperature: 0.35, ...(tokens >= 6000 ? { timeoutMs: 48_000 } : {}) } }, value => schema.safeParse(value).data)
 }
 async function check(owner: string, content: unknown, images: GeminiPart[] = []) {
   const text = JSON.stringify(content)
@@ -85,6 +89,7 @@ export async function admitJob(student: StoryStudent, book: StoryBook, raw: unkn
   }
   if (input.kind === 'draft') {
     if (book.mode !== 'guided' || book.brief_id !== input.briefId || !book.storyboard || book.pages.length) throw new StoryError('Approve the current storyboard before writing a first draft. Existing pages won’t be overwritten.', 409)
+    payload.draftVersion = 2
     payload.briefId = input.briefId
     payload.brief = briefSchema.parse(book.storyboard)
   }
@@ -146,7 +151,7 @@ export async function executeShortJob(id: string, bookId: string, studentId: str
       return finish(job, 'done', draft)
     }
     if (input.kind === 'storyboard') {
-      const brief = await structured(student.owner_id, `Plan a picture book but do not write story prose. Return {"language":"language name","premise":"short premise","characters":["name, traits and visual details"],"setting":"short setting","beginning":"opening","middle":"middle","ending":"ending","style":"compact visual guide","cover":"cover illustration direction","scenes":[{"beat":"what happens","art":"illustration direction"}]}. Use exactly ${input.idea.count} scenes, 1 to 6 characters, and keep each field under 420 characters.`, { ...input.idea, revision: input.revise, previous: job.payload.brief }, briefSchema.refine(brief => brief.scenes.length === input.idea.count), 5500)
+      const brief = await structured(student.owner_id, `Plan a picture book but do not write story prose. Return {"language":"language name","tone":"short description of the narrative voice","premise":"short premise","characters":["name, traits and visual details"],"setting":"short setting","beginning":"opening","middle":"middle","ending":"ending","style":"compact visual guide","cover":"cover illustration direction","scenes":[{"beat":"what happens","art":"illustration direction"}]}. Use exactly ${input.idea.count} scenes, 1 to 6 characters, and keep each field under 420 characters.`, { ...input.idea, revision: input.revise, previous: job.payload.brief }, briefSchema.refine(brief => brief.scenes.length === input.idea.count), 5500)
       await check(student.owner_id, brief)
       return finish(job, 'done', { brief })
     }
@@ -255,6 +260,159 @@ export async function closeDraft(id: string, book: string, student: string) {
   const { generated, uncertain, result } = await draftProgress(job)
   if (await studentById(student)) await syncDraftPages(job, generated)
   await finish(job, uncertain ? 'uncertain' : result.ready ? 'done' : 'failed', result)
+}
+
+const checkpointResult = z.object({ page: pageSchema, continuity: z.string().max(650) })
+const draftTable = 'storybook_draft_pages'
+const retryableQuota = (error: unknown) => error instanceof StorybookGeminiError && ['temporary-quota', 'model-capacity'].includes(error.kind)
+const draftGuard = (job: Job, book: StoryBook | null) => book && book.brief_id === job.payload.briefId && book.approved_brief_id === job.payload.briefId
+const draftJob = (job: Job | null, attempt: number): job is Job & { payload: { brief: StoryBrief } } => !!job && job.kind === 'draft' && job.payload.draftVersion === 2 && !!job.payload.brief && (currentDraftResult(job.result).attempt ?? 0) === attempt
+
+function stablePageId(request: string, index: number) {
+  const hex = createHash('sha256').update(`storybook:${request}:${index}`).digest('hex')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`
+}
+
+async function checkpoints(id: string) {
+  const { data, error } = await bookDb().from(draftTable).select('page_index,state,result,attached').eq('request_id', id).order('page_index')
+  if (error) throw error
+  return data
+}
+
+export async function attachVersionedDraft(id: string, book: string, student: string, revision?: number) {
+  const { data, error } = await bookDb().rpc('storybook_attach_draft', { p_request: id, p_book: book, p_student: student, ...(revision === undefined ? {} : { p_review_revision: revision }) })
+  if (error) throw error
+  return data === true
+}
+
+async function versionedProgress(job: Job) {
+  const rows = await checkpoints(job.id)
+  const ready = rows.filter(row => row.state === 'ready')
+  let contiguous = 0
+  while (ready[contiguous]?.page_index === contiguous) contiguous++
+  const total = job.payload.brief?.scenes.length ?? 0
+  return { ...currentDraftResult(job.result), total, ready: ready.length, saved: ready.filter(row => row.attached).length, review: ready.slice(0, contiguous).filter(row => !row.attached).length }
+}
+
+export async function openVersionedDraft(id: string, bookId: string, studentId: string, attempt: number) {
+  const job = await getJob(id, bookId, studentId)
+  if (!draftJob(job, attempt) || job.state !== 'queued' || !(await claim(job))) return false
+  const student = await studentById(studentId)
+  const book = student && await ownBook(bookId, studentId)
+  if (!book || !student) { await finish(job, 'failed'); return false }
+  if (attempt > 0) {
+    if (draftGuard(job, book)) return true
+    await finish(job, 'done', { ...await versionedProgress(job), resume: false })
+    return false
+  }
+  const { data, error } = await bookDb().from('storybook_books').update({ approved_brief_id: job.payload.briefId }).eq('id', bookId).eq('student_id', studentId).eq('brief_id', job.payload.briefId).eq('revision', job.payload.input.revision).select('id').maybeSingle()
+  if (error) throw error
+  if (!data) { await finish(job, 'failed', { message: 'The approved storyboard changed. Review the current version before writing.' }); return false }
+  return true
+}
+
+type DraftMove = { next: 'advance' | 'wait' | 'stop'; delay?: number }
+const stopDraft: DraftMove = { next: 'stop' }
+export async function writeVersionedDraft(id: string, bookId: string, studentId: string, attempt: number, backsOff: boolean): Promise<DraftMove> {
+  const job = await getJob(id, bookId, studentId)
+  if (!draftJob(job, attempt) || job.state !== 'processing') return stopDraft
+  const student = await studentById(studentId)
+  const book = student && await ownBook(bookId, studentId)
+  if (!student || !draftGuard(job, book)) {
+    await finish(job, 'processing', { ...await versionedProgress(job), message: 'The approved storyboard changed or is no longer available.', resume: false }, false)
+    return stopDraft
+  }
+
+  const rows = await checkpoints(id)
+  const count = job.payload.brief.scenes.length
+  const byPage = new Map(rows.map(row => [row.page_index, row]))
+  const first = job.payload.brief.scenes.findIndex((_, index) => byPage.get(index)?.state !== 'ready')
+  if (first < 0) return stopDraft
+  const row = byPage.get(first)
+  if (row?.state === 'calling' || row?.state === 'blocked') return stopDraft
+  const candidate = row?.state === 'candidate'
+  const indices = !row && first + 1 < count && !byPage.has(first + 1) ? [first, first + 1] : [first]
+  const progress = await versionedProgress(job)
+  await finish(job, 'processing', { ...progress, message: null, retryAt: null, resume: false, start: first + 1, end: indices.at(-1)! + 1 }, false)
+  const db = bookDb()
+  const save = async (index: number, state: string, result: unknown = null) => {
+    const { error } = await db.from(draftTable).update({ state, result }).eq('request_id', id).eq('page_index', index)
+    if (error) throw error
+  }
+  const needRepair = async (index: number) => {
+    if (row?.state !== 'repair' && row?.result?.repair !== true) { await save(index, 'repair', { repair: true }); return }
+    await save(index, 'blocked')
+  }
+  if (!candidate) {
+    if (row) await save(first, 'calling', { repair: row.state === 'repair' || row.result?.repair === true })
+    else {
+      const { error } = await db.from(draftTable).insert(indices.map(page_index => ({ request_id: id, page_index, state: 'calling' })))
+      if (error?.code === '23505') return stopDraft
+      if (error) throw error
+    }
+  }
+  try {
+    if (candidate) {
+      const content = checkpointResult.parse(row.result)
+      await check(student.owner_id, { prose: plainText(content.page.doc), continuity: content.continuity })
+      if ((await studentById(studentId))?.owner_id !== student.owner_id) throw new StoryError('The student account is no longer available.', 403)
+      await save(first, 'ready', content)
+      await attachVersionedDraft(id, bookId, studentId)
+    } else {
+      const prior = rows.filter(item => item.page_index < first && item.state === 'ready').map(item => checkpointResult.parse(item.result))
+      const material = draftMaterial(job.payload.brief, indices, prior.map(item => item.continuity), prior.length ? plainText(prior.at(-1)!.page.doc) : '')
+      const output = await structured(student.owner_id, draftProsePrompt, material, draftEnvelope.refine(value => value.pages.length <= indices.length), 6500)
+      for (const [offset, index] of indices.entries()) {
+        const content = parseDraftPage(output.pages[offset], stablePageId(id, index), index, job.payload.brief.language)
+        if (content) await save(index, 'candidate', content)
+        else await needRepair(index)
+      }
+    }
+    await finish(job, 'processing', { ...await versionedProgress(job), message: null, retryAt: null, resume: false }, false)
+    return { next: 'advance' }
+  } catch (error) {
+    const kind = error instanceof StorybookGeminiError ? error.kind : null
+    if (!candidate && (kind === 'invalid' || kind === 'truncated')) {
+      for (const index of indices) await needRepair(index)
+      return { next: 'advance' }
+    }
+    const unknown = error instanceof StorybookGeminiError ? kind === 'unknown' : !(error instanceof StoryError)
+    const refused = error instanceof StoryError && error.status < 500 || kind === 'refused'
+    if (!unknown && !candidate) for (const index of indices) await save(index, refused ? 'blocked' : 'retry', { repair: row?.state === 'repair' || row?.result?.repair === true })
+    if (refused && candidate) await save(first, 'blocked')
+    const pause = retryableQuota(error) || kind === 'daily-quota' || kind === 'configuration' || kind === 'unavailable' || candidate && (kind === 'invalid' || kind === 'truncated') || error instanceof StoryError && error.status === 503
+    const providerHint = error instanceof StorybookGeminiError ? error.retryAfterMs : undefined
+    const delay = Math.max(providerHint ?? 0, kind === 'daily-quota' ? 60_000 : 3_000)
+    const auto = backsOff && !unknown && (retryableQuota(error) || candidate && (kind === 'invalid' || kind === 'truncated')) && delay <= 30_000
+    await finish(job, 'processing', { ...await versionedProgress(job), message: failureMessage(error), retryAt: pause ? new Date(Date.now() + delay).toISOString() : null, resume: pause && attempt < 5, uncertain: unknown }, false)
+    return auto ? { next: 'wait', delay } : stopDraft
+  }
+}
+
+export async function settleVersionedDraft(id: string, book: string, student: string, attempt: number) {
+  const job = await getJob(id, book, student)
+  if (!draftJob(job, attempt) || job.state !== 'processing') return
+  if (await studentById(student)) await attachVersionedDraft(id, book, student)
+  const result = await versionedProgress(job)
+  const rows = await checkpoints(id)
+  const uncertain = result.uncertain || rows.some(row => row.state === 'calling')
+  const complete = result.ready === result.total
+  const blocked = rows.some(row => row.state === 'blocked')
+  const currentBook = await ownBook(book, student)
+  const resume = !complete && !uncertain && !blocked && !!draftGuard(job, currentBook) && (result.resume ?? attempt < 5) && (result.resume || !result.message)
+  const message = complete ? null : result.message || (uncertain ? 'The provider didn’t confirm the next result. No duplicate call was sent.' : blocked ? 'A page couldn’t be completed safely or with enough prose. You can finish it by hand.' : 'Drafting paused. Your saved work is safe.')
+  await finish(job, uncertain ? 'uncertain' : result.ready ? 'done' : 'failed', { ...result, resume: !!resume, message })
+}
+
+export async function recoverVersionedDraft(id: string, book: string, student: string, stale: boolean) {
+  const job = await getJob(id, book, student)
+  if (!job || job.payload.draftVersion !== 2) return null
+  const attempt = currentDraftResult(job.result).attempt ?? 0
+  if (stale && job.state === 'processing') await settleVersionedDraft(id, book, student, attempt)
+  const updated = stale ? await getJob(id, book, student) ?? job : job
+  let result = await versionedProgress(updated)
+  if (result.review && updated.state !== 'queued' && updated.state !== 'processing' && await attachVersionedDraft(id, book, student)) result = await versionedProgress(updated)
+  return { state: updated.state, result }
 }
 
 export async function executeImage(id: string, bookId: string, studentId: string) {

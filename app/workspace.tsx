@@ -15,6 +15,7 @@ import { AssessmentManagement } from './assessment-management'
 import { SharedResourcesManager, type SharedResource } from './shared-resources-manager'
 import { CharacterStudioManagement } from './character-studio-management'
 import { StorybookModeration } from './storybook-moderation'
+import { StorybookRosterCredits } from './storybook-roster-credits'
 
 type Paper = { id: string; title: string; subject: string; class_level: number; total_marks: number; status: string; question_count: number; created_at: string }
 type Textbook = { id: string; title: string; subject: string; class_level: number; status: string; page_count: number; created_at: string }
@@ -213,7 +214,7 @@ function StudentRoster({ students, studentsCount }: { students: Student[]; stude
     </form>
     {students.length ? <div className="paper-table-wrap"><table className="paper-table student-table"><thead><tr><th>Student</th><th>Student ID</th><th>Class</th><th>Status</th><th>Credentials</th><th>Access</th><th>Manage</th></tr></thead><tbody>{students.map(student => <tr key={student.id}><td><div className="paper-name"><span className="paper-file-icon"><GraduationCap size={16} /></span><div><strong>{student.full_name}</strong><small>{student.email || 'No email provided'}</small></div></div></td><td>{student.student_id}</td><td>Class {student.class_level} · {student.section}</td><td><span className={`status-pill ${student.is_active ? 'status-approved' : 'status-draft'}`}>{student.is_active ? 'Active' : 'Inactive'}</span></td><td><PasswordResetForm student={student} /></td><td><form action={setStudentActive}><input type="hidden" name="id" value={student.id} /><input type="hidden" name="is_active" value={String(!student.is_active)} /><button className="secondary-button student-toggle" type="submit">{student.is_active ? 'Deactivate' : 'Activate'}</button></form></td><td><StudentManagementActions student={student} /></td></tr>)}</tbody></table></div> : <div className="module-empty roster-empty"><span className="empty-icon"><Users size={20} /></span><h3>Your roster starts with the first student</h3><p>Add a student above. A strong random password is generated and shown only once.</p></div>}
     <p className="roster-security-note"><ShieldCheck size={15} /> Student passwords are salted and hashed before storage. Never share credentials over public channels.</p>
-  </section></div>
+  </section><StorybookRosterCredits students={students} /></div>
 }
 
 function SectionContent({ active, papers, paperLibrary, paperLibraryCount, paperLibraryError, paperPage, paperPageCount, paperQuery, paperClass, paperStatus, approvedPapers, textbooks, students, studentsCount, assessmentsCount, assessments, sharedResources, onCreate }: { active: string; papers: Paper[]; paperLibrary: Paper[]; paperLibraryCount: number; paperLibraryError: boolean; paperPage: number; paperPageCount: number; paperQuery: string; paperClass: string; paperStatus: string; approvedPapers: { id: string; title: string; class_level: number; status: string }[]; textbooks: Textbook[]; students: Student[]; studentsCount: number; assessmentsCount: number; assessments: Assessment[]; sharedResources: SharedResource[]; onCreate: () => void }) {

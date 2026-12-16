@@ -5,12 +5,13 @@ import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import { Bold, Italic, List, ListOrdered, Quote, Redo2, Sparkles, Underline, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { applyPassage, capturePassage, storyExtensions } from '@/lib/storybook-editor'
-import { documentSchema, type StoryPage } from '@/lib/storybook-schema'
+import { documentSchema, type StoryPage, type StorySnapshot } from '@/lib/storybook-schema'
 import { StoryDialog } from './story-controls'
+import { StoryPageLayout } from './story-page-layout'
 
 export type PassageRequest = { pageId: string; from: number; to: number; slice: string; instruction: string }
 type Passage = Omit<PassageRequest, 'instruction'> & { original: string[]; doc: string; revision?: number; replacement?: string[] }
-type EditorProps = { page: StoryPage; index: number; update: (doc: StoryPage['doc']) => void; unavailable: boolean; suggest: (selection: PassageRequest) => Promise<{ replacement: string[]; revision: number }>; isCurrent: (revision: number) => boolean }
+type EditorProps = { page: StoryPage; index: number; typography?: StorySnapshot['typography']; source?: string; update: (doc: StoryPage['doc']) => void; unavailable: boolean; suggest: (selection: PassageRequest) => Promise<{ replacement: string[]; revision: number }>; isCurrent: (revision: number) => boolean }
 
 export function StoryPageEditor(props: EditorProps) {
   const editor = useEditor({
@@ -25,7 +26,7 @@ export function StoryPageEditor(props: EditorProps) {
   return <MountedStoryPageEditor {...props} editor={editor} />
 }
 
-function MountedStoryPageEditor({ editor, page, index, unavailable, suggest, isCurrent }: EditorProps & { editor: Editor }) {
+function MountedStoryPageEditor({ editor, page, index, typography, source, unavailable, suggest, isCurrent }: EditorProps & { editor: Editor }) {
   const [passage, setPassage] = useState<Passage | null>(null)
   const [instruction, setInstruction] = useState('')
   const [error, setError] = useState('')
@@ -68,7 +69,7 @@ function MountedStoryPageEditor({ editor, page, index, unavailable, suggest, isC
     <div className="story-format" role="group" aria-label="Text formatting">
       {actions.map(({ name, icon: Icon, active, disabled, run }) => <button key={name} type="button" className="story-icon-button" aria-label={name} aria-pressed={active} title={name} disabled={disabled} onMouseDown={event => event.preventDefault()} onClick={run}>{Icon ? <Icon size={17} aria-hidden="true" /> : <b aria-hidden="true">H</b>}</button>)}
     </div>
-    <div className="story-paper story-writer-paper"><span className="story-page-label">PAGE {String(index + 1).padStart(2, '0')}</span><EditorContent editor={editor} /><footer className="story-page-number">{index + 1}</footer></div>
+    <StoryPageLayout page={page} number={index + 1} typography={typography} source={source} editing><EditorContent editor={editor} /></StoryPageLayout>
     <div className="story-selection-bar"><button className="portal-button portal-button-secondary" disabled={!state.selected || unavailable} onMouseDown={event => event.preventDefault()} onClick={open}><Sparkles size={16} aria-hidden="true" /> Edit selected text</button><p>{unavailable ? 'Text credits are unavailable. You can still write.' : 'Highlight a passage to ask for a suggestion.'}</p></div>
     {passage && <StoryDialog title="Edit selected text" onClose={() => { if (!busy) setPassage(null) }}>
       <div className="story-suggestion"><strong>Original</strong>{passage.original.map((text, i) => <p key={i}>{text}</p>)}</div>

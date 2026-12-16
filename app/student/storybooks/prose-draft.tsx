@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import useSWR from 'swr'
 import { Feather, LoaderCircle } from 'lucide-react'
 import { proseInput, proseRangeLabel, proseRanges, type ProseDraft, type ProseEvent, type ProseInput, type ProseReason } from '@/lib/storybook-prose-format'
@@ -14,6 +14,37 @@ const pauseMessages: Record<ProseReason, string> = {
   empty: 'The AI didn’t return any story text. No text credit was used.',
   safety: 'The AI stopped for a school safety check. Review your idea or continue by hand.',
   unavailable: 'The AI service is unavailable right now. Try again later or keep writing by hand.',
+}
+
+function useProseReveal(text: string, writing: boolean) {
+  const [displayed, setDisplayed] = useState(text)
+  const revealed = useRef(text)
+
+  useEffect(() => {
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const show = (value: string) => { revealed.current = value; setDisplayed(value) }
+    if (!writing || motion.matches || !text.startsWith(revealed.current)) { show(text); return }
+    let frame = 0
+    let last = 0
+    function tick(time: number) {
+      if (motion.matches) { show(text); return }
+      if (time - last >= 32) {
+        last = time
+        let end = revealed.current.length
+        let step = Math.max(2, Math.ceil((text.length - end) / 24))
+        for (const character of text.slice(end)) {
+          end += character.length
+          if (--step === 0) break
+        }
+        show(text.slice(0, end))
+      }
+      if (revealed.current.length < text.length) frame = requestAnimationFrame(tick)
+    }
+    if (revealed.current.length < text.length) frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [text, writing])
+
+  return writing && text.startsWith(displayed) ? displayed : text
 }
 
 type Props = {
@@ -43,6 +74,7 @@ export function ProseDraftPanel({ endpoint, idea, language = '', tone = '', lega
   const draft = live ?? data?.draft
   const input = { idea, language, tone, range: -1, ...draft?.input, ...edited }
   const writing = working || draft?.state === 'writing'
+  const visibleText = useProseReveal(draft?.text ?? '', draft?.state === 'writing')
   const canEdit = !!data && !writing && !draft?.text && !legacyActive
   const range = draft ? proseRanges[draft.input.range] : null
   const update = <K extends keyof ProseInput>(field: K, value: ProseInput[K]) => setEdited(current => ({ ...current, [field]: value }))
@@ -127,7 +159,7 @@ export function ProseDraftPanel({ endpoint, idea, language = '', tone = '', lega
         <strong role="status">{writing ? 'AI is writing…' : draft?.state === 'ready' ? 'Story ready' : 'Story saved · paused'}</strong>
         {range && <span>{draft?.count ?? 0} words · Target {proseRangeLabel(range)}</span>}
       </div>
-      {draft?.text ? <div className="story-prose-transcript font-serif" aria-label="Generated story text" dir="auto">{draft.text}</div> : <p>Waiting for the first words…</p>}
+      {draft?.text ? <div className="story-prose-transcript font-serif" role="region" aria-label="Generated story text" dir="auto">{visibleText}{draft.state === 'writing' && <span className="story-prose-caret" aria-hidden="true" />}</div> : <p>Waiting for the first words…</p>}
     </div>}
     {!writing && draft?.reason && <p role="status">{pauseMessages[draft.reason]}</p>}
     {error && <p className="story-error" role="alert">{error}</p>}

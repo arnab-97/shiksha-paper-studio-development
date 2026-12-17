@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { BookOpen, BookOpenCheck, ClipboardList, FolderOpen, LogOut, NotebookPen } from 'lucide-react'
+import { isChristmasSeason } from './christmas-season'
 import { StudentAvatarImage } from './student-avatar-image'
 
 type PortalSection = 'assessments' | 'resources' | 'results' | 'chat' | 'characters' | 'typing' | 'profile' | 'storybooks'
@@ -11,9 +12,9 @@ const PORTAL_SECTIONS = [
   { id: 'storybooks', label: 'Storybooks', href: '/student/storybooks', icon: BookOpen },
 ] as const
 
-export function StudentPortalHeader({ studentName, current, avatarUpdatedAt }: { studentName: string; current: PortalSection; avatarUpdatedAt?: string | null }) {
+export function StudentPortalHeader({ studentName, current, avatarUpdatedAt, christmas = isChristmasSeason(new Date()) }: { studentName: string; current: PortalSection; avatarUpdatedAt?: string | null; christmas?: boolean }) {
   return (
-    <header className="portal-header">
+    <header className="portal-header" data-season={christmas ? 'christmas' : undefined}>
       <a href="#student-main" className="portal-skip-link portal-button">Skip to content</a>
       <div className="portal-header-inner">
         <Link href="/student/assessments" className="brand-lockup portal-brand">

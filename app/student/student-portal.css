@@ -1704,6 +1704,62 @@
 .desk-tool-links a svg:first-child { color: var(--sp-brand); }
 .desk-tool-links a svg:last-child { margin-inline-start: auto; }
 
+.student-surface :is(.desk-hero, .portal-header)[data-season='christmas'] {
+  --christmas-pine: #15372d;
+  --christmas-ink: #0e251f;
+  --christmas-ivory: #fff4e0;
+  --christmas-brass: #f0cb83;
+  --christmas-cranberry: #80323d;
+}
+
+@media (prefers-color-scheme: dark) {
+  .student-surface .desk-hero[data-season='christmas'] { --christmas-pine: var(--christmas-ink); }
+}
+
+@media screen {
+  .portal-header[data-season='christmas']::after {
+    position: absolute;
+    inset: auto 0 -1px;
+    height: 2px;
+    background: linear-gradient(90deg, var(--christmas-pine) 0 47%, var(--christmas-brass) 47% 53%, var(--christmas-pine) 53%);
+    pointer-events: none;
+    content: '';
+  }
+}
+
+.desk-hero[data-season='christmas'] {
+  border-color: color-mix(in srgb, var(--christmas-pine) 72%, var(--christmas-brass));
+  background: var(--christmas-pine);
+  color: var(--christmas-ivory);
+}
+.desk-hero[data-season='christmas']::before { content: none; }
+.desk-hero[data-season='christmas'] .desk-hero-copy { animation: none; }
+.desk-hero[data-season='christmas'] .studio-kicker {
+  display: inline-flex;
+  max-width: 100%;
+  padding: 5px 10px;
+  border-radius: 100vmax;
+  background: var(--christmas-cranberry);
+  color: var(--christmas-ivory);
+  font-size: 14px;
+  letter-spacing: .025em;
+  line-height: 1.4;
+}
+.desk-hero[data-season='christmas'] .studio-kicker::before {
+  flex-basis: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  background: var(--christmas-brass);
+}
+.desk-hero[data-season='christmas'] :is(.desk-hero-title, .desk-greeting) { color: var(--christmas-ivory); }
+.desk-hero[data-season='christmas'] .desk-hero-title em { color: var(--christmas-brass); }
+.desk-hero[data-season='christmas'] .desk-intro { color: color-mix(in srgb, var(--christmas-ivory) 88%, var(--christmas-pine)); }
+.desk-hero[data-season='christmas'] .desk-cta { border-color: var(--christmas-brass); background: var(--christmas-brass); color: var(--christmas-ink); transition: none; }
+.desk-hero[data-season='christmas'] .desk-cta:hover { transform: none; border-color: var(--christmas-ivory); background: var(--christmas-ivory); }
+.student-surface .desk-hero[data-season='christmas'] .desk-cta:focus-visible { outline-color: var(--christmas-brass); }
+.desk-christmas-art { position: relative; pointer-events: none; }
+.desk-christmas-art img { object-fit: contain; mask-image: radial-gradient(ellipse closest-side, black 72%, transparent 100%); }
+
 @media (min-width: 540px) {
   .desk-hero { grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); min-height: 273px; }
   .desk-hero-copy { align-self: center; padding-right: 0; padding-bottom: clamp(22px, 4.2vw, 52px); }

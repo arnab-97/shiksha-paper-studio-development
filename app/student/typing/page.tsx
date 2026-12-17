@@ -27,12 +27,9 @@ export default async function StudentTypingPage() {
       <StudentPortalHeader studentName={student.full_name} current="typing" />
       <main id="student-main" tabIndex={-1} className="portal-container typing-container">
         <header className="typing-hero">
-          <div>
-            <p className="typing-kicker">STUDENT WORKSPACE</p>
-            <h1 className="font-serif text-balance">Typing <em>practice.</em></h1>
-            <p>Build a steady rhythm, one careful word at a time. Your results stay on this page and are not saved.</p>
-          </div>
-          <div className="typing-hero-note"><span>Accuracy first</span><strong>Speed comes with practice.</strong></div>
+          <p className="typing-kicker">STUDENT WORKSPACE</p>
+          <h1 className="font-serif text-balance">Typing <em>practice.</em></h1>
+          <p>Get comfortable with the keyboard at your own pace. Your results are not saved.</p>
         </header>
         <TypingGame />
       </main>

@@ -1878,15 +1878,12 @@
 
 .character-feature-paused { margin: 0; padding: 10px 12px; border: 1px solid var(--sp-line); border-radius: 9px; background: var(--sp-brand-soft); color: var(--sp-brand-hover); font-size: 14px; line-height: 1.5; }
 
-.typing-container { padding-top: clamp(24px, 5vw, 58px); }
-.typing-hero { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 28px; margin-bottom: 24px; }
-.typing-hero > div:first-child { flex: 1 1 350px; }
-.typing-kicker, .typing-overline { margin: 0; color: var(--sp-brand); font-size: 13px; font-weight: 700; letter-spacing: .08em; }
-.typing-hero h1 { margin: 7px 0; color: var(--sp-ink); font-size: clamp(38px, 6vw, 64px); font-weight: 540; letter-spacing: -.04em; line-height: 1.05; }
+.typing-container { padding-top: clamp(22px, 4vw, 38px); }
+.typing-hero { margin-bottom: 20px; }
+.typing-kicker, .typing-overline { margin: 0; color: var(--sp-brand); font-size: .875rem; font-weight: 700; letter-spacing: .08em; }
+.typing-hero h1 { margin: 5px 0; color: var(--sp-ink); font-size: clamp(36px, 5vw, 54px); font-weight: 540; letter-spacing: -.04em; line-height: 1.05; }
 .typing-hero h1 em { color: var(--sp-brand); font-weight: 450; }
 .typing-hero p:not(.typing-kicker) { max-width: 54ch; margin: 0; color: var(--sp-body); font-size: 15px; line-height: 1.55; }
-.typing-hero-note { display: flex; flex-direction: column; gap: 4px; min-width: 210px; padding: 12px 15px; border: 1px solid var(--sp-line); border-radius: 12px; background: var(--sp-surface); color: var(--sp-body); font-size: 13px; }
-.typing-hero-note strong { color: var(--sp-ink); font-size: 15px; }
 .typing-workspace { display: grid; gap: 16px; align-items: start; }
 .typing-game-card, .typing-score-panel { min-width: 0; padding: clamp(15px, 3vw, 24px); border: 1px solid var(--sp-line); border-radius: 15px; background: var(--sp-surface); }
 .typing-game-card { display: flex; flex-direction: column; gap: 16px; }
@@ -1902,15 +1899,19 @@
 .typing-progress { display: flex; align-items: center; gap: 10px; color: var(--sp-body); font-size: 12px; font-variant-numeric: tabular-nums; }
 .typing-progress-track { height: 7px; flex: 1; overflow: hidden; border-radius: 999px; background: var(--sp-brand-soft); }
 .typing-progress-track span { display: block; height: 100%; border-radius: inherit; background: var(--sp-brand); transition: width .12s ease; }
-.typing-passage { min-height: 138px; padding: 18px; border: 1px solid var(--sp-line); border-radius: 11px; background: var(--sp-canvas); }
-.typing-passage-text { margin: 0; color: var(--sp-muted); font-size: clamp(17px, 2.3vw, 20px); line-height: 1.9; overflow-wrap: anywhere; white-space: pre-wrap; }
+.typing-passage { padding: 18px; border: 1px solid var(--sp-line); border-radius: 11px; background: var(--sp-canvas); }
+.typing-passage-text { margin: 0; color: var(--sp-body); font-size: clamp(17px, 2.3vw, 20px); line-height: 1.65; overflow-wrap: anywhere; white-space: pre-wrap; }
 .typing-character.is-correct { color: var(--sp-brand-hover); }
-.typing-character.is-incorrect { border-radius: 3px; background: var(--sp-danger); color: var(--sp-button-ink); }
+.typing-character.is-incorrect { border-radius: 3px; background: var(--sp-danger); color: var(--sp-button-ink); text-decoration: underline; text-decoration-thickness: 2px; }
 .typing-character.is-current { border-radius: 3px; background: var(--sp-brand-soft); box-shadow: inset 0 -2px var(--sp-brand); color: var(--sp-ink); }
-.typing-input { width: 100%; min-height: 112px; resize: vertical; padding: 12px 14px; border: 1px solid var(--sp-control-line); border-radius: 10px; background: var(--sp-surface); color: var(--sp-ink); font-size: 15px; line-height: 1.7; }
+.typing-entry { display: flex; flex-direction: column; gap: 8px; }
+.typing-entry-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; color: var(--sp-body); font-size: 14px; }
+.typing-entry-heading label { color: var(--sp-ink); font-weight: 650; }
+.typing-entry-heading kbd { padding: 2px 6px; border: 1px solid var(--sp-line); border-radius: 5px; background: var(--sp-canvas); color: var(--sp-ink); }
+.typing-input { width: 100%; min-height: 74px; resize: vertical; padding: 10px 12px; border: 1px solid var(--sp-control-line); border-radius: 10px; background: var(--sp-surface); color: var(--sp-ink); font-size: 16px; line-height: 1.6; }
 .typing-input::placeholder { color: var(--sp-muted); opacity: 1; }
 .typing-input:read-only { background: var(--sp-canvas); }
-.typing-input-help { margin: -8px 0 0; color: var(--sp-body); font-size: 13px; line-height: 1.5; }
+.typing-input-help { margin: 0; color: var(--sp-body); font-size: 14px; line-height: 1.5; }
 .typing-result { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 9px; background: var(--sp-brand-soft); color: var(--sp-brand-hover); }
 .typing-result svg { flex: none; margin-top: 2px; }
 .typing-result p { margin: 0; font-size: 14px; line-height: 1.5; }
@@ -1939,7 +1940,6 @@
   .typing-actions .portal-button { width: 100%; }
   .typing-actions { align-items: stretch; }
   .typing-passage { padding: 14px; }
-  .typing-hero-note { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .typing-progress-track span { transition: none; }

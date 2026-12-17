@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, Check, Clock3, Keyboard, RotateCcw, Target } from 'lucide-react'
 
 type Level = 'warm-up' | 'steady' | 'challenge'
-type Phase = 'ready' | 'running' | 'finished'
+type Phase = 'ready' | 'armed' | 'running' | 'finished'
 
 type Passage = { label: string; text: string }
 
@@ -43,11 +43,11 @@ export function TypingGame() {
   const [duration, setDuration] = useState(60)
   const [phase, setPhase] = useState<Phase>('ready')
   const [typed, setTyped] = useState('')
-  const [secondsLeft, setSecondsLeft] = useState(60)
   const [startedAt, setStartedAt] = useState<number | null>(null)
-  const [endedAt, setEndedAt] = useState<number | null>(null)
   const [clockNow, setClockNow] = useState(0)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const resultRef = useRef<HTMLDivElement>(null)
+  const focusResult = useRef(false)
 
   const passage = passages[level][passageIndex]
   const target = Array.from(passage.text)
@@ -55,51 +55,56 @@ export function TypingGame() {
   const correctCharacters = entered.reduce((total, character, index) => total + Number(character === target[index]), 0)
   const errors = entered.length - correctCharacters
   const accuracy = entered.length ? Math.round((correctCharacters / entered.length) * 100) : null
-  const progress = Math.min(100, Math.round((entered.length / target.length) * 100))
-  const elapsedMs = startedAt === null
-    ? 0
-    : Math.max(0, (endedAt ?? (phase === 'running' ? clockNow : startedAt)) - startedAt)
-  const wordsPerMinute = elapsedMs > 0 ? Math.round(correctCharacters / 5 / (elapsedMs / 60_000)) : 0
+  const progress = (entered.length / target.length) * 100
+  const elapsedMs = startedAt === null ? 0 : Math.max(0, clockNow - startedAt)
+  const deadline = duration && startedAt !== null ? startedAt + duration * 1000 : null
+  const secondsLeft = Math.max(0, Math.ceil(duration - elapsedMs / 1000))
+  const wordsPerMinute = elapsedMs >= 1000 ? Math.round(correctCharacters / 5 / (elapsedMs / 60_000)) : null
   const passageComplete = typed === passage.text
+  const canType = phase === 'armed' || phase === 'running'
+  const missedIndex = entered.findIndex((character, index) => character !== target[index])
+  const nextCharacter = target[entered.length]
 
   useEffect(() => {
-    if (phase !== 'running' || startedAt === null) return
+    if (phase !== 'running') return
 
     const timer = window.setInterval(() => {
-      const now = Date.now()
-      const nextSeconds = Math.max(0, Math.ceil((duration * 1000 - (now - startedAt)) / 1000))
-      setClockNow(now)
-      setSecondsLeft(nextSeconds)
-      if (nextSeconds === 0) {
-        setEndedAt(now)
+      const now = performance.now()
+      if (deadline !== null && now >= deadline) {
+        focusResult.current = document.activeElement === inputRef.current
+        setClockNow(deadline)
         setPhase('finished')
+        return
       }
-    }, 200)
+      setClockNow(now)
+    }, 250)
 
     return () => window.clearInterval(timer)
-  }, [duration, phase, startedAt])
+  }, [deadline, phase])
 
   useEffect(() => {
-    if (phase === 'running') inputRef.current?.focus()
+    if (phase === 'armed') inputRef.current?.focus()
+    if (phase === 'finished' && focusResult.current) {
+      resultRef.current?.focus()
+      focusResult.current = false
+    }
   }, [phase])
 
   function startRound() {
-    const now = Date.now()
-    setTyped('')
-    setSecondsLeft(duration)
-    setStartedAt(now)
-    setEndedAt(null)
-    setClockNow(now)
-    setPhase('running')
+    resetRound('armed')
   }
 
-  function resetRound(nextDuration = duration) {
-    setPhase('ready')
+  function resetRound(nextPhase: Phase = 'ready') {
+    setPhase(nextPhase)
     setTyped('')
     setStartedAt(null)
-    setEndedAt(null)
-    setSecondsLeft(nextDuration)
     setClockNow(0)
+  }
+
+  function finishRound(now: number) {
+    focusResult.current = true
+    setClockNow(deadline === null ? now : Math.min(now, deadline))
+    setPhase('finished')
   }
 
   function chooseLevel(value: Level) {
@@ -110,7 +115,7 @@ export function TypingGame() {
 
   function chooseDuration(value: number) {
     setDuration(value)
-    resetRound(value)
+    resetRound()
   }
 
   function nextPassage() {
@@ -119,23 +124,36 @@ export function TypingGame() {
   }
 
   function updateTyped(value: string) {
-    if (phase !== 'running') return
-    const next = Array.from(value).slice(0, target.length).join('')
-    setTyped(next)
-    if (next === passage.text) {
-      const now = Date.now()
-      setEndedAt(now)
-      setClockNow(now)
-      setPhase('finished')
+    if (!canType) return
+    const now = performance.now()
+    if (deadline !== null && now >= deadline) {
+      finishRound(now)
+      return
     }
+
+    const next = Array.from(value).slice(0, target.length).join('')
+    if (phase === 'armed' && next) {
+      setStartedAt(now)
+      setPhase('running')
+    }
+    setClockNow(now)
+    setTyped(next)
+    if (next === passage.text) finishRound(now)
   }
 
   const scoreCards = [
-    { label: 'Speed', value: phase === 'ready' ? '—' : String(wordsPerMinute), suffix: phase === 'ready' ? '' : 'WPM' },
-    { label: 'Accuracy', value: phase === 'ready' || accuracy === null ? '—' : `${accuracy}%`, suffix: '' },
-    { label: 'Correct characters', value: phase === 'ready' ? '—' : String(correctCharacters), suffix: '' },
-    { label: 'Mistakes', value: phase === 'ready' ? '—' : String(errors), suffix: '' },
+    { label: 'Speed', value: wordsPerMinute === null ? '—' : String(wordsPerMinute), suffix: wordsPerMinute === null ? '' : 'WPM' },
+    { label: 'Accuracy', value: accuracy === null ? '—' : `${accuracy}%`, suffix: '' },
+    { label: 'Correct characters', value: startedAt === null ? '—' : String(correctCharacters), suffix: '' },
+    { label: 'Uncorrected errors', value: startedAt === null ? '—' : String(errors), suffix: '' },
   ]
+  const coachTip = phase !== 'finished'
+    ? 'Look one word ahead and keep a comfortable pace.'
+    : missedIndex >= 0
+      ? `On your next try, watch for ${target[missedIndex] === ' ' ? 'the space' : `“${target[missedIndex]}”`} at character ${missedIndex + 1}.`
+      : passageComplete
+        ? 'Try a new passage to practise a different set of words.'
+        : 'Try an untimed round to finish the passage at your own pace.'
 
   return (
     <section className="typing-workspace" aria-label="Typing practice game">
@@ -150,6 +168,7 @@ export function TypingGame() {
           <label className="typing-control" htmlFor="typing-duration">
             <span>Round length</span>
             <select id="typing-duration" value={duration} onChange={event => chooseDuration(Number(event.target.value))} disabled={phase === 'running'}>
+              <option value={0}>Untimed</option>
               {durations.map(seconds => <option value={seconds} key={seconds}>{seconds} seconds</option>)}
             </select>
           </label>
@@ -160,59 +179,68 @@ export function TypingGame() {
             <p className="typing-overline">{levelLabels[level]}</p>
             <h2>{passage.label}</h2>
           </div>
-          <div className={`typing-timer${secondsLeft <= 10 && phase === 'running' ? ' is-low' : ''}`} aria-label={`${formatTime(secondsLeft)} remaining`}>
+          <div className={`typing-timer${duration > 0 && secondsLeft <= 10 && phase === 'running' ? ' is-low' : ''}`} role="timer">
             <Clock3 size={18} aria-hidden="true" />
-            <span aria-hidden="true">{formatTime(secondsLeft)}</span>
-            <span className="sr-only">{secondsLeft} seconds remaining</span>
+            <span aria-hidden="true">{duration ? formatTime(secondsLeft) : 'Untimed'}</span>
+            <span className="sr-only">{duration ? `${secondsLeft} seconds remaining` : 'Untimed round'}</span>
           </div>
         </div>
 
-        <div className="typing-progress" aria-label="Passage progress">
-          <div className="typing-progress-track"><span style={{ width: `${progress}%` }} /></div>
-          <span>{progress}%</span>
+        <div className="typing-progress">
+          <div className="typing-progress-track" role="progressbar" aria-label="Characters entered" aria-valuenow={entered.length} aria-valuemax={target.length}>
+            <span style={{ width: `${progress}%` }} />
+          </div>
+          <span aria-hidden="true">{entered.length} / {target.length}</span>
         </div>
 
-        <div className="typing-passage" aria-label="Passage to type">
+        <div className="typing-passage">
           <p className="typing-passage-text font-mono" aria-hidden="true">
             {target.map((character, index) => {
               const typedCharacter = entered[index]
               const state = typedCharacter === undefined
-                ? index === entered.length && phase === 'running' ? 'current' : 'pending'
+                ? index === entered.length && canType ? 'current' : 'pending'
                 : typedCharacter === character ? 'correct' : 'incorrect'
-              return <span className={`typing-character is-${state}`} key={`${index}-${character}`}>{character === ' ' ? '\u00a0' : character}</span>
+              return <span className={`typing-character is-${state}`} key={index}>{character}</span>
             })}
           </p>
-          <span className="sr-only">{passage.text}</span>
+          <span id="typing-passage-text" className="sr-only">{passage.text}</span>
         </div>
 
-        <label className="sr-only" htmlFor="typing-input">Type the passage shown above</label>
-        <textarea
-          ref={inputRef}
-          id="typing-input"
-          className="typing-input font-mono"
-          value={typed}
-          onChange={event => updateTyped(event.target.value)}
-          readOnly={phase !== 'running'}
-          maxLength={passage.text.length}
-          rows={4}
-          autoComplete="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          aria-describedby="typing-input-help"
-          placeholder={phase === 'running' ? 'Start typing here…' : 'Press “Start practice” when you’re ready.'}
-        />
-        <p className="typing-input-help" id="typing-input-help">The timer begins when you start. You can correct mistakes with Backspace; only the final text counts.</p>
+        <div className="typing-entry">
+          <div className="typing-entry-heading">
+            <label htmlFor="typing-input">Type the passage</label>
+            {canType && nextCharacter !== undefined && <span aria-hidden="true">Next: <kbd className="font-mono">{nextCharacter === ' ' ? 'Space' : nextCharacter}</kbd></span>}
+          </div>
+          <textarea
+            ref={inputRef}
+            id="typing-input"
+            className="typing-input font-mono"
+            value={typed}
+            onChange={event => updateTyped(event.target.value)}
+            readOnly={!canType}
+            maxLength={passage.text.length}
+            rows={2}
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            aria-describedby="typing-input-help typing-passage-text"
+            placeholder={canType ? 'Start typing here…' : 'Choose Start practice when you’re ready.'}
+          />
+          <p className="typing-input-help" id="typing-input-help">
+            {duration ? 'Your timer starts when you type the first character.' : 'No countdown. Focus on getting each character right.'} Correct mistakes with Backspace.
+          </p>
+        </div>
 
         {phase === 'finished' && (
-          <div className="typing-result" role="status">
+          <div className="typing-result" ref={resultRef} tabIndex={-1} role="status">
             <Check size={18} aria-hidden="true" />
-            <p>{passageComplete ? 'Passage complete. Nice steady work.' : 'Round complete. Take a breath, then try again.'}</p>
+            <p><strong>{passageComplete ? 'Passage complete.' : duration && secondsLeft === 0 ? 'Time’s up.' : 'Round complete.'}</strong> {accuracy !== null ? `${accuracy}% accuracy. ` : ''}{coachTip}</p>
           </div>
         )}
 
         <div className="typing-actions">
-          {phase === 'running' ? (
-            <button className="portal-button" type="button" onClick={() => { const now = Date.now(); setEndedAt(now); setClockNow(now); setPhase('finished') }}>
+          {canType ? (
+            <button className="portal-button" type="button" onClick={() => finishRound(performance.now())} disabled={phase === 'armed'}>
               <Check size={17} aria-hidden="true" /> Finish round
             </button>
           ) : (
@@ -223,7 +251,7 @@ export function TypingGame() {
           <button className="portal-button portal-button-secondary" type="button" onClick={nextPassage} disabled={phase === 'running'}>
             New passage <ArrowRight size={16} aria-hidden="true" />
           </button>
-          {phase === 'finished' && <button className="typing-reset" type="button" onClick={() => resetRound()}><RotateCcw size={15} aria-hidden="true" /> Reset</button>}
+          {canType && <button className="typing-reset" type="button" onClick={() => resetRound()}><RotateCcw size={15} aria-hidden="true" /> Reset round</button>}
         </div>
       </div>
 
@@ -240,8 +268,8 @@ export function TypingGame() {
             </div>
           ))}
         </dl>
-        <p className="typing-score-note">Words per minute uses five correct characters as one word. Your score is not saved.</p>
-        <div className="typing-coach-note"><strong>Try this:</strong> Aim for fewer mistakes first. Your speed will build with practice.</div>
+        <p className="typing-score-note">Scores use the text currently in the box. Five correct characters count as one word for WPM.</p>
+        {phase !== 'finished' && <div className="typing-coach-note"><strong>Try this:</strong> {coachTip}</div>}
       </aside>
     </section>
   )

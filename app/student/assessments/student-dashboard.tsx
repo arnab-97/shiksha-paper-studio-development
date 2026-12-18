@@ -1,9 +1,9 @@
-import Image from 'next/image'
 import Link from 'next/link'
+import { ChristmasDeskArt } from './christmas-desk-art'
 import { CharacterSpotlight } from '../characters/character-spotlight'
 import { isChristmasSeason } from '../christmas-season'
 import type { Character } from '@/lib/student-characters'
-import { ArrowDown, ArrowRight, ArrowUpRight, BookOpen, CalendarDays, CircleCheck, Clock3, Keyboard, MessageCircle, NotebookPen, Palette } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUpRight, BookOpen, CalendarDays, CircleCheck, Clock3, Keyboard, MessageCircle, NotebookPen, Palette, TreePine } from 'lucide-react'
 import { StudyDeskArt } from '../../study-desk-art'
 import { StudentPortalHeader } from '../student-portal-header'
 import { StudentAssessmentList, type Assessment } from './student-assessment-list'
@@ -41,7 +41,7 @@ export function StudentDashboard({ studentName, assessments, date, character }: 
         </div>
         <section className="desk-hero" data-season={christmas ? 'christmas' : undefined} aria-labelledby="desk-heading">
           <div className="desk-hero-copy">
-            <p className="studio-kicker">{christmas ? 'Christmas at the Study Desk' : 'STUDENT PORTAL'}</p>
+            <p className="studio-kicker">{christmas ? <><TreePine size={16} aria-hidden="true" /> Christmas at the Study Desk</> : 'STUDENT PORTAL'}</p>
             <h1 id="desk-heading" className="desk-hero-title font-serif text-balance">My study <em>desk.</em></h1>
             <p className="desk-greeting">{firstName ? `Welcome back, ${firstName}.` : 'Welcome back.'}</p>
             <p className="desk-intro">{resume ? `Pick up where you left off on ${resume.title}.` : nextReady ? `${nextReady.title} is ready. Enter the access code from your teacher to start.` : 'Check your assignments or open the materials your teachers have shared.'}</p>
@@ -53,13 +53,7 @@ export function StudentDashboard({ studentName, assessments, date, character }: 
               <Link className="portal-button desk-cta" href="/student/resources">Browse class resources <ArrowRight size={17} aria-hidden="true" /></Link>
             )}
           </div>
-          {christmas ? (
-            <div className="desk-art desk-christmas-art" aria-hidden="true">
-              <Image src="/christmas-study-desk.webp" alt="" fill loading="eager" />
-            </div>
-          ) : (
-            <StudyDeskArt className="desk-art" eager />
-          )}
+          {christmas ? <ChristmasDeskArt /> : <StudyDeskArt className="desk-art" eager />}
         </section>
         <dl className="desk-stats" aria-label="Available assessment summary">
           {counts.map(({ label, number, icon: Icon, status }) => (

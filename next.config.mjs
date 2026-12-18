@@ -4,6 +4,8 @@ import { withWorkflow } from 'workflow/next'
 const nextConfig = {
   serverExternalPackages: ['@napi-rs/canvas', '@react-pdf/renderer'],
   outputFileTracingIncludes: {
+    '/student/library': ['./.v0-cms/library-*/**/*.md'],
+    '/student/library/**': ['./.v0-cms/library-*/**/*.md'],
     '/api/student/results/**': [
       './node_modules/@fontsource/noto-sans/files/noto-sans-latin-{400,700}-normal.woff',
       './node_modules/@fontsource/noto-sans/files/noto-sans-greek-400-normal.woff',

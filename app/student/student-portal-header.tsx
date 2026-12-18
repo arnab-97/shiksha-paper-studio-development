@@ -1,13 +1,14 @@
 import Link from 'next/link'
-import { BookOpen, BookOpenCheck, ClipboardList, FolderOpen, LogOut, NotebookPen } from 'lucide-react'
+import { BookOpen, BookOpenCheck, ClipboardList, FolderOpen, LibraryBig, LogOut, NotebookPen } from 'lucide-react'
 import { isChristmasSeason } from './christmas-season'
 import { StudentAvatarImage } from './student-avatar-image'
 
-type PortalSection = 'assessments' | 'resources' | 'results' | 'chat' | 'characters' | 'typing' | 'profile' | 'storybooks'
+type PortalSection = 'assessments' | 'resources' | 'results' | 'chat' | 'characters' | 'typing' | 'profile' | 'storybooks' | 'library'
 
 const PORTAL_SECTIONS = [
   { id: 'assessments', label: 'Study desk', href: '/student/assessments', icon: NotebookPen },
   { id: 'resources', label: 'Resources', href: '/student/resources', icon: FolderOpen },
+  { id: 'library', label: 'Library', href: '/student/library', icon: LibraryBig },
   { id: 'results', label: 'Results', href: '/student/results', icon: ClipboardList },
   { id: 'storybooks', label: 'Storybooks', href: '/student/storybooks', icon: BookOpen },
 ] as const

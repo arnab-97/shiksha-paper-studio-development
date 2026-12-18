@@ -6,7 +6,6 @@ __v0_jsx-dev-runtime.ts
 .design-cache/
 .v0-trash/
 .vercel/
-.library-staging/
 
 # Environment variables
 .env*.local

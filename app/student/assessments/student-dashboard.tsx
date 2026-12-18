@@ -3,7 +3,7 @@ import { ChristmasDeskArt } from './christmas-desk-art'
 import { CharacterSpotlight } from '../characters/character-spotlight'
 import { isChristmasSeason } from '../christmas-season'
 import type { Character } from '@/lib/student-characters'
-import { ArrowDown, ArrowRight, ArrowUpRight, BookOpen, CalendarDays, CircleCheck, Clock3, Keyboard, LibraryBig, MessageCircle, NotebookPen, Palette, TreePine } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUpRight, BookOpen, CalendarDays, CircleCheck, Clock3, Keyboard, MessageCircle, NotebookPen, Palette, TreePine } from 'lucide-react'
 import { StudyDeskArt } from '../../study-desk-art'
 import { StudentPortalHeader } from '../student-portal-header'
 import { StudentAssessmentList, type Assessment } from './student-assessment-list'
@@ -12,7 +12,6 @@ const schoolDate = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'num
 const schoolDay = new Intl.DateTimeFormat('en-CA', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Kolkata' })
 
 const studyTools = [
-  { label: 'Student Library', href: '/student/library', icon: LibraryBig },
   { label: 'Typing practice', href: '/student/typing', icon: Keyboard },
   { label: 'Character Studio', href: '/student/characters', icon: Palette },
   { label: 'Storybook Studio', href: '/student/storybooks', icon: BookOpen },

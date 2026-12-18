@@ -19,6 +19,7 @@ export const libraryEdition = z.object({
   credit: z.string().min(1).max(600),
   checkedOn: z.iso.date(),
   access: z.literal('full-free-in'),
+  readerId: libraryId.optional(),
 })
 
 export const libraryWork = z.object({
@@ -47,6 +48,10 @@ export const librarySnapshot = z.object({
 export default defineConfig({
   collections: {
     'library-books': defineCollection({ label: 'Library books', body: false, schema: libraryWork }),
+    'library-readers': defineCollection({
+      label: 'In-site reading copies',
+      schema: z.object({ title: z.string().min(1), workId: libraryId, status, rights: fields.textarea().pipe(z.string().min(16)) }),
+    }),
     'library-overrides': defineCollection({
       label: 'Library overrides',
       body: false,

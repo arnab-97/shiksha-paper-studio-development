@@ -16,7 +16,8 @@ editions:
     format: Online
     year: 1895
     license: Public domain in India (H. G. Wells died in 1946)
-    credit: Written by H. G. Wells. Digital text by Project Gutenberg.
+    credit: Text by H. G. Wells. Based on transcription record 35.
+    readerId: the-time-machine
     checkedOn: '2026-12-18'
     access: full-free-in
 ---

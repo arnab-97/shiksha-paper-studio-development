@@ -5,7 +5,9 @@ export type Category = z.infer<typeof libraryCategory>
 export type Edition = z.infer<typeof libraryEdition>
 export type Work = z.infer<typeof libraryWork> & { id: string }
 export type Tab = Category | 'all' | 'class' | 'shelf'
-export type Query = { tab: Tab; q: string; classLevel: number | null; board: string; subject: string; language: string; format: string; level: string; page: number }
+export const BOARDS = ['NCERT', 'CBSE'] as const
+export type Board = (typeof BOARDS)[number]
+export type Query = { tab: Tab; q: string; classLevel: number | null; board: Board | ''; subject: string; level: string; page: number }
 export type SearchParams = Record<string, string | string[] | undefined>
 
 export const PAGE_SIZE = 24
@@ -16,20 +18,20 @@ export const TABS: { id: Tab; label: string }[] = [
   { id: 'classics', label: 'Classics & Nonfiction' }, { id: 'shelf', label: 'My Shelf' },
 ]
 export const CATEGORY_LABELS: Record<Category, string> = { textbooks: 'Textbook', stories: 'Story', reference: 'GK & Reference', classics: 'Classic & Nonfiction' }
-export const FORMATS = ['Online', 'PDF', 'EPUB', 'Scan']
 export const LEVELS = { early: 'Early readers', middle: 'Middle readers', advanced: 'Advanced readers' } as const
 export function workLevel(work: Work) { return work.level ?? (work.minClass < 6 ? 'early' : work.minClass < 9 ? 'middle' : 'advanced') }
-const languageNames: Record<string, string> = { en: 'English', hi: 'हिन्दी · Hindi', bn: 'বাংলা · Bengali', ur: 'اردو · Urdu', af: 'Afrikaans' }
-const languages = new Intl.DisplayNames(['en-IN'], { type: 'language' })
 
-export function languageName(code: string) { return languageNames[code] ?? languages.of(code) ?? code }
+function isBoard(value: string | undefined): value is Board {
+  return BOARDS.some(board => board === value)
+}
 
 const providerHosts: Record<string, readonly string[]> = {
   'Project Gutenberg': ['www.gutenberg.org'], HathiTrust: ['babel.hathitrust.org'], Gallica: ['gallica.bnf.fr'],
   Siyavula: ['www.siyavula.com'], NASA: ['science.nasa.gov', 'www.nasa.gov'], OpenStax: ['openstax.org'],
   'Global Digital Library': ['digitallibrary.io'], StoryWeaver: ['storyweaver.org.in'],
   'African Storybook': ['www.africanstorybook.org'], NIOS: ['nios.ac.in', 'www.nios.ac.in'],
-  Wikijunior: ['en.wikibooks.org'],
+  Wikijunior: ['en.wikibooks.org'], NCERT: ['ncert.nic.in', 'www.ncert.nic.in'],
+  CBSE: ['cbse.gov.in', 'www.cbse.gov.in', 'cbseacademic.nic.in'],
 }
 
 export function isProviderEdition(edition: Edition) {
@@ -68,11 +70,11 @@ export function parseQuery(input: SearchParams): Query {
   const tab = param(input, 'tab', 20)
   const grade = param(input, 'grade', 3)
   const page = param(input, 'page', 5)
+  const board = param(input, 'board', 12).toUpperCase()
   return {
     tab: TABS.find(option => option.id === tab)?.id ?? 'all', q: param(input, 'q', 120),
     classLevel: /^(?:[1-9]|1[0-2])$/.test(grade) ? Number(grade) : null,
-    board: param(input, 'board', 70), subject: param(input, 'subject', 70),
-    language: param(input, 'lang', 3), format: param(input, 'format', 10), level: param(input, 'level', 10),
+    board: isBoard(board) ? board : '', subject: param(input, 'subject', 70), level: param(input, 'level', 10),
     page: /^[1-9]\d{0,4}$/.test(page) ? Number(page) : 1,
   }
 }
@@ -84,8 +86,6 @@ export function libraryHref(query: Partial<Query> = {}) {
   if (query.classLevel) params.set('grade', String(query.classLevel))
   if (query.board) params.set('board', query.board)
   if (query.subject) params.set('subject', query.subject)
-  if (query.language) params.set('lang', query.language)
-  if (query.format) params.set('format', query.format)
   if (query.level) params.set('level', query.level)
   if (query.page && query.page > 1) params.set('page', String(query.page))
   return `/student/library${params.size ? `?${params}` : ''}`
@@ -100,9 +100,19 @@ export function bookHref(workId: string, query?: Partial<Query>) {
   return `/student/library/${workId}${suffix}`
 }
 
-export function createCatalog(input: (Work & { terms?: string[] })[], suppressed = new Set<string>()) {
-  const works: Work[] = []
-  const byId = new Map<string, Work>()
+export function onsiteEditions(work: Work, readers: ReadonlyMap<string, { workId: string }>) {
+  if (work.category === 'textbooks' ? !isBoard(work.board) : work.board !== undefined) return []
+  return work.editions.filter((edition): edition is Edition & { readerId: string } =>
+    edition.language === 'en' && edition.format === 'Online' && !!edition.readerId &&
+    (work.category !== 'textbooks' || isBoard(edition.provider)) &&
+    readers.get(edition.readerId)?.workId === work.id && isProviderEdition(edition),
+  )
+}
+
+export function createCatalog(input: (Work & { terms?: string[] })[], readers: ReadonlyMap<string, { workId: string }>, suppressed = new Set<string>()) {
+  type ReadableWork = Omit<Work, 'editions'> & { editions: ReturnType<typeof onsiteEditions> }
+  const works: ReadableWork[] = []
+  const byId = new Map<string, ReadableWork>()
   const identities = new Set<string>()
   const sourceIds = new Set<string>()
   const titleFields = new Map<string, string>()
@@ -113,7 +123,7 @@ export function createCatalog(input: (Work & { terms?: string[] })[], suppressed
     if (!BOOK_ID.test(original.id) || original.status !== 'published' || [original.id, ...original.aliases].some(id => suppressed.has(id))) continue
     const ids = [original.id, ...original.aliases]
     if (ids.some(id => byId.has(id))) continue
-    const editions = original.editions.filter(isProviderEdition)
+    const editions = onsiteEditions(original, readers)
     const sources = editions.map(e => `${e.provider}:${e.sourceId}`)
     const identity = `${normalize(original.title)}|${normalize(original.author)}`
     if (!editions.length || identities.has(identity) || sources.some(id => sourceIds.has(id))) continue
@@ -136,10 +146,6 @@ export function createCatalog(input: (Work & { terms?: string[] })[], suppressed
 }
 export type Catalog = ReturnType<typeof createCatalog>
 
-export function editionMatches(edition: Edition, query: Pick<Query, 'language' | 'format'>) {
-  return (!query.language || edition.language === query.language) && (!query.format || edition.format === query.format)
-}
-
 export function searchCatalog(catalog: Catalog, studentClass: number, query: Query, bookmarked = new Map<string, number>()) {
   const classMatch = /(?:^|\s)(?:class|grade)\s+(1[0-2]|[1-9])\b/i.exec(query.q)
   const requestedClass = query.classLevel ?? (classMatch ? Number(classMatch[1]) : null)
@@ -161,8 +167,8 @@ export function searchCatalog(catalog: Catalog, studentClass: number, query: Que
     if (query.tab === 'shelf' && !bookmarked.has(work.id)) return false
     if (query.tab === 'class' && work.classLevel !== studentClass) return false
     if (query.tab !== 'all' && query.tab !== 'class' && query.tab !== 'shelf' && work.category !== query.tab) return false
-    return (!requestedClass || work.classLevel === requestedClass) && (!query.board || (work.board ?? 'Supplementary') === query.board) &&
-      (!query.subject || work.subject === query.subject) && (!query.level || workLevel(work) === query.level) && work.editions.some(edition => editionMatches(edition, query))
+    return (!requestedClass || work.classLevel === requestedClass) && (!query.board || work.board === query.board) &&
+      (!query.subject || work.subject === query.subject) && (!query.level || workLevel(work) === query.level)
   })
   function score(work: Work) {
     const titles = catalog.titleFields.get(work.id) ?? ''

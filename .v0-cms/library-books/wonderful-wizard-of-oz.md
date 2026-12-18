@@ -16,7 +16,8 @@ editions:
     format: Online
     year: 1900
     license: Public domain in India (Baum died in 1919 and original illustrator Denslow in 1915)
-    credit: Written by L. Frank Baum, with original illustrations by W. W. Denslow. Digital edition by Project Gutenberg.
+    credit: Text-only edition of L. Frank Baum’s 1900 novel. Based on transcription record 55; illustrations not included.
+    readerId: wonderful-wizard-of-oz
     checkedOn: '2026-12-18'
     access: full-free-in
 ---

@@ -2,13 +2,13 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ArrowLeft, ArrowRight, BookOpen, Bookmark, LibraryBig, SearchX, X } from 'lucide-react'
 import { getCatalog } from '@/lib/library/catalog'
-import { FORMATS, LEVELS, TABS, languageName, libraryHref, parseQuery, searchCatalog, type SearchParams } from '@/lib/library/catalog-core'
+import { BOARDS, LEVELS, TABS, libraryHref, parseQuery, searchCatalog, type SearchParams } from '@/lib/library/catalog-core'
 import { getBookmarkOrder, getPageStudent } from '@/lib/library/student'
 import { StudentPortalHeader } from '../student-portal-header'
 import { BookCard } from './book-card'
 import { FilterSidebar, LibraryFilters, type Facet } from './filters'
 
-export const metadata = { title: 'Student Library | shiksha.studio', description: 'Browse free textbooks, stories, and reference books in your student library.', robots: { index: false, follow: false } }
+export const metadata = { title: 'Student Library | shiksha.studio', description: 'Browse English-language books and read them directly in your student library.', robots: { index: false, follow: false } }
 const counts = new Intl.NumberFormat('en-IN')
 const choices = (items: string[], label = (x: string) => x) => [...new Set(items)].sort((a, b) => label(a).localeCompare(label(b))).map(value => ({ value, label: label(value) }))
 
@@ -21,16 +21,16 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
   const { works, total, page, pageCount, eligible } = searchCatalog(catalog, student.studentClass, query, bookmarks ?? undefined)
   const facets: Facet[] = [
     { name: 'grade', label: 'Class', value: query.classLevel?.toString() ?? '', choices: Array.from({ length: student.studentClass }, (_, i) => ({ value: String(i + 1), label: `Class ${i + 1}` })) },
-    { name: 'board', label: 'Board', value: query.board, choices: choices(eligible.filter(work => work.category === 'textbooks').map(work => work.board ?? 'Supplementary')) },
+    { name: 'board', label: 'Board', value: query.board, choices: BOARDS.map(board => ({ value: board, label: board })) },
     { name: 'subject', label: 'Subject', value: query.subject, choices: choices(eligible.map(work => work.subject)) },
-    { name: 'lang', label: 'Language', value: query.language, choices: choices(eligible.flatMap(work => work.editions.map(edition => edition.language)), languageName) },
     { name: 'level', label: 'Reading level', value: query.level, choices: Object.entries(LEVELS).map(([value, label]) => ({ value, label })) },
-    { name: 'format', label: 'Format', value: query.format, choices: choices(FORMATS) },
   ]
   const heading = TABS.find(tab => tab.id === query.tab)?.label ?? 'All books'
   const active = facets.filter(facet => facet.value)
   const emptyShelf = query.tab === 'shelf' && !bookmarks?.size && !query.q && !active.length
-  const facetKeys = { grade: 'classLevel', board: 'board', subject: 'subject', lang: 'language', level: 'level', format: 'format' } as const
+  const facetKeys = { grade: 'classLevel', board: 'board', subject: 'subject', level: 'level' } as const
+  const textbookBrowse = query.tab === 'textbooks' || Boolean(query.board)
+  const noTextbooks = textbookBrowse && !eligible.some(work => work.category === 'textbooks' && (!query.board || work.board === query.board))
 
   return (
     <div className="portal-page student-library">
@@ -40,13 +40,13 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
           <div className="sl-hero-copy">
             <span className="sl-eyebrow"><LibraryBig size={16} aria-hidden="true" /> Student workspace</span>
             <h1 id="library-title" className="sl-title font-serif text-balance">Student Library</h1>
-            <p>Find a textbook, start a story, or follow your curiosity. Every listed book is free to read.</p>
+            <p>Read English-language books right here, for free. The textbook shelf is reserved for NCERT and CBSE.</p>
           </div>
           <div className="sl-class-note"><span>YOUR READING ACCESS</span><strong>Class {student.studentClass}</strong><span>{counts.format(eligible.length)} {eligible.length === 1 ? 'book' : 'books'} available to you</span></div>
         </section>
         <LibraryFilters key={libraryHref(query)} facets={facets} query={query} />
         <nav aria-label="Library shelves" className="sl-tabs">
-          {TABS.map(tab => <Link key={tab.id} prefetch={false} href={libraryHref({ ...query, tab: tab.id, classLevel: tab.id === 'class' || tab.id === 'shelf' ? null : query.classLevel, page: 1 })} aria-current={query.tab === tab.id ? 'page' : undefined}>{tab.id === 'shelf' && <Bookmark size={16} aria-hidden="true" />}{tab.label}</Link>)}
+          {TABS.map(tab => <Link key={tab.id} prefetch={false} href={libraryHref({ ...query, tab: tab.id, classLevel: tab.id === 'class' || tab.id === 'shelf' ? null : query.classLevel, board: tab.id === 'all' || tab.id === 'textbooks' ? query.board : '', page: 1 })} aria-current={query.tab === tab.id ? 'page' : undefined}>{tab.id === 'shelf' && <Bookmark size={16} aria-hidden="true" />}{tab.label}</Link>)}
         </nav>
         <div className="sl-layout">
           <FilterSidebar key={libraryHref(query)} facets={facets} query={query} />
@@ -58,10 +58,10 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
             {active.length > 0 && <ul className="sl-active" aria-label="Active filters">{active.map(facet => <li key={facet.name}><Link href={libraryHref({ ...query, [facetKeys[facet.name]]: undefined, page: 1 })} aria-label={`Clear ${facet.label.toLowerCase()} filter`}>{facet.choices.find(item => item.value === facet.value)?.label ?? facet.value}<X size={14} aria-hidden="true" /></Link></li>)}</ul>}
             {works.length > 0 ? <div className="sl-book-grid">{works.map(work => <BookCard key={work.id} work={work} query={{ ...query, page }} saved={bookmarks?.has(work.id)} />)}</div> : (
               <div className="sl-empty">
-                {emptyShelf ? <Bookmark size={24} aria-hidden="true" /> : <SearchX size={24} aria-hidden="true" />}
-                <h3>{bookmarks === null ? 'Could not load My Shelf' : emptyShelf ? 'Your shelf is empty' : 'No books match'}</h3>
-                <p>{bookmarks === null ? 'Try opening your shelf again.' : emptyShelf ? 'Open any book and save it here to find it again later.' : query.board ? 'There are no reviewed matches for these filters. Supplementary books are not official board textbooks.' : 'Try a different search or clear filters to see more books.'}</p>
-                <Link className="portal-button portal-button-secondary" href={bookmarks === null ? libraryHref({ tab: 'shelf' }) : query.board ? libraryHref({ tab: 'textbooks', board: 'Supplementary' }) : emptyShelf ? libraryHref() : libraryHref({ tab: query.tab })}>{bookmarks === null ? 'Try again' : query.board ? 'See supplementary books' : emptyShelf ? 'Browse books' : 'Clear search and filters'}</Link>
+                {emptyShelf ? <Bookmark size={24} aria-hidden="true" /> : noTextbooks ? <BookOpen size={24} aria-hidden="true" /> : <SearchX size={24} aria-hidden="true" />}
+                <h3>{bookmarks === null ? 'Could not load My Shelf' : emptyShelf ? 'Your shelf is empty' : noTextbooks ? `No ${query.board || 'NCERT or CBSE'} textbooks available yet` : 'No books match'}</h3>
+                <p>{bookmarks === null ? 'Try opening your shelf again.' : emptyShelf ? 'Open any book and save it here to find it again later.' : noTextbooks ? 'We only list textbook editions that we have permission to share in the library. You can still read the English titles on the other shelves.' : 'Try a different search or clear filters to see more books.'}</p>
+                <Link className="portal-button portal-button-secondary" href={bookmarks === null ? libraryHref({ tab: 'shelf' }) : noTextbooks || emptyShelf ? libraryHref() : libraryHref({ tab: query.tab, board: query.board })}>{bookmarks === null ? 'Try again' : noTextbooks || emptyShelf ? 'Browse English books' : 'Clear search and filters'}</Link>
               </div>
             )}
             {pageCount > 1 && <nav aria-label="Book result pages" className="sl-pagination">

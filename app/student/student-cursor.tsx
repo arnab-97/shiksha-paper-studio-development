@@ -1,5 +1,6 @@
 'use client'
 
+import { Snowflake, Sparkle } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 
 export function StudentCursor() {
@@ -8,7 +9,9 @@ export function StudentCursor() {
   useEffect(() => {
     const node = ref.current
     if (!node) return
-    const media = window.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)')
+    const media = window.matchMedia('(prefers-reduced-motion: no-preference)')
+    const allowsCursor = (event: PointerEvent) => event.pointerType === 'mouse' &&
+      !(event.target instanceof Element && event.target.closest('canvas,input,textarea,select,[contenteditable],[data-cursor-off]'))
     let cleanup: (() => void) | undefined
     let revision = 0
 
@@ -24,7 +27,7 @@ export function StudentCursor() {
       let visible = false
       const hide = () => { visible = false; delete node.dataset.visible; delete node.dataset.interactive }
       const move = (event: PointerEvent) => {
-        if (event.pointerType !== 'mouse' || (event.target instanceof Element && event.target.closest('canvas,input,textarea,select,[data-cursor-off]'))) {
+        if (!allowsCursor(event)) {
           hide()
           return
         }
@@ -52,15 +55,36 @@ export function StudentCursor() {
       }
     }
 
-    const onChange = () => { void update().catch(() => {}) }
+    const startOnMouseMove = (event: PointerEvent) => {
+      if (!allowsCursor(event)) return
+      window.removeEventListener('pointermove', startOnMouseMove)
+      void update().catch(() => {})
+    }
+    const onChange = () => {
+      revision++
+      cleanup?.()
+      cleanup = undefined
+      window.removeEventListener('pointermove', startOnMouseMove)
+      if (media.matches) window.addEventListener('pointermove', startOnMouseMove, { passive: true })
+    }
     media.addEventListener('change', onChange)
     onChange()
     return () => {
       revision++
       media.removeEventListener('change', onChange)
+      window.removeEventListener('pointermove', startOnMouseMove)
       cleanup?.()
     }
   }, [])
 
-  return <div ref={ref} className="student-cursor" aria-hidden="true"><span /></div>
+  return (
+    <div ref={ref} className="student-cursor" aria-hidden="true">
+      <span className="student-cursor-ring" />
+      <div className="student-cursor-frost">
+        <Snowflake size={20} />
+        <Sparkle size={10} />
+        <Sparkle size={8} />
+      </div>
+    </div>
+  )
 }

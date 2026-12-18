@@ -5,7 +5,7 @@ import { Search, SlidersHorizontal, X } from 'lucide-react'
 import Link from 'next/link'
 import { libraryHref, type Query } from '@/lib/library/catalog-core'
 
-export type Facet = { name: 'grade' | 'board' | 'subject' | 'lang' | 'format' | 'level'; label: string; value: string; choices: { value: string; label: string }[] }
+export type Facet = { name: 'grade' | 'board' | 'subject' | 'level'; label: string; value: string; choices: { value: string; label: string }[] }
 
 function Fields({ facets, prefix }: { facets: Facet[]; prefix: string }) {
   return facets.map(facet => (

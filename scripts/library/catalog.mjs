@@ -11,7 +11,8 @@ import { createGunzip } from 'node:zlib'
 import { createCms } from 'v0-cms'
 import { z } from 'zod'
 import config, { libraryId, librarySnapshot, libraryWork } from '../../v0-cms.config.ts'
-import { createCatalog, isProviderEdition, workTerms } from '../../lib/library/catalog-core.ts'
+import { createCatalog, onsiteEditions, workTerms } from '../../lib/library/catalog-core.ts'
+import { indexReaders } from '../../lib/library/reader.ts'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const published = join(root, 'lib/library/published.json')
@@ -97,7 +98,11 @@ async function stageGutenberg(input, output) {
 
 async function publish(input, apply) {
   const cms = createCms({ config })
-  const [curated, overrides, previous] = await Promise.all([cms.getEntries('library-books'), cms.getEntries('library-overrides'), readFile(published, 'utf8').then(input => librarySnapshot.parse(JSON.parse(input)))])
+  const [curated, overrides, previous, readingCopies] = await Promise.all([
+    cms.getEntries('library-books'), cms.getEntries('library-overrides'),
+    readFile(published, 'utf8').then(input => librarySnapshot.parse(JSON.parse(input))), cms.getEntries('library-readers'),
+  ])
+  const readers = indexReaders(readingCopies)
   const removals = new Set(overrides.filter(entry => entry.data.status === 'published' && entry.data.suppress).map(entry => entry.data.workId))
   const approved = [], decisions = new Set(), rejected = [], withdrawals = []
   let line = 0
@@ -120,13 +125,15 @@ async function publish(input, apply) {
       continue
     }
     if (record.decision === 'rejected') { rejected.push({ id, reason: record.reason }); continue }
-    if (record.work.status !== 'published' || !record.work.editions.every(isProviderEdition)) throw new Error(`Work ${id} is not publishable; keeping the previous snapshot`)
-    approved.push({ ...record.work, terms: workTerms(record.work) })
+    const editions = onsiteEditions(record.work, readers)
+    if (record.work.status !== 'published' || !editions.length) throw new Error(`Work ${id} has no eligible English in-site edition; keeping the previous snapshot`)
+    const work = { ...record.work, editions }
+    approved.push({ ...work, terms: workTerms(work) })
     if (approved.length > 25_000) throw new Error('Review batch exceeds 25,000 books')
   }
   if (!decisions.size) throw new Error('Empty review ledger; keeping the previous snapshot')
   const curatedWorks = curated.map(entry => ({ ...entry.data, id: entry.slug }))
-  const combined = createCatalog([...curatedWorks, ...approved], removals)
+  const combined = createCatalog([...curatedWorks, ...approved], readers, removals)
   const accepted = new Set(combined.works.map(work => work.id))
   const retained = approved.filter(work => accepted.has(work.id) && !curatedWorks.some(curated => curated.id === work.id))
   for (const old of previous.works) {

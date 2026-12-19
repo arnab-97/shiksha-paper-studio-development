@@ -11,7 +11,6 @@ const PORTAL_GROUPS = [
   ] },
   { label: 'Create', links: [
     { id: 'storybooks', label: 'Storybook Studio', href: '/student/storybooks', icon: BookOpen },
-    { id: 'characters', label: 'Character Studio', href: '/student/characters', icon: Palette },
   ] },
   { label: 'Practice', links: [
     { id: 'typing', label: 'Typing Practice', href: '/student/typing', icon: Keyboard },

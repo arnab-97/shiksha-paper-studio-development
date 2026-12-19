@@ -58,13 +58,8 @@ export function StudentResourceList({ resources }: { resources: StudentSharedRes
                   <li key={file.id} className="portal-file">
                     <div className="portal-file-preview">
                       {file.url && isImageType(file.type) ? (
-                        <img src={file.url} alt={file.name} loading="lazy" />
-                      ) : (
-                        <div className="portal-file-doc">
-                          <FileText size={30} aria-hidden="true" />
-                          <span>{label}</span>
-                        </div>
-                      )}
+                        <img src={file.url} alt="" loading="lazy" />
+                      ) : <FileText size={20} aria-hidden="true" />}
                     </div>
                     <div className="portal-file-info">
                       <p className="portal-file-name" title={file.name}>{file.name}</p>

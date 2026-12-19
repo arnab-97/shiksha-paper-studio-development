@@ -313,7 +313,7 @@ export function StudentChatClient({ initialMessages, initialUsed, messageLimit }
         </p>
       )}
 
-      <div ref={scrollRef} aria-live="polite" className="portal-chat-panel flex min-h-48 flex-1 flex-col gap-4 overflow-y-auto p-4">
+      <div ref={scrollRef} aria-live="polite" className="portal-chat-panel field-chat-transcript flex min-h-48 flex-1 flex-col gap-4 overflow-y-auto p-4">
         {!messages.length && !sending && (
           <div className="m-auto flex max-w-md flex-col items-center gap-4 text-center">
             <Bot size={36} className="text-primary" aria-hidden="true" />
@@ -375,7 +375,7 @@ export function StudentChatClient({ initialMessages, initialUsed, messageLimit }
 
       {error && <p className="portal-chat-error rounded-xl px-4 py-2 text-sm" role="alert">{error}</p>}
 
-      <form onSubmit={handleSubmit} className="portal-chat-panel flex flex-col gap-2 p-2 sm:p-3">
+      <form onSubmit={handleSubmit} className="portal-chat-panel field-chat-composer flex flex-col gap-2 p-2 sm:p-3">
         {file && (
           <div className="flex items-center justify-between gap-2 rounded-full bg-muted px-3 py-1.5 text-sm text-foreground">
             <span className="flex min-w-0 items-center gap-2">

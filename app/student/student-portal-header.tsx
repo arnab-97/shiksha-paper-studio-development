@@ -1,52 +1,78 @@
 import Link from 'next/link'
-import { BookOpen, BookOpenCheck, ClipboardList, FolderOpen, LogOut, NotebookPen } from 'lucide-react'
-import { isChristmasSeason } from './christmas-season'
+import { BookOpen, BookOpenCheck, ChartNoAxesColumnIncreasing, FolderOpen, Keyboard, LogOut, MessageCircle, NotebookPen, Palette } from 'lucide-react'
 import { StudentAvatarImage } from './student-avatar-image'
+import { StudentMoreNav } from './student-more-nav'
 
-type PortalSection = 'assessments' | 'resources' | 'results' | 'chat' | 'characters' | 'typing' | 'profile' | 'storybooks'
-
-const PORTAL_SECTIONS = [
-  { id: 'assessments', label: 'Study desk', href: '/student/assessments', icon: NotebookPen },
-  { id: 'resources', label: 'Resources', href: '/student/resources', icon: FolderOpen },
-  { id: 'results', label: 'Results', href: '/student/results', icon: ClipboardList },
-  { id: 'storybooks', label: 'Storybooks', href: '/student/storybooks', icon: BookOpen },
+const PORTAL_GROUPS = [
+  { label: 'Study', links: [
+    { id: 'assessments', label: 'Study Desk', compact: 'Desk', href: '/student/assessments', icon: NotebookPen },
+    { id: 'resources', label: 'Resources', compact: 'Resources', href: '/student/resources', icon: FolderOpen },
+    { id: 'results', label: 'Results', compact: 'Results', href: '/student/results', icon: ChartNoAxesColumnIncreasing },
+  ] },
+  { label: 'Create', links: [
+    { id: 'storybooks', label: 'Storybook Studio', href: '/student/storybooks', icon: BookOpen },
+    { id: 'characters', label: 'Character Studio', href: '/student/characters', icon: Palette },
+  ] },
+  { label: 'Practice', links: [
+    { id: 'typing', label: 'Typing Practice', href: '/student/typing', icon: Keyboard },
+    { id: 'chat', label: 'Mystery Chat', href: '/student/chat', icon: MessageCircle },
+  ] },
 ] as const
 
-export function StudentPortalHeader({ studentName, current, avatarUpdatedAt, christmas = isChristmasSeason(new Date()) }: { studentName: string; current: PortalSection; avatarUpdatedAt?: string | null; christmas?: boolean }) {
-  return (
-    <header className="portal-header" data-season={christmas ? 'christmas' : undefined}>
-      <a href="#student-main" className="portal-skip-link portal-button">Skip to content</a>
-      <div className="portal-header-inner">
-        <Link href="/student/assessments" className="brand-lockup portal-brand">
-          <span className="brand-symbol"><BookOpenCheck size={18} aria-hidden="true" /></span>
-          <span>shiksha<span className="brand-muted">.studio</span></span>
+type PortalGroup = typeof PORTAL_GROUPS[number]
+type PortalSection = PortalGroup['links'][number]['id'] | 'profile'
+
+function PortalGroupLinks({ group, current }: { group: PortalGroup; current: PortalSection }) {
+  return <div className="field-nav-group">
+    <p>{group.label}</p>
+    <ul>
+      {group.links.map(({ id, label, href, icon: Icon }) => <li key={id}>
+        <Link className="field-nav-link" href={href} aria-current={id === current ? 'page' : undefined}>
+          <Icon size={18} aria-hidden="true" /> {label}
         </Link>
-        <div className="portal-user">
-          <Link className="portal-profile-link" href="/student/profile" aria-label={`${studentName} profile`} aria-current={current === 'profile' ? 'page' : undefined}>
-            <span className="portal-avatar" aria-hidden="true">
-              <StudentAvatarImage key={avatarUpdatedAt ?? 'current'} name={studentName} version={avatarUpdatedAt ?? null} />
-            </span>
-            <span className="portal-user-name" title={studentName}>{studentName}</span>
-          </Link>
-          <form action="/api/student/logout" method="post">
-            <button className="portal-signout" type="submit">
-              <LogOut size={16} aria-hidden="true" /> Sign out
-            </button>
-          </form>
-        </div>
-        <nav aria-label="Student portal" className="portal-nav">
-          {PORTAL_SECTIONS.map(section => (
-            <Link
-              key={section.id}
-              href={section.href}
-              className="portal-nav-link"
-              aria-current={section.id === current ? 'page' : undefined}
-            >
-              <section.icon size={17} aria-hidden="true" /> {section.label}
-            </Link>
-          ))}
-        </nav>
+      </li>)}
+    </ul>
+  </div>
+}
+
+export function StudentPortalHeader({ studentName, current, avatarUpdatedAt }: { studentName: string; current: PortalSection; avatarUpdatedAt?: string | null }) {
+  const [study, ...tools] = PORTAL_GROUPS
+  const currentTool = tools.flatMap<PortalGroup['links'][number]>(group => [...group.links]).find(link => link.id === current)
+  return (
+    <header className="field-shell">
+      <a href="#student-main" className="portal-skip-link portal-button">Skip to content</a>
+      <div className="field-masthead">
+        <Link href="/student/assessments" className="field-brand" aria-label="Shiksha Studio — Study Desk">
+          <span className="field-logo"><BookOpenCheck size={20} aria-hidden="true" /></span>
+          <span className="field-brand-name">shiksha<span>.studio</span><small>Student portal</small></span>
+        </Link>
+        <Link className="field-mobile-profile" href="/student/profile" aria-label="My profile" aria-current={current === 'profile' ? 'page' : undefined}>
+          <StudentAvatarImage key={avatarUpdatedAt ?? 'current'} name={studentName} version={avatarUpdatedAt ?? null} />
+        </Link>
       </div>
+      <nav aria-label="Student portal" className="field-desktop-nav">
+        {PORTAL_GROUPS.map(group => <PortalGroupLinks key={group.label} group={group} current={current} />)}
+      </nav>
+      <div className="field-account">
+        <Link className="field-account-profile" href="/student/profile" aria-current={current === 'profile' ? 'page' : undefined}>
+          <span className="field-account-avatar"><StudentAvatarImage key={avatarUpdatedAt ?? 'current'} name={studentName} version={avatarUpdatedAt ?? null} /></span>
+          <span><strong>{studentName}</strong><small>My profile</small></span>
+        </Link>
+        <form action="/api/student/logout" method="post">
+          <button className="field-signout" type="submit"><LogOut size={17} aria-hidden="true" /> Sign out</button>
+        </form>
+      </div>
+      <nav aria-label="Student portal" className="field-bottom-nav">
+        {study.links.map(({ id, compact, href, icon: Icon }) => <Link key={id} href={href} className="field-bottom-link" aria-current={id === current ? 'page' : undefined}>
+          <Icon size={19} aria-hidden="true" /><span>{compact}</span>
+        </Link>)}
+        <StudentMoreNav currentLabel={currentTool?.label}>
+          {tools.map(group => <PortalGroupLinks key={group.label} group={group} current={current} />)}
+          <form action="/api/student/logout" method="post" className="field-more-account">
+            <button className="field-signout" type="submit"><LogOut size={17} aria-hidden="true" /> Sign out</button>
+          </form>
+        </StudentMoreNav>
+      </nav>
     </header>
   )
 }

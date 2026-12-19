@@ -6,6 +6,7 @@ import { bookDb, creditBalance, getActiveStoryStudent } from '@/lib/storybook-st
 import type { Art } from '@/lib/storybook-schema'
 import { BookStarter } from './prose-draft'
 import { Cover } from './story-reader'
+import { StudentPortalHeader } from '../student-portal-header'
 
 const size = 12
 export default async function StorybookShelf({ searchParams }: { searchParams: Promise<{ tab?: string; page?: string }> }) {
@@ -22,6 +23,8 @@ export default async function StorybookShelf({ searchParams }: { searchParams: P
     : await db.from('storybook_books').select('id,title,cover,pages,published_id,hidden,mode').eq('student_id', student.id).order('updated_at', { ascending: false }).order('id').range(first, first + size)
   const shelfLink = (number: number) => `/student/storybooks?${library ? 'tab=library&' : ''}page=${number}#story-shelf`
   return <>
+    <StudentPortalHeader studentName={student.full_name} current="storybooks" />
+    <main id="student-main" tabIndex={-1} className="portal-container story-container">
     {!library && <section className="story-hero" aria-labelledby="story-title">
       <div className="story-hero-copy">
         <p className="story-kicker"><Feather aria-hidden="true" size={16} /> THE CREATIVE DESK</p>
@@ -44,5 +47,6 @@ export default async function StorybookShelf({ searchParams }: { searchParams: P
       })}</div> : <div className="story-empty"><span><BookOpen size={24} aria-hidden="true" /></span><h3 className="font-serif">{library ? 'No shared stories yet' : 'Your shelf is waiting'}</h3><p>{library ? 'Stories will appear here when students publish them.' : 'Start a book and it will appear here, even before you finish it.'}</p></div>}
       {!books.error && (page > 1 || books.data.length > size) && <nav className="story-actions" aria-label="Shelf pages">{page > 1 && <Link className="portal-button portal-button-secondary" href={shelfLink(page - 1)}>Previous</Link>}{books.data.length > size && <Link className="portal-button portal-button-secondary" href={shelfLink(page + 1)}>More books</Link>}</nav>}
     </section>
+    </main>
   </>
 }

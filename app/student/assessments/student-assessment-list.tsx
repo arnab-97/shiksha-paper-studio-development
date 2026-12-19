@@ -1,21 +1,17 @@
 'use client'
 
-import { FormEvent, useId, useState } from 'react'
+import { FormEvent, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { CharacterSays } from '../character-says'
-import { pickLine } from '@/lib/student-motivation'
-import { ArrowRight, CalendarClock, Check, Clock3, FileCheck2, KeyRound, LoaderCircle } from 'lucide-react'
+import { ArrowRight, ChevronDown, FileCheck2, LoaderCircle } from 'lucide-react'
 
 export type Assessment = { id: string; title: string; status: string; starts_at: string | null; ends_at: string | null; results_released: boolean; paper: { subject: string; class_level: number; duration_minutes: number; total_marks: number } | null; attempt: { status: string; score: number | null } | null }
 type AssessmentState = 'in-progress' | 'ready' | 'submitted'
 
-const STATE_LABEL: Record<AssessmentState, string> = { 'in-progress': 'In progress', ready: 'Ready', submitted: 'Submitted' }
-
-const GROUPS: { state: AssessmentState; title: string; description: string }[] = [
-  { state: 'in-progress', title: 'In progress', description: 'Assessments you have started but not yet submitted.' },
-  { state: 'ready', title: 'Ready to start', description: 'Enter the access code from your teacher to begin.' },
-  { state: 'submitted', title: 'Submitted', description: 'Results appear here once your educator releases them.' },
+const GROUPS: { state: AssessmentState; title: string }[] = [
+  { state: 'in-progress', title: 'In progress' },
+  { state: 'ready', title: 'Ready to start' },
+  { state: 'submitted', title: 'Submitted' },
 ]
 
 const closingTime = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })
@@ -25,14 +21,29 @@ function stateOf(assessment: Assessment): AssessmentState {
   return assessment.attempt.status === 'in_progress' ? 'in-progress' : 'submitted'
 }
 
-function AssessmentCard({ assessment }: { assessment: Assessment }) {
+function codeFieldId(assessmentId: string) {
+  return `assessment-code-${assessmentId}`
+}
+
+export function ReadyAssessmentLink({ assessmentId }: { assessmentId: string }) {
+  const targetId = `assessment-access-${assessmentId}`
+  return <a className="portal-button field-next-action" href={`#${targetId}`} onClick={event => {
+    const disclosure = document.getElementById(targetId)
+    if (!(disclosure instanceof HTMLDetailsElement)) return
+    event.preventDefault()
+    disclosure.open = true
+    disclosure.scrollIntoView({ block: 'nearest' })
+    disclosure.querySelector('input')?.focus({ preventScroll: true })
+  }}>Enter access code <ArrowRight size={17} aria-hidden="true" /></a>
+}
+
+function AssessmentStart({ assessment }: { assessment: Assessment }) {
   const router = useRouter()
-  const codeId = useId()
-  const errorId = useId()
+  const codeId = codeFieldId(assessment.id)
+  const errorId = `${codeId}-error`
   const [accessCode, setAccessCode] = useState('')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
-  const state = stateOf(assessment)
 
   async function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -53,100 +64,46 @@ function AssessmentCard({ assessment }: { assessment: Assessment }) {
     }
   }
 
-  return (
-    <article className="portal-card">
-      <div className="portal-card-top">
-        <span className="portal-card-icon" aria-hidden="true"><FileCheck2 size={18} /></span>
-        <span className={`portal-status portal-status-${state}`}>{STATE_LABEL[state]}</span>
+  return <details className="field-assessment-access" id={`assessment-access-${assessment.id}`}>
+    <summary>Enter code<span className="sr-only">: {assessment.title}</span><ChevronDown size={16} aria-hidden="true" /></summary>
+    <form className="portal-code-form" method="post" onSubmit={start}>
+      <label className="portal-code-label" htmlFor={codeId}>Access code<span className="sr-only"> for {assessment.title}</span></label>
+      <div className="portal-code-row">
+        <input id={codeId} name="access_code" className="portal-code-input" required maxLength={32} autoComplete="off" spellCheck={false} value={accessCode} onChange={event => setAccessCode(event.target.value)} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} />
+        <button className="portal-button" type="submit" disabled={pending}>
+          {pending && <LoaderCircle className="spin" size={15} aria-hidden="true" />}{pending ? 'Opening…' : 'Start exam'}
+        </button>
       </div>
-      <div>
-        <h4 className="portal-card-title">{assessment.title}</h4>
-        {assessment.paper && <p className="portal-card-subject">{assessment.paper.subject} · Class {assessment.paper.class_level}</p>}
-      </div>
-      {assessment.paper && (
-        <ul className="portal-card-meta" aria-label="Assessment details">
-          <li><Clock3 size={14} aria-hidden="true" /> {assessment.paper.duration_minutes} min</li>
-          <li>{assessment.paper.total_marks} marks</li>
-          {state !== 'submitted' && assessment.ends_at && (
-            <li><CalendarClock size={14} aria-hidden="true" /> Closes {closingTime.format(new Date(assessment.ends_at))}</li>
-          )}
-        </ul>
-      )}
-      <div className="portal-card-footer">
-        {state === 'in-progress' && (
-          <Link className="portal-button portal-button-block" href={`/student/assessments/${assessment.id}`}>
-            Resume assessment <span className="sr-only">: {assessment.title}</span><ArrowRight size={15} aria-hidden="true" />
-          </Link>
-        )}
-        {state === 'submitted' && (
-          <p className="portal-done">
-            <Check size={16} aria-hidden="true" />
-            {assessment.results_released ? <Link href="/student/results">View results</Link> : 'Your teacher hasn’t released results yet.'}
-          </p>
-        )}
-        {state === 'ready' && <CharacterSays line={pickLine('exam')} />}
-        {state === 'ready' && (
-          <form className="portal-code-form" onSubmit={start}>
-            <label className="portal-code-label" htmlFor={codeId}>Access code</label>
-            <div className="portal-code-row">
-              <input
-                id={codeId}
-                name="access_code"
-                className="portal-code-input"
-                required
-                maxLength={32}
-                autoComplete="off"
-                spellCheck={false}
-                value={accessCode}
-                onChange={event => setAccessCode(event.target.value)}
-                aria-invalid={error ? true : undefined}
-                aria-describedby={error ? errorId : undefined}
-              />
-              <button className="portal-button" type="submit" disabled={pending}>
-                {pending ? <LoaderCircle className="spin" size={15} aria-hidden="true" /> : <KeyRound size={15} aria-hidden="true" />}
-                {pending ? 'Opening…' : 'Start exam'}
-              </button>
-            </div>
-            {error && <p id={errorId} className="portal-form-error" role="alert">{error}</p>}
-          </form>
-        )}
-      </div>
-    </article>
-  )
+      {error && <p id={errorId} className="portal-form-error" role="alert">{error}</p>}
+    </form>
+  </details>
+}
+
+function AssessmentRow({ assessment, state }: { assessment: Assessment; state: AssessmentState }) {
+  const { paper } = assessment
+  return <li className="field-assessment-row">
+    <span className="field-tool-icon"><FileCheck2 size={19} aria-hidden="true" /></span>
+    <div className="field-assessment-info">
+      <h4>{assessment.title}</h4>
+      {paper && <p>{paper.subject} · Class {paper.class_level} · {paper.duration_minutes} min · {paper.total_marks} marks</p>}
+      {state !== 'submitted' && assessment.ends_at && <p>Closes <time dateTime={assessment.ends_at}>{closingTime.format(new Date(assessment.ends_at))}</time></p>}
+    </div>
+    {state === 'ready' && <AssessmentStart assessment={assessment} />}
+    {state === 'in-progress' && <Link className="field-queue-link" href={`/student/assessments/${assessment.id}`}>Resume <span className="sr-only">{assessment.title}</span><ArrowRight size={16} aria-hidden="true" /></Link>}
+    {state === 'submitted' && (assessment.results_released ? <Link className="field-queue-link" href="/student/results">View results <span className="sr-only">for {assessment.title}</span><ArrowRight size={16} aria-hidden="true" /></Link> : <p className="field-result-waiting">Awaiting results</p>)}
+  </li>
 }
 
 export function StudentAssessmentList({ assessments }: { assessments: Assessment[] }) {
-  if (!assessments.length) {
-    return (
-      <div className="portal-empty">
-        <span className="portal-card-icon" aria-hidden="true"><FileCheck2 size={18} /></span>
-        <h3>You&apos;re all caught up</h3>
-        <p>There are no active assessments right now. New assignments from your teachers will appear here.</p>
-      </div>
-    )
-  }
-
-  return (
-    <div>
-      {GROUPS.map(group => {
-        const items = assessments.filter(assessment => stateOf(assessment) === group.state)
-        if (!items.length) return null
-        const headingId = `${group.state}-heading`
-        return (
-          <section key={group.state} id={`${group.state}-assessments`} tabIndex={group.state === 'ready' ? -1 : undefined} className="portal-section" aria-labelledby={headingId}>
-            <div className="portal-section-head">
-              <div>
-                <h3 id={headingId}>{group.title}</h3>
-                <p>{group.description}</p>
-              </div>
-              <span className="portal-count" aria-label={`${items.length} ${items.length === 1 ? 'assessment' : 'assessments'}`}>{items.length}</span>
-            </div>
-            <div className="portal-assessment-grid">
-              {items.map(assessment => <AssessmentCard key={assessment.id} assessment={assessment} />)}
-            </div>
-          </section>
-        )
-      })}
-    </div>
-  )
+  if (!assessments.length) return <p className="field-queue-empty">There are no active or submitted assessments to show.</p>
+  return <div>
+    {GROUPS.map(({ state, title }) => {
+      const items = assessments.filter(assessment => stateOf(assessment) === state)
+      if (!items.length) return null
+      return <section className="field-queue-group" key={state} aria-labelledby={`queue-${state}`}>
+        <div className="field-queue-group-heading"><h3 id={`queue-${state}`}>{title}</h3><span>{items.length}</span></div>
+        <ul>{items.map(assessment => <AssessmentRow key={assessment.id} assessment={assessment} state={state} />)}</ul>
+      </section>
+    })}
+  </div>
 }

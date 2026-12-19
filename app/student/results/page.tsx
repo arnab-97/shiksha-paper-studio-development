@@ -6,8 +6,6 @@ import { resultAnalysisSchema, type ResultAnalysis } from '@/lib/result-analysis
 import { PRACTICE_SET_FIELDS, practiceSetForStudent, type StudentPracticeSet } from '@/lib/student-practice'
 import { StudentPortalHeader } from '../student-portal-header'
 import { StudentResultCard } from './student-result-card'
-import { CharacterSays } from '../character-says'
-import { pickLine } from '@/lib/student-motivation'
 
 export const metadata = { title: 'My results | shiksha.studio', description: 'Download released assessment reports and review teacher feedback and practice.' }
 
@@ -62,7 +60,6 @@ export default async function StudentResultsPage() {
           <span className="portal-eyebrow">Student workspace</span>
           <h1 id="results-heading" className="portal-title">Assessment results</h1>
           <p className="portal-lede">See your marks, read teacher feedback, and find out what to practise next.</p>
-          <CharacterSays line={pickLine('encouragement')} />
         </div>
       </section>
       {released.length ? <section className="result-reports" aria-labelledby="released-results">

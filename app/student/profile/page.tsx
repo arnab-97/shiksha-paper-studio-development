@@ -46,16 +46,21 @@ export default async function StudentProfilePage() {
               <h2 id="profile-card-title">{student.full_name}</h2>
               <p>Class {student.class_level} · Section {student.section}</p>
               <p>Student ID: {student.student_id}</p>
-              {avatarUpdatedAt && <a className="portal-button portal-button-secondary profile-download" href="/api/student/avatar?download=1"><Download size={16} aria-hidden="true" /> Download picture</a>}
+              <div className="field-profile-actions">
+                <a className="portal-button" href="#avatar-settings">Edit avatar</a>
+                {avatarUpdatedAt && <a className="portal-button portal-button-secondary profile-download" href="/api/student/avatar?download=1"><Download size={16} aria-hidden="true" /> Download picture</a>}
+              </div>
             </div>
           </div>
           <div className="profile-divider" />
-          <AvatarCreator
-            studentName={student.full_name}
-            avatarUpdatedAt={avatarUpdatedAt}
-            imagesRemaining={usage.error ? null : Math.max(0, DAILY_IMAGE_LIMIT - imagesUsed)}
-            imageLimit={DAILY_IMAGE_LIMIT}
-          />
+          <section id="avatar-settings" tabIndex={-1} aria-label="Avatar settings">
+            <AvatarCreator
+              studentName={student.full_name}
+              avatarUpdatedAt={avatarUpdatedAt}
+              imagesRemaining={usage.error ? null : Math.max(0, DAILY_IMAGE_LIMIT - imagesUsed)}
+              imageLimit={DAILY_IMAGE_LIMIT}
+            />
+          </section>
         </section>
       </main>
     </div>

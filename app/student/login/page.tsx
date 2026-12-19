@@ -1,20 +1,22 @@
-import { StudioSignInStory } from '../../login/studio-sign-in-story'
+import Link from 'next/link'
+import { ArrowUpRight, BookOpenCheck } from 'lucide-react'
 import { StudentLoginForm } from './student-login-form'
 
-export const metadata = { title: 'Student sign in | shiksha.studio', description: 'Sign in to view and take your assigned school assessments.' }
+export const metadata = { title: 'Student sign in | shiksha.studio', description: 'Sign in to your Study Desk to take assessments, open class materials and view results.' }
 
 export default function StudentLoginPage() {
   return (
-    <main className="login-layout studio-auth">
-      <StudioSignInStory audience="student" />
-      <section className="login-panel" aria-labelledby="student-signin-heading">
-        <div className="login-card">
-          <p className="studio-kicker">STUDENT ACCOUNT</p>
-          <h2 id="student-signin-heading" className="font-serif">Student sign in</h2>
-          <p className="login-intro">Use the student ID and password from your school.</p>
-          <StudentLoginForm />
-          <p className="login-note">Forgot your password? Ask your school administrator for a reset.</p>
-        </div>
+    <main className="field-login">
+      <div className="field-login-header">
+        <Link href="/" className="field-brand" aria-label="Shiksha Studio home"><span className="field-logo"><BookOpenCheck size={20} aria-hidden="true" /></span><span className="field-brand-name">shiksha<span>.studio</span></span></Link>
+        <Link className="field-educator-link" href="/login">Educator sign in <ArrowUpRight size={15} aria-hidden="true" /></Link>
+      </div>
+      <section className="field-login-card" aria-labelledby="student-signin-heading">
+        <p className="field-login-label"><span /> Student portal</p>
+        <h1 id="student-signin-heading">Student sign in</h1>
+        <p className="field-login-intro">Use the student ID and password from your school to open your Study Desk.</p>
+        <StudentLoginForm />
+        <p className="field-login-note">Forgot your password? Ask your school administrator for a reset.</p>
       </section>
     </main>
   )

@@ -43,6 +43,7 @@ export default async function CharacterStudioPage({ searchParams }: { searchPara
             <p className="studio-kicker"><PencilRuler size={16} aria-hidden="true" /> THE CREATIVE DESK</p>
             <h1 className="font-serif text-balance">Character <em>Studio.</em></h1>
             <p>Start with a short idea or a drawing. Turn it into a sketch, then make it yours with colour.</p>
+            <nav className="field-character-jumps" aria-label="Character Studio sections"><a className="portal-button portal-button-secondary" href="#sketch-desk">Make a sketch</a><a className="portal-button portal-button-secondary" href="#character-gallery">My gallery</a></nav>
           </div>
           <div className="character-quota">
             <span>Images today</span>
@@ -52,7 +53,7 @@ export default async function CharacterStudioPage({ searchParams }: { searchPara
           </div>
         </header>
         <div className="character-workspace">
-          <section className="character-panel" aria-labelledby="creator-title">
+          <section id="sketch-desk" className="character-panel" aria-labelledby="creator-title">
             <div className="character-step"><span>1</span><h2 id="creator-title" className="font-serif">Make a sketch</h2></div>
             <CharacterCreator remaining={usage.error ? null : DAILY_IMAGE_LIMIT - used} enabled={studioAccess.sketching_enabled} generationReady={isCharacterImageGenerationConfigured()} />
           </section>

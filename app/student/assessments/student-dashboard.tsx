@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import { ArrowRight, ArrowUpRight, BookOpen, CalendarDays, Check, ClipboardList, Keyboard, MessageCircle, Palette, TreePine } from 'lucide-react'
-import { isChristmasSeason } from '../christmas-season'
+import { christmasSeasonLabel, isChristmasSeason } from '../christmas-season'
 import { StudentPortalHeader } from '../student-portal-header'
+import { ChristmasDeskArt } from './christmas-desk-art'
 import { ReadyAssessmentLink, StudentAssessmentList, type Assessment } from './student-assessment-list'
 
 const schoolDate = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' })
@@ -19,14 +20,18 @@ export function StudentDashboard({ studentName, assessments, date }: { studentNa
   const resume = assessments.find(assessment => assessment.attempt?.status === 'in_progress')
   const ready = assessments.find(assessment => !assessment.attempt)
   const next = resume ?? ready
+  const christmas = isChristmasSeason(date)
   return (
-    <div className="portal-page field-desk font-sans">
+    <div className="portal-page field-desk font-sans" data-season={christmas ? 'christmas' : undefined}>
       <StudentPortalHeader studentName={studentName} current="assessments" />
       <main id="student-main" tabIndex={-1} className="portal-container field-desk-main">
         <header className="field-desk-intro">
           <div className="field-index"><span>Student workspace</span><time dateTime={schoolDay.format(date)}><CalendarDays size={15} aria-hidden="true" />{schoolDate.format(date)}</time></div>
-          <h1>Study Desk</h1>
-          <p>{firstName ? `Welcome back, ${firstName}.` : 'Welcome back.'}{isChristmasSeason(date) && <> <TreePine className="field-season" size={16} aria-label="Christmas season" role="img" /></>}</p>
+          <h1 className="text-balance">Study Desk</h1>
+          <div className="field-desk-greeting">
+            <p>{christmas ? 'Merry Christmas' : 'Welcome back'}{firstName ? `, ${firstName}!` : '!'}</p>
+            {christmas && <span className="field-season"><TreePine size={15} aria-hidden="true" /><span>Christmas edition <span className="sr-only">({christmasSeasonLabel}, India time)</span></span></span>}
+          </div>
         </header>
         <section className="field-next" aria-labelledby="next-assessment-heading">
           <div className="field-next-copy">
@@ -38,7 +43,7 @@ export function StudentDashboard({ studentName, assessments, date }: { studentNa
               : ready ? <ReadyAssessmentLink assessmentId={ready.id} />
                 : <Link className="portal-button field-next-action" href="/student/resources">Browse resources <ArrowRight size={17} aria-hidden="true" /></Link>}
           </div>
-          <div className="field-next-mark" aria-hidden="true">{next ? <ClipboardList /> : <Check />}</div>
+          {christmas ? <ChristmasDeskArt /> : <div className="field-next-mark" aria-hidden="true"><span>{next ? <ClipboardList /> : <Check />}</span></div>}
         </section>
         <div className="field-desk-work">
           <section aria-labelledby="assessment-queue-heading" className="field-queue">

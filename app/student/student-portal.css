@@ -1793,7 +1793,10 @@
 .character-says strong { color: var(--sp-brand-hover); }
 .character-says-note { margin-top: 4px !important; color: var(--sp-body); }
 .character-says-avatar { flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--studio-white); object-fit: contain; }
-.character-says-studio { margin-top: 16px; }
+.character-says-studio, .character-says-desk { margin-top: 16px; }
+.character-says .character-says-next { margin-top: 8px; min-height: 44px; background: var(--sp-surface); color: var(--sp-ink); border-color: var(--sp-brand-hover); }
+.character-says .character-says-next:hover:not(:disabled) { background: var(--sp-ink); color: var(--sp-surface); }
+.character-says .character-says-next:focus-visible { outline: 2px solid var(--sp-brand-hover); outline-offset: 2px; }
 .character-gallery { margin-top: clamp(26px, 4vw, 42px); padding: clamp(16px, 3vw, 24px); border: 1px solid var(--sp-line); border-radius: 16px; background: var(--sp-surface); }
 .character-gallery-heading { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 24px; margin-bottom: 16px; }
 .character-gallery-title { display: flex; min-width: 0; flex-direction: column; gap: 6px; }

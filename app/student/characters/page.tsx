@@ -2,7 +2,6 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ArrowLeft, ArrowRight, GalleryHorizontalEnd, LockKeyhole, PencilRuler } from 'lucide-react'
-import { pickLine } from '@/lib/student-motivation'
 import { characterIdPattern, characterQuery, countCharacters, dailyImageUsage, DAILY_IMAGE_LIMIT, GALLERY_SIZE, getActiveCharacterStudent, getCharacterStudioAccess, listCharacters } from '@/lib/student-characters'
 import { isCharacterImageGenerationConfigured } from '@/lib/character-sketch'
 import { StudentPortalHeader } from '../student-portal-header'
@@ -67,7 +66,7 @@ export default async function CharacterStudioPage({ searchParams }: { searchPara
             )}
           </section>
         </div>
-        <CharacterSays className="character-says-studio" line={pickLine('joke', new Date(), 3)} note={'You don’t have to finish in one sitting. One small idea is a good place to start.'} />
+        <CharacterSays className="character-says-studio" startAt={2} />
         <section id="character-gallery" className="character-gallery" aria-labelledby="gallery-title">
           <div className="character-gallery-heading">
             <div className="character-gallery-title">

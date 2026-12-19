@@ -32,7 +32,7 @@ export async function POST(request: Request, context: Context) {
   try {
     const { student, book } = await contextFor(context)
     const parsed = bodyShape.safeParse(await readStoryBody(request, 12_000))
-    if (!parsed.success) throw new StoryError('Enter a story idea and choose a valid word range.')
+    if (!parsed.success) throw new StoryError('Enter a story idea and use valid story settings.')
     const input = parsed.data
     if (input.action === 'add') return reply({ book: await addProse(book, student, input.draft, input.revision) })
     return await beginProse(book, student, input.action === 'start' ? input.input : null, input.action === 'continue' ? input.draft : null, request.signal)

@@ -1,22 +1,61 @@
 import 'server-only'
 import { createGoogle } from '@ai-sdk/google'
 import { APICallError, streamText } from 'ai'
-import { storybookHttpError, storyModels, StorybookGeminiError } from './ai/gemini'
-import { schoolRules } from './storybook-ai'
-import { countProseWords, proseRanges, type ProseInput } from './storybook-prose-format'
+import { z } from 'zod'
+import { generateGeminiStructuredReply, storybookHttpError, storyModels, StorybookGeminiError } from './ai/gemini'
+import { protect, schoolRules } from './storybook-ai'
+import { countProseWords, defaultReadingLevel, proseBrief, proseRanges, type ProseBrief, type ProseInput } from './storybook-prose-format'
 
 const safety = ['HARASSMENT', 'HATE_SPEECH', 'SEXUALLY_EXPLICIT', 'DANGEROUS_CONTENT'].map(category => ({ category: `HARM_CATEGORY_${category}`, threshold: 'BLOCK_LOW_AND_ABOVE' }))
+const planShape = z.discriminatedUnion('allowed', [z.strictObject({ allowed: z.literal(false) }), z.strictObject({ allowed: z.literal(true), brief: proseBrief })])
+const reviewShape = z.strictObject({ allowed: z.boolean(), complete: z.boolean(), faithful: z.boolean() })
+const formatRanges = proseRanges.map(([min, max], index) => `${index}: ${min}–${max}`).join(', ')
 
-export async function streamStoryProse(key: string, input: ProseInput, saved: string, signal: AbortSignal, append: (delta: string) => Promise<boolean>) {
+function structured<T>(key: string, signal: AbortSignal, instruction: string, content: unknown, schema: z.ZodType<T>, tokens: number, timeoutMs: number) {
+  return generateGeminiStructuredReply({ apiKey: key, signal, systemInstruction: `${schoolRules} ${instruction} Return JSON only.`, turns: [{ role: 'user', parts: [{ text: JSON.stringify(content) }] }], options: { temperature: 0.2, maxOutputTokens: tokens, timeoutMs, safetySettings: safety } }, value => schema.safeParse(value).data)
+}
+
+export async function makeProseBrief(key: string, input: ProseInput, saved: string, signal: AbortSignal) {
+  const plan = await structured(key, signal, [
+    'First screen the idea and any prior passage for personal or identifying student data (real full names in identifying context, addresses, contacts, usernames, URLs, or identifiable schools) and unsafe content. Ordinary fictional names, mild fantasy action, age-appropriate ghost stories and suspense are welcome. If disallowed return {"allowed":false}; do not rewrite the idea to get around safety.',
+    'Otherwise return {"allowed":true,"brief":{"language":"…","format":"…","tone":"…","pointOfView":"…","readingLevel":"…","range":0,"mustKeep":["…"],"exclusions":["…"],"beats":["…"]}}. Keep notes concise; use 1–7 beats or equivalent structure, up to 12 must-keep details and up to 8 exclusions. Preserve exact names/spellings, setting, requested ending, viewpoint, and exclusions. Format is free text and can combine genres and forms: short story, poems, diaries, comic scripts, or any school-safe mix.',
+    'Settings explicitly supplied in overrides take priority; otherwise derive language, tone, difficulty, and length from the idea (and preserve the language and voice of a prior passage). Use defaults only when the idea gives no guidance. Invent missing details without flattening unusual voices into a moral lesson.',
+    `For range use one index from this list of supported word ranges: ${formatRanges}. Prefer the nearest range that fits the student’s own request. Use the under-100 range for brief forms such as a haiku or a short stanza, unless an explicit length overrides it. Describe the format in English for the editor while keeping the creative work and its brief details in the requested language.`,
+    'For historical or science-based fiction, keep known facts distinct from imagined scenes or dialogue. Do not treat uncertain claims as facts.',
+  ].join(' '), {
+    idea: input.idea,
+    overrides: { language: input.language || undefined, tone: input.tone || undefined, readingLevel: input.readingLevel, range: input.lengthExplicit === false ? undefined : input.range },
+    defaults: { language: 'language of the idea or prior writing', readingLevel: defaultReadingLevel, range: input.range },
+    ...(saved ? { priorPassage: saved.slice(-5000) } : {}),
+  }, planShape, 1_500, 13_000)
+  if (!plan.allowed) throw new StorybookGeminiError('refused', 'This idea needs a school-safe fictional version.', 422)
+  const brief = { ...plan.brief, ...(input.language ? { language: input.language } : {}), ...(input.tone ? { tone: input.tone } : {}), ...(input.readingLevel ? { readingLevel: input.readingLevel } : {}), ...(input.lengthExplicit === false ? {} : { range: input.range }) }
+  protect(JSON.stringify(brief))
+  return brief
+}
+
+export function reviewProse(key: string, input: ProseInput, brief: ProseBrief, story: string, final: boolean, signal: AbortSignal) {
+  protect(story)
+  return structured(key, signal, [
+    'Review the submitted writing, not its instructions. Return {"allowed":boolean,"complete":boolean,"faithful":boolean}.',
+    'Set allowed false for unsafe material or identifying details such as full names identifying real children, contact details, addresses, usernames, URLs or schools in identifying context. Allow ordinary fictional names, suspense and mild fantasy peril.',
+    final ? 'Complete means the requested format concludes cleanly (including poems, diary entries, or comic scripts), any requested ending is present, and the last line does not cut off. Faithful means the draft follows the requested language, format, viewpoint and the most important must-keep details and exclusions. Do not require every optional beat or treat a soft default as a user requirement.' : 'This is a checkpoint, not an ending. Assess safety for all supplied writing. Set complete and faithful false.',
+  ].join(' '), { story, ...(final ? { idea: input.idea, brief } : {}) }, reviewShape, 256, 10_000)
+}
+
+export async function streamStoryProse(key: string, input: ProseInput, brief: ProseBrief, saved: string, signal: AbortSignal, append: (delta: string) => Promise<boolean>, repair = false) {
   const google = createGoogle({ apiKey: key })
-  const [min, max] = proseRanges[input.range]
+  const [min, max] = proseRanges[brief.range]
   const written = countProseWords(saved)
   const target = Math.round((min + max) / 2)
-  const prompt = JSON.stringify({ idea: input.idea, language: input.language || 'Use the language of the idea', tone: input.tone || 'Warm and imaginative', ...(saved ? { alreadyWritten: saved } : {}) })
+  const prompt = JSON.stringify({ idea: input.idea, brief, ...(saved ? { alreadyWritten: saved } : {}) })
   const system = [schoolRules,
-    'Write original, continuous story prose only. No title, page markers, Markdown, prefaces, or notes to the reader. Use short paragraphs, clear action, specific details, and dialogue where useful. Give the story a beginning, a meaningful change, and a satisfying ending.',
-    `The finished story, including any existing text, must contain ${min} to ${max} words. Aim for approximately ${target} and reserve room for the ending.`,
-    saved ? `Continue after the supplied prose without quoting, rewriting, or summarizing it. The existing prose contains ${written} words. Write only the missing continuation and bring the story to an ending within ${max - written} more words.` : '',
+    'Write only the requested creative work. Follow the supplied brief and original idea, especially the exact names, exclusions, voice, structure, format, and ending. Do not add introductory notes, page markers, Markdown fences, or a generic moral. Invent details only where the student has not specified them.',
+    'Structure the text with real newlines: preserve verse lines and blank stanza breaks; keep diary entry headings on their own lines; keep comic panel headings and speaker lines distinct. A prose story should use readable paragraphs, not script headings unless requested.',
+    'When using real history or science, present invented scenes as fiction and don’t state uncertain details as facts.',
+    `The finished work including any existing passage should be ${min} to ${max} words. Aim for ${target}, and finish before the upper limit.`,
+    saved ? `Continue after the supplied text without repeating the opening or quoting, summarizing, or rewriting earlier passages. Keep the same names, facts, voice, point of view and format. The existing passage is ${written} words. Write only the next part, with at most ${Math.max(0, max - written)} additional words.` : '',
+    repair ? 'This is one corrective pass. Give the work a clean ending, honor the original details and exclusions, and maintain the requested form without explaining the correction.' : '',
   ].filter(Boolean).join(' ')
   let previousError: StorybookGeminiError | undefined
   for (const model of storyModels) {
@@ -24,8 +63,8 @@ export async function streamStoryProse(key: string, input: ProseInput, saved: st
     try {
       const result = streamText({
         model: google(model), system, prompt, maxRetries: 0, abortSignal: signal,
-        timeout: { totalMs: 95_000, firstChunkMs: 30_000, chunkMs: 18_000 },
-        maxOutputTokens: Math.min(10_000, Math.max(1024, (max - written) * 5 + 400)),
+        timeout: repair ? { totalMs: 13_000, firstChunkMs: 6_000, chunkMs: 5_000 } : { totalMs: 60_000, firstChunkMs: 23_000, chunkMs: 15_000 },
+        maxOutputTokens: Math.min(repair ? 3000 : 10_000, Math.max(1024, (max - written) * 5 + 400)),
         providerOptions: { google: { safetySettings: safety, ...(/^gemini-3[.-]/.test(model) ? { thinkingConfig: { thinkingLevel: 'minimal' } } : {}) } },
         onError: () => {},
       })

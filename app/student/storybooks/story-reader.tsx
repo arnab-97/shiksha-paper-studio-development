@@ -29,7 +29,7 @@ function renderNode(node: ContentNode, key: number): ReactNode {
   }
 }
 export function StoryText({ doc, plain = false }: { doc: StoryDocument; plain?: boolean }) {
-  return <div className="story-prose">{plain ? doc.content.map((block, index) => <p key={index}>{plainText(block)}</p>) : doc.content.map(renderNode)}</div>
+  return <div className={plain ? 'story-prose story-plain-text' : 'story-prose'} dir="auto">{plain ? doc.content.map((block, index) => <p key={index}>{plainText(block)}</p>) : doc.content.map(renderNode)}</div>
 }
 function ReaderImage({ source, alt }: { source: string; alt?: string }) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')

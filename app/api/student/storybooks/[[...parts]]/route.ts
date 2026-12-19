@@ -86,9 +86,15 @@ export async function POST(request: Request, context: Context) {
     const [id, section] = parts
     const db = bookDb()
     if (parts.length === 0) {
-      const body = z.strictObject({ mode: z.enum(['manual', 'guided']) }).safeParse(await readStoryBody(request, 500))
+      const body = z.strictObject({ mode: z.enum(['manual', 'guided']), id: uuid.optional() }).safeParse(await readStoryBody(request, 500))
       if (!body.success) throw new StoryError('Choose how to start your book.')
-      const { data, error } = await db.from('storybook_books').insert({ student_id: student.id, title: 'Untitled story', mode: body.data.mode, pages: body.data.mode === 'manual' ? [blankPage(crypto.randomUUID())] : [] }).select('id').single()
+      const { mode, id: bookId = crypto.randomUUID() } = body.data
+      const { data, error } = await db.from('storybook_books').insert({ id: bookId, student_id: student.id, title: 'Untitled story', mode, pages: mode === 'manual' ? [blankPage(crypto.randomUUID())] : [] }).select('id').single()
+      if (error?.code === '23505') {
+        const existing = await ownBook(bookId, student.id)
+        if (!existing || existing.mode !== mode) throw missing()
+        return reply({ id: existing.id })
+      }
       if (error) throw error
       return reply({ id: data.id }, 201)
     }

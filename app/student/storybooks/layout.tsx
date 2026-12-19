@@ -3,7 +3,7 @@ import { getActiveStoryStudent } from '@/lib/storybook-store'
 import { StudentPortalHeader } from '../student-portal-header'
 import './storybook.css'
 
-export const metadata = { title: 'Storybook Studio | shiksha.studio', description: 'Write, illustrate and share a story in your school library.', robots: { index: false, follow: false } }
+export const metadata = { title: 'Storybook Studio | shiksha.studio', description: 'Start with your own idea, write a private draft, and turn it into an illustrated book to share with your school.', robots: { index: false, follow: false } }
 export default async function StorybookLayout({ children }: { children: React.ReactNode }) {
   const student = await getActiveStoryStudent()
   if (!student) redirect('/student/login')

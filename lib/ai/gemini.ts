@@ -54,9 +54,9 @@ export async function storybookHttpError(response: Response) {
   return new StorybookGeminiError('unknown', 'The AI service did not confirm the outcome. This request won’t be sent again automatically.', 502)
 }
 
-type GeminiRequest = { apiKey: string; systemInstruction: string; turns: GeminiTurn[]; options?: { json?: boolean; maxOutputTokens?: number; timeoutMs?: number; temperature?: number; model?: string; minimalThinking?: boolean; storybook?: boolean } }
+type GeminiRequest = { apiKey: string; systemInstruction: string; turns: GeminiTurn[]; signal?: AbortSignal; options?: { json?: boolean; maxOutputTokens?: number; timeoutMs?: number; temperature?: number; model?: string; minimalThinking?: boolean; storybook?: boolean; safetySettings?: { category: string; threshold: string }[] } }
 
-export async function generateGeminiReply({ apiKey, systemInstruction, turns, options }: GeminiRequest) {
+export async function generateGeminiReply({ apiKey, systemInstruction, turns, signal, options }: GeminiRequest) {
   const model = options?.model ?? GEMINI_CHAT_MODEL
   const minimalThinking = options?.minimalThinking && /^gemini-3[.-]/.test(model)
   const response = await fetch(`${GEMINI_API_BASE}/models/${encodeURIComponent(model)}:generateContent`, {
@@ -65,10 +65,11 @@ export async function generateGeminiReply({ apiKey, systemInstruction, turns, op
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: systemInstruction }] },
       contents: turns,
+      safetySettings: options?.safetySettings,
       generationConfig: { maxOutputTokens: Math.min(options?.maxOutputTokens ?? 700, 6500), temperature: options?.temperature ?? 0.7, ...(options?.json ? { responseMimeType: 'application/json' } : {}), ...(minimalThinking ? { thinkingConfig: { thinkingLevel: 'minimal' } } : {}) },
     }),
     cache: 'no-store',
-    signal: AbortSignal.timeout(Math.min(options?.timeoutMs ?? 60_000, 60_000)),
+    signal: AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(Math.min(options?.timeoutMs ?? 60_000, 60_000))]),
   })
   if (!response.ok) {
     if (options?.storybook) throw await storybookHttpError(response)

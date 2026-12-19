@@ -95,7 +95,12 @@ function AssessmentRow({ assessment, state }: { assessment: Assessment; state: A
 }
 
 export function StudentAssessmentList({ assessments }: { assessments: Assessment[] }) {
-  if (!assessments.length) return <p className="field-queue-empty">There are no active or submitted assessments to show.</p>
+  if (!assessments.length) return (
+    <div className="field-queue-empty">
+      <span className="field-tool-icon"><FileCheck2 size={19} aria-hidden="true" /></span>
+      <div><strong>No assessments yet</strong><p>Your assigned and submitted assessments will appear here.</p></div>
+    </div>
+  )
   return <div>
     {GROUPS.map(({ state, title }) => {
       const items = assessments.filter(assessment => stateOf(assessment) === state)

@@ -1,86 +1,59 @@
 import Link from 'next/link'
-import { ChristmasDeskArt } from './christmas-desk-art'
-import { CharacterSpotlight } from '../characters/character-spotlight'
+import { ArrowRight, ArrowUpRight, BookOpen, CalendarDays, Check, ClipboardList, Keyboard, MessageCircle, Palette, TreePine } from 'lucide-react'
 import { isChristmasSeason } from '../christmas-season'
-import type { Character } from '@/lib/student-characters'
-import { ArrowDown, ArrowRight, ArrowUpRight, BookOpen, CalendarDays, CircleCheck, Clock3, Keyboard, MessageCircle, NotebookPen, Palette, TreePine } from 'lucide-react'
-import { StudyDeskArt } from '../../study-desk-art'
 import { StudentPortalHeader } from '../student-portal-header'
-import { StudentAssessmentList, type Assessment } from './student-assessment-list'
+import { ReadyAssessmentLink, StudentAssessmentList, type Assessment } from './student-assessment-list'
 
 const schoolDate = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' })
-const schoolDay = new Intl.DateTimeFormat('en-CA', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Kolkata' })
+const schoolDay = new Intl.DateTimeFormat('sv-SE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Kolkata' })
 
 const studyTools = [
-  { label: 'Typing practice', href: '/student/typing', icon: Keyboard },
-  { label: 'Character Studio', href: '/student/characters', icon: Palette },
-  { label: 'Storybook Studio', href: '/student/storybooks', icon: BookOpen },
-  { label: 'Study buddy chat', href: '/student/chat', icon: MessageCircle },
+  { label: 'Storybook Studio', description: 'Write and illustrate a book', href: '/student/storybooks', icon: BookOpen },
+  { label: 'Character Studio', description: 'Sketch and colour characters', href: '/student/characters', icon: Palette },
+  { label: 'Typing Practice', description: 'Build speed and accuracy', href: '/student/typing', icon: Keyboard },
+  { label: 'Mystery Chat', description: 'Solve a mystery through chat', href: '/student/chat', icon: MessageCircle },
 ]
 
-export function StudentDashboard({ studentName, assessments, date, character }: { studentName: string; assessments: Assessment[]; date: Date; character: Character | null }) {
-  const christmas = isChristmasSeason(date)
+export function StudentDashboard({ studentName, assessments, date }: { studentName: string; assessments: Assessment[]; date: Date }) {
   const firstName = studentName.trim().split(/\s+/)[0]
   const resume = assessments.find(assessment => assessment.attempt?.status === 'in_progress')
-  const nextReady = assessments.find(assessment => !assessment.attempt)
-  const ready = assessments.filter(assessment => !assessment.attempt).length
-  const inProgress = assessments.filter(assessment => assessment.attempt?.status === 'in_progress').length
-  const counts = [
-    { label: 'To start', number: ready, icon: BookOpen, status: 'ready' },
-    { label: 'In progress', number: inProgress, icon: Clock3, status: 'progress' },
-    { label: 'Submitted', number: assessments.length - ready - inProgress, icon: CircleCheck, status: 'submitted' },
-  ]
-
+  const ready = assessments.find(assessment => !assessment.attempt)
+  const next = resume ?? ready
   return (
-    <div className="portal-page desk-page">
-      <StudentPortalHeader studentName={studentName} current="assessments" christmas={christmas} />
-      <main id="student-main" tabIndex={-1} className="portal-container desk-container">
-        <div className="desk-context">
-          <span><NotebookPen size={16} aria-hidden="true" /> Student workspace</span>
-          <time dateTime={schoolDay.format(date)}><CalendarDays size={16} aria-hidden="true" /> {schoolDate.format(date)}</time>
-        </div>
-        <section className="desk-hero" data-season={christmas ? 'christmas' : undefined} aria-labelledby="desk-heading">
-          <div className="desk-hero-copy">
-            <p className="studio-kicker">{christmas ? <><TreePine size={16} aria-hidden="true" /> Christmas at the Study Desk</> : 'STUDENT PORTAL'}</p>
-            <h1 id="desk-heading" className="desk-hero-title font-serif text-balance">My study <em>desk.</em></h1>
-            <p className="desk-greeting">{firstName ? `Welcome back, ${firstName}.` : 'Welcome back.'}</p>
-            <p className="desk-intro">{resume ? `Pick up where you left off on ${resume.title}.` : nextReady ? `${nextReady.title} is ready. Enter the access code from your teacher to start.` : 'Check your assignments or open the materials your teachers have shared.'}</p>
-            {resume ? (
-              <Link className="portal-button desk-cta" href={`/student/assessments/${resume.id}`}>Resume assessment <ArrowRight size={17} aria-hidden="true" /></Link>
-            ) : ready ? (
-              <a className="portal-button desk-cta" href="#ready-assessments">See what’s ready <ArrowDown size={17} aria-hidden="true" /></a>
-            ) : (
-              <Link className="portal-button desk-cta" href="/student/resources">Browse class resources <ArrowRight size={17} aria-hidden="true" /></Link>
-            )}
+    <div className="portal-page field-desk font-sans">
+      <StudentPortalHeader studentName={studentName} current="assessments" />
+      <main id="student-main" tabIndex={-1} className="portal-container field-desk-main">
+        <header className="field-desk-intro">
+          <div className="field-index"><span>Student workspace</span><time dateTime={schoolDay.format(date)}><CalendarDays size={15} aria-hidden="true" />{schoolDate.format(date)}</time></div>
+          <h1>Study Desk</h1>
+          <p>{firstName ? `Welcome back, ${firstName}.` : 'Welcome back.'}{isChristmasSeason(date) && <> <TreePine className="field-season" size={16} aria-label="Christmas season" role="img" /></>}</p>
+        </header>
+        <section className="field-next" aria-labelledby="next-assessment-heading">
+          <div className="field-next-copy">
+            <p className="field-next-label"><span />{next ? 'Next up' : 'Up to date'}</p>
+            <h2 id="next-assessment-heading">{next?.title ?? 'You’re all caught up'}</h2>
+            <p>{resume ? 'Pick up where you left off.' : ready ? 'Have your teacher’s access code ready to begin.' : 'New assessments will appear here when they’re ready. In the meantime, explore your class materials.'}</p>
+            {next?.paper && <p className="field-next-meta">{next.paper.subject} · {next.paper.duration_minutes} min · {next.paper.total_marks} marks</p>}
+            {resume ? <Link className="portal-button field-next-action" href={`/student/assessments/${resume.id}`}>Resume assessment <ArrowRight size={17} aria-hidden="true" /></Link>
+              : ready ? <ReadyAssessmentLink assessmentId={ready.id} />
+                : <Link className="portal-button field-next-action" href="/student/resources">Browse resources <ArrowRight size={17} aria-hidden="true" /></Link>}
           </div>
-          {christmas ? <ChristmasDeskArt /> : <StudyDeskArt className="desk-art" eager />}
+          <div className="field-next-mark" aria-hidden="true">{next ? <ClipboardList /> : <Check />}</div>
         </section>
-        <dl className="desk-stats" aria-label="Available assessment summary">
-          {counts.map(({ label, number, icon: Icon, status }) => (
-            <div className="desk-stat" key={status}>
-              <dt><span className="desk-stat-icon" data-status={status} aria-hidden="true"><Icon size={19} /></span>{label}</dt>
-              <dd>{number}</dd>
-            </div>
-          ))}
-        </dl>
-        <div className="desk-content">
-          <section aria-labelledby="assessments-heading">
-            <div className="desk-content-heading">
-              <h2 id="assessments-heading" className="font-serif">My assessments</h2>
-              <p>{assessments.length === 1 ? '1 assessment' : `${assessments.length} assessments`}</p>
-            </div>
+        <div className="field-desk-work">
+          <section aria-labelledby="assessment-queue-heading" className="field-queue">
+            <div className="field-section-title"><h2 id="assessment-queue-heading"><span className="field-section-number" aria-hidden="true">01</span>Assessment queue</h2><span>{assessments.length} {assessments.length === 1 ? 'assessment' : 'assessments'}</span></div>
             <StudentAssessmentList assessments={assessments} />
           </section>
-          <aside className="desk-tools" aria-labelledby="study-tools-heading">
-            <h2 id="study-tools-heading" className="font-serif">Study tools</h2>
-            <div className="desk-tool-links">
-              {studyTools.map(({ label, href, icon: Icon }) => (
-                <Link key={href} href={href}><Icon size={18} aria-hidden="true" /> {label} <ArrowUpRight size={16} aria-hidden="true" /></Link>
-              ))}
-            </div>
+          <aside className="field-tools" aria-labelledby="study-tools-heading">
+            <div className="field-section-title"><h2 id="study-tools-heading"><span className="field-section-number" aria-hidden="true">02</span>Study tools</h2></div>
+            <ul>
+              {studyTools.map(({ label, description, href, icon: Icon }) => <li key={href}>
+                <Link href={href}><span className="field-tool-icon"><Icon size={18} aria-hidden="true" /></span><span><strong>{label}</strong><small>{description}</small></span><ArrowUpRight size={16} aria-hidden="true" /></Link>
+              </li>)}
+            </ul>
           </aside>
         </div>
-        <CharacterSpotlight character={character} />
       </main>
     </div>
   )

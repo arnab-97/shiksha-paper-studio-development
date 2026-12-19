@@ -1,7 +1,6 @@
 import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getStudentSession } from '@/lib/student-session'
-import { latestCharacter } from '@/lib/student-characters'
 import { StudentDashboard } from './student-dashboard'
 
 export const metadata = { title: 'My study desk | shiksha.studio', description: 'View assessments assigned to you by your school.' }
@@ -18,10 +17,9 @@ export default async function StudentAssessmentsPage() {
   const assessmentIds = (assignments ?? []).map(row => row.assessment_id)
   const { data: assessments } = assessmentIds.length ? await admin.from('assessments').select('id,title,paper_id,owner_id,status,starts_at,ends_at,access_code_expires_at,results_released').in('id', assessmentIds).eq('owner_id', student.owner_id) .in('status', ['live', 'scheduled', 'closed']).order('created_at', { ascending: false }) : { data: [] as { id: string; title: string; paper_id: string; owner_id: string; status: string; starts_at: string | null; ends_at: string | null; access_code_expires_at: string | null; results_released: boolean }[] }
   const paperIds = [...new Set((assessments ?? []).map(item => item.paper_id))]
-  const [{ data: papers }, { data: attempts }, character] = await Promise.all([
+  const [{ data: papers }, { data: attempts }] = await Promise.all([
     paperIds.length ? admin.from('question_papers').select('id,owner_id,subject,class_level,duration_minutes,total_marks').in('id', paperIds).eq('owner_id', student.owner_id) : Promise.resolve({ data: [] as { id: string; owner_id: string; subject: string; class_level: number; duration_minutes: number; total_marks: number }[] }),
     admin.from('student_attempts').select('id,assessment_id,status,score,started_at,submitted_at').eq('student_id', session.studentId),
-    latestCharacter(student.id).catch(() => null),
   ])
   const now = Date.now()
   const attemptByAssessment = new Map((attempts ?? []).map(attempt => [attempt.assessment_id, attempt]))
@@ -39,5 +37,5 @@ export default async function StudentAssessmentsPage() {
     return { ...assessment, paper: safePaper, attempt: attemptByAssessment.get(assessment.id) ?? null }
   })
 
-  return <StudentDashboard studentName={student.full_name} assessments={available} date={new Date(now)} character={character} />
+  return <StudentDashboard studentName={student.full_name} assessments={available} date={new Date(now)} />
 }

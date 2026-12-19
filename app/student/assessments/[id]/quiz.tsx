@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Check, Clock3, FileText, LoaderCircle, Printer, Send } from 'lucide-react'
+import { ArrowLeft, Clock3, FileText, LoaderCircle, Printer, Send } from 'lucide-react'
 import { AssessmentMessages } from '../assessment-messages'
 import { ExamPaperPanel, type SavedSheet } from './exam-paper-panel'
 import { QuestionText } from '@/components/question-text'
@@ -205,11 +205,41 @@ export function StudentQuiz({ assessmentId, title, durationMinutes, startedAt, p
   const answeredCount = questions.filter(question => isAnswered(answers[question.id])).length
   const progressPercent = questions.length ? Math.round((answeredCount / questions.length) * 100) : 0
 
-  return <main className="student-quiz-page"><header className="quiz-header"><a className="brand-lockup" href="/student/assessments"><span className="brand-symbol"><Check size={17} /></span><span>shiksha<span className="brand-muted">.studio</span></span></a><div className="quiz-header-actions"><a className="secondary-button quiz-print-button" href="#exam-paper"><FileText size={14} aria-hidden="true" /> Question paper</a><button className="secondary-button quiz-print-button" type="button" onClick={() => window.print()}><Printer size={14} /> Print answers</button><div className={`quiz-timer ${secondsLeft < 300 ? 'quiz-timer-warning' : ''}`} aria-live="polite"><Clock3 size={16} /><span>{formatTime(secondsLeft)}</span></div></div></header><div className="quiz-content"><div className="quiz-title-row"><div><span className="eyebrow">ONLINE ASSESSMENT</span><h1>{title}</h1><p>{questions.length} questions · {durationMinutes} minutes · answer online or attach your handwritten work{focusEvents > 0 ? ` · ${focusEvents} browser tab switch${focusEvents === 1 ? '' : 'es'} recorded` : ''}</p></div><span className="quiz-save-state" role="status">{saving ? <LoaderCircle className="spin" size={14} /> : <Check size={14} />}{saving ? 'Saving answers' : message || 'Autosave enabled'}</span></div><div className="quiz-progress"><div className="quiz-progress-track" role="progressbar" aria-label="Questions answered" aria-valuemin={0} aria-valuemax={questions.length} aria-valuenow={answeredCount}><span style={{ width: `${progressPercent}%` }} /></div><p>{answeredCount} of {questions.length} answered</p></div>{offline && <p className="form-error quiz-error" role="alert">Your exam timer is paused while you&apos;re offline. Reconnect to sync answers and resume. Browser restrictions are best-effort; please stay on this exam tab.</p>}
-    <ExamPaperPanel assessmentId={assessmentId} hasPdf={hasPdf} files={sheets} setFiles={setSheets} busy={sheetUploading} setBusy={setSheetUploading} disabled={offline || submitting || secondsLeft <= 0} />
-    <form ref={formRef} onSubmit={submit} className="quiz-form" aria-labelledby="online-questions"><h2 className="text-base font-semibold" id="online-questions">Online questions</h2>{questions.map((question, index) => {
+  return <main className="student-quiz-page field-exam">
+    <header className="quiz-header field-exam-bar">
+      <a className="field-exam-back" href="/student/assessments"><ArrowLeft size={17} aria-hidden="true" /> Study Desk</a>
+      <div className={`quiz-timer ${secondsLeft < 300 ? 'quiz-timer-warning' : ''}`} role="timer" aria-label={offline ? 'Time remaining, paused' : 'Time remaining'}>
+        <Clock3 size={17} aria-hidden="true" /><span suppressHydrationWarning>{formatTime(secondsLeft)}</span>{offline && <small>Paused</small>}
+      </div>
+    </header>
+    <div className="quiz-content">
+      <div className="quiz-title-row">
+        <div><p className="field-exam-tag">Online assessment</p><h1>{title}</h1><p>{questions.length} questions · {durationMinutes} minutes{focusEvents > 0 ? ` · ${focusEvents} browser tab switch${focusEvents === 1 ? '' : 'es'} recorded` : ''}</p></div>
+      </div>
+      <div className="field-exam-status">
+        <div className="quiz-progress"><div className="quiz-progress-track" role="progressbar" aria-label="Questions answered" aria-valuemin={0} aria-valuemax={questions.length} aria-valuenow={answeredCount}><span style={{ width: `${progressPercent}%` }} /></div><p>{answeredCount} of {questions.length} answered</p></div>
+        <span className="quiz-save-state" role="status">{saving && <LoaderCircle className="spin" size={14} aria-hidden="true" />}{saving ? 'Saving answers' : error ? 'Check the notice below' : message || 'Autosave enabled'}</span>
+      </div>
+      {offline && <p className="form-error quiz-error" role="alert">Your exam timer is paused while you&apos;re offline. Reconnect to sync answers and resume. Browser restrictions are best-effort; please stay on this exam tab.</p>}
+      <nav className="field-exam-tools print:hidden" aria-label="Assessment tools">
+        <a className="secondary-button quiz-print-button" href="#exam-paper"><FileText size={16} aria-hidden="true" /> Paper &amp; answer sheet</a>
+        <button className="secondary-button quiz-print-button" type="button" onClick={() => window.print()}><Printer size={16} aria-hidden="true" /> Print answers</button>
+      </nav>
+      <form ref={formRef} onSubmit={submit} className="quiz-form" aria-labelledby="online-questions">
+        <h2 className="field-online-questions" id="online-questions">Online questions</h2>
+        {questions.map((question, index) => {
       const options = optionValues(question.options)
       const answer = answers[question.id]
       return <section className="quiz-question" key={question.id}>{question.section_heading && question.section_heading !== questions[index - 1]?.section_heading && <p className="font-semibold text-foreground">{question.section_heading}</p>}<div className="quiz-question-heading"><span>QUESTION {index + 1}</span><span>{question.marks} {Number(question.marks) === 1 ? 'mark' : 'marks'}</span></div><h2 onCopy={event => event.preventDefault()} onContextMenu={event => event.preventDefault()}><QuestionText text={question.question_text} /></h2>{options.length ? <fieldset className="quiz-options"><legend className="sr-only">Choose an answer for question {index + 1}</legend>{options.map(option => <label key={`${question.id}-${option.value}`}><input type="radio" name={`question-${question.id}`} checked={answer === option.value} onChange={() => changeAnswer(question.id, option.value)} /><QuestionText text={option.label} /></label>)}</fieldset> : <div className="quiz-written-answer"><label className="quiz-answer-field"><span className="sr-only">Your typed answer to question {index + 1}</span><textarea rows={4} maxLength={10000} value={answerText(answer)} onChange={event => changeAnswer(question.id, event.target.value)} placeholder="Write your answer here, or upload a photo of your handwritten work…" /></label><div className="quiz-print-answer-lines" aria-hidden="true">{Array.from({ length: Math.min(8, Math.max(2, Math.ceil(Number(question.marks) * 1.5))) }, (_, lineIndex) => <span key={lineIndex} />)}</div><label className="answer-upload-control"><span>{uploading[question.id] ? 'Uploading answer…' : answerFiles(answer).length >= 8 ? 'Upload limit reached' : 'Capture or upload answer pages'}</span><small>Take several photos or select files · JPG, PNG or PDF · 20 MB total per question</small><input type="file" accept="application/pdf,image/jpeg,image/png" capture="environment" multiple disabled={uploading[question.id] || submitting || answerFiles(answer).length >= 8} onChange={event => { void uploadAnswerFiles(question.id, event.target.files); event.currentTarget.value = '' }} /></label>{answerFiles(answer).length > 0 && <ul className="uploaded-answer-files">{answerFiles(answer).map(file => <li key={file.path}><Check size={13} />{file.fileName}</li>)}</ul>}</div>}</section>
-    })}{error && <p className="form-error quiz-error" role="alert">{error}</p>}<div className="quiz-submit-row"><p>{sheets.length > 0 ? `${sheets.length} answer-sheet ${sheets.length === 1 ? 'file is' : 'files are'} attached. ` : ''}You cannot change your answers after submission.</p><button className="primary-button" type="submit" disabled={submitting || sheetUploading}>{submitting ? 'Submitting…' : 'Submit assessment'} <Send size={15} /></button></div></form><AssessmentMessages assessmentId={assessmentId} role="student" initialMessages={initialMessages} /></div></main>
+        })}
+        <ExamPaperPanel assessmentId={assessmentId} hasPdf={hasPdf} files={sheets} setFiles={setSheets} busy={sheetUploading} setBusy={setSheetUploading} disabled={offline || submitting || secondsLeft <= 0} />
+        {error && <p className="form-error quiz-error" role="alert">{error}</p>}
+        <section className="quiz-submit-row" aria-labelledby="exam-submit-heading">
+          <div><h2 id="exam-submit-heading">Finish assessment</h2><p>{sheets.length > 0 ? `${sheets.length} answer-sheet ${sheets.length === 1 ? 'file is' : 'files are'} attached. ` : ''}You cannot change your answers after submission.</p></div>
+          <button className="primary-button" type="submit" disabled={submitting || sheetUploading}>{submitting ? 'Submitting…' : 'Submit assessment'} <Send size={15} aria-hidden="true" /></button>
+        </section>
+      </form>
+      <div className="field-exam-messages print:hidden"><AssessmentMessages assessmentId={assessmentId} role="student" initialMessages={initialMessages} /></div>
+    </div>
+  </main>
 }

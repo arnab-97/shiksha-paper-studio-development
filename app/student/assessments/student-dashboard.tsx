@@ -11,7 +11,6 @@ const schoolDay = new Intl.DateTimeFormat('sv-SE', { day: '2-digit', month: '2-d
 
 const studyTools = [
   { label: 'Storybook Studio', description: 'Write and illustrate a book', href: '/student/storybooks', icon: BookOpen },
-  { label: 'Character Studio', description: 'Sketch and colour characters', href: '/student/characters', icon: Palette },
   { label: 'Typing Practice', description: 'Build speed and accuracy', href: '/student/typing', icon: Keyboard },
   { label: 'Mystery Chat', description: 'Solve a mystery through chat', href: '/student/chat', icon: MessageCircle },
 ]

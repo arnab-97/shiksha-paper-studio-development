@@ -1,6 +1,7 @@
 "use client"
 
-import Link from 'next/link'
+import Link, { type LinkProps } from 'next/link'
+import { useRouter } from 'next/navigation'
 import { ArrowLeft, ArrowRight, ArrowDown, ArrowUp, BookOpen, Check, Copy, ImagePlus, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import useSWR from 'swr'
@@ -9,6 +10,7 @@ import { ProseDraftPanel } from './prose-draft'
 import { api, artSrc, StoryDialog, studioRequest, StudioRequestError } from './story-controls'
 import { StoryPageEditor, type PassageRequest } from './story-page-editor'
 import { StoryReader } from './story-reader'
+import { StorybookFocus } from './storybook-focus'
 
 type CreditBalance = { text: number; images: number }
 type Job = { id: string; kind: string; state: string; canStart?: boolean; canRetryUnconfirmed?: boolean; versioned?: boolean; result: { ready?: number; saved?: number; review?: number; total?: number; start?: number; end?: number; attempt?: number; resume?: boolean; retryAt?: string | null; target?: string; asset?: string; pageIds?: string[]; message?: string | null } | null }
@@ -17,11 +19,13 @@ const pending = (job: Job) => ['queued', 'processing'].includes(job.state)
 type View = 'draft' | 'pages' | 'preview'
 
 export function WritingStudio({ initial, initialView, credits, byline }: { initial: StoryBook; initialView: Exclude<View, 'preview'>; credits: CreditBalance | null; byline: string }) {
+  const router = useRouter()
   const endpoint = `${api}/${initial.id}`
   const [book, setBook] = useState(initial)
   const current = useRef(initial)
   const lastSaved = useRef(initial)
   const pagesRegion = useRef<HTMLElement>(null)
+  const previewRegion = useRef<HTMLElement>(null)
   const pageSettings = useRef<HTMLDetailsElement>(null)
   const dirty = useRef(false)
   const serial = useRef(0)
@@ -94,6 +98,8 @@ export function WritingStudio({ initial, initialView, credits, byline }: { initi
   const flush = useCallback((): Promise<StoryBook> => {
     if (ongoing.current) return ongoing.current
     if (!dirty.current) return Promise.resolve(current.current)
+    setSaveState('pending')
+    setSaveError('')
     const work = (async () => {
       let reconciled = false
       while (dirty.current) {
@@ -181,7 +187,11 @@ export function WritingStudio({ initial, initialView, credits, byline }: { initi
     if (!result.result) throw new Error('No suggestion is available yet.')
     return { replacement: result.result.replacement, revision }
   }
-  async function leave() { if (!dirty.current) return; await flush() }
+  const leave: NonNullable<LinkProps['onNavigate']> = event => {
+    if (!dirty.current) return
+    event.preventDefault()
+    void flush().then(() => router.push('/student/storybooks')).catch(() => {})
+  }
   function openPages() {
     setView('pages')
     requestAnimationFrame(() => pagesRegion.current?.focus())
@@ -193,6 +203,7 @@ export function WritingStudio({ initial, initialView, credits, byline }: { initi
       const saved = await flush()
       setPreview({ title: saved.title, cover: saved.cover, pages: saved.pages, typography: saved.typography, byline, revision: saved.revision })
       setView('preview')
+      requestAnimationFrame(() => previewRegion.current?.focus())
     } catch (err) { setError((err as Error).message) }
     finally { setPreviewBusy(false) }
   }
@@ -265,14 +276,18 @@ export function WritingStudio({ initial, initialView, credits, byline }: { initi
     try { const snapshot = await flush(); const result = await studioRequest<{ book: StoryBook }>(endpoint, { action: 'import', revision: snapshot.revision, job: draft.id }); replace(result.book, true); setNotice('Available draft pages added. Your existing pages were kept.') }
     catch (err) { setError((err as Error).message) }
   }
-  return <div className="story-work">
-    <Link href="/student/storybooks" className="story-back" onNavigate={event => { if (dirty.current) { event.preventDefault(); void leave().then(() => { window.location.href = '/student/storybooks' }).catch(() => {}) } }}><ArrowLeft size={17} aria-hidden="true" /> My Books</Link>
+  return <StorybookFocus mode="Writing Studio" onBack={leave}><div className="story-work">
+    <Link href="/student/storybooks" className="story-back" onNavigate={leave}><ArrowLeft size={17} aria-hidden="true" /> My Books</Link>
     <header className="story-work-title"><div><p className="story-kicker">THE WRITING ROOM</p><h1 className="font-serif">Writing Studio</h1></div><div><div className="story-credit-pair" aria-label="Storybook AI credits remaining"><span>Text <strong>{balance?.text ?? '—'}</strong></span><span>Image <strong>{balance?.images ?? '—'}</strong></span></div><p className="story-credit">{balance ? 'Daily credits · midnight India time' : 'Credit balance unavailable'}</p></div></header>
     {book.mode === 'guided' && <ol className="story-steps" aria-label="Guided book steps">{['Idea & draft', 'Make it a book', 'Preview & share'].map((label, step) => <li key={label} aria-current={step === currentStage ? 'step' : undefined}>{step > 0 && <ArrowRight size={14} aria-hidden="true" />}{label}</li>)}</ol>}
     <div className="story-view-control" role="group" aria-label="Studio view">
       {book.mode === 'guided' && <button type="button" aria-pressed={view === 'draft'} disabled={previewBusy || shareBusy} onClick={() => { setError(''); setView('draft') }}>Draft</button>}
       <button type="button" aria-pressed={view === 'pages'} disabled={previewBusy || shareBusy} onClick={() => { setError(''); openPages() }}>Pages</button>
       <button type="button" aria-pressed={view === 'preview'} disabled={previewBusy || shareBusy} onClick={() => void showPreview()}>Preview</button>
+    </div>
+    <div className="story-actions" aria-label="Draft save status">
+      <span className="story-status" role="status">{saveState === 'saved' ? 'Draft saved' : saveState === 'pending' ? 'Saving draft…' : 'Draft not saved'}</span>
+      {saveState === 'error' && <button type="button" className="portal-button portal-button-secondary" onClick={() => void flush().catch(() => {})}>Retry save</button>}
     </div>
     {saveError && <p role="alert" className="story-error">{saveError}</p>}{error && <p role="alert" className="story-error">{error}</p>}{notice && <p role="status" className="story-status">{notice}</p>}
     <div className="story-work-pane" hidden={view !== 'draft'}>
@@ -286,8 +301,8 @@ export function WritingStudio({ initial, initialView, credits, byline }: { initi
         {draft.canRetryUnconfirmed ? <button className="portal-button story-primary" disabled={resumeBusy || waiting} onClick={() => setRetryDraft(draft)}>{resumeBusy ? 'Starting retry…' : 'Resume remaining pages'}</button>
           : resumeDraft && <button className="portal-button story-primary" disabled={resumeBusy || waiting} onClick={() => resume(draft)}>{resumeBusy ? 'Resuming…' : draft.canStart ? 'Retry starting draft' : 'Resume remaining pages'}</button>}
         {draftPagesMissing && <button className="portal-button portal-button-secondary" onClick={importDraft}>Add generated pages</button>}
-        {!draftActive && !draftReady && !draftPagesMissing && <button className="portal-button portal-button-secondary" onClick={() => pagesRegion.current?.focus()}>Continue writing by hand</button>}
-        {draftReady && !draftPagesMissing && <button className="portal-button portal-button-secondary" onClick={() => pagesRegion.current?.focus()}>Open book pages</button>}
+        {!draftActive && !draftReady && !draftPagesMissing && <button className="portal-button portal-button-secondary" onClick={openPages}>Continue writing by hand</button>}
+        {draftReady && !draftPagesMissing && <button className="portal-button portal-button-secondary" onClick={openPages}>Open book pages</button>}
       </div>
     </div></details>}
     {retryDraft && <StoryDialog title="Retry the unconfirmed pages?" onClose={() => setRetryDraft(null)}>
@@ -299,7 +314,7 @@ export function WritingStudio({ initial, initialView, credits, byline }: { initi
     </StoryDialog>}
     </div>
     <div className="story-work-pane" hidden={view !== 'pages'}>
-    <div className="story-top-controls"><label className="story-field">Book title<input maxLength={100} required value={book.title} onChange={event => change(value => ({ ...value, title: event.target.value }))} /></label><div className="story-actions"><span className="story-status" role="status">{saveState === 'saved' ? 'Saved' : saveState === 'pending' ? 'Saving…' : 'Couldn’t save'}</span>{saveState === 'error' && <button className="portal-button portal-button-secondary" onClick={() => void flush().catch(() => {})}>Retry save</button>}</div></div>
+    <div className="story-top-controls"><label className="story-field">Book title<input maxLength={100} required value={book.title} onChange={event => change(value => ({ ...value, title: event.target.value }))} /></label></div>
     <div className="story-work-grid"><section className="story-desk" aria-label="Book pages" tabIndex={-1} ref={pagesRegion}>
       {book.pages.length > 0 && <>
         <nav className="story-film" aria-label="Page filmstrip">{book.pages.map((item, number) => <button key={item.id} type="button" aria-label={`Page ${number + 1}`} aria-current={item.id === page?.id ? 'page' : undefined} onClick={() => setActive(item.id)}><strong>{String(number + 1).padStart(2, '0')}</strong>{item.art ? <img src={artSrc(book.id, item.art.id, undefined, true)} alt="" loading="lazy" /> : <span>{plainText(item.doc).trim() || 'Blank page'}</span>}</button>)}</nav>
@@ -322,7 +337,7 @@ export function WritingStudio({ initial, initialView, credits, byline }: { initi
       {book.published_id && <section className="story-panel"><h2 className="font-serif">{book.hidden ? 'Hidden by an educator' : 'In the School Library'}</h2><p className="story-muted">Edits in this studio stay private until you publish again.</p><div className="story-actions">{!book.hidden && <Link className="story-back" href={`/student/storybooks/read/${book.id}`}>Open published book</Link>}<button className="portal-button portal-button-secondary" disabled={shareBusy} onClick={() => share('unpublish')}>Unpublish</button></div></section>}
     </aside></div></div>
     {deleteOpen && <StoryDialog title="Delete this page?" onClose={() => setDeleteOpen(false)}><p>This removes page {index + 1} from your draft, not from any published copy.</p><div className="story-actions"><button className="portal-button portal-button-secondary" onClick={() => setDeleteOpen(false)}>Keep page</button><button className="portal-button story-primary" onClick={erase}>Delete page</button></div></StoryDialog>}
-    {view === 'preview' && preview && <section className="story-panel story-saved-preview" aria-label="Book preview and sharing"><StoryReader key={preview.revision} bookId={book.id} snapshot={preview} initialPage={index} /><p className="story-muted">Publishing shares this exact preview with active students on your educator&apos;s roster. Your byline is <strong>{byline}</strong>.</p><div className="story-actions"><button className="portal-button story-primary" disabled={shareBusy || !preview.pages.length || book.hidden} onClick={() => share('publish')}>{shareBusy ? 'Checking and publishing…' : 'Publish to School Library'}</button></div></section>}
+    {view === 'preview' && preview && <section ref={previewRegion} tabIndex={-1} className="story-panel story-saved-preview" aria-label="Book preview and sharing"><StoryReader key={preview.revision} bookId={book.id} snapshot={preview} initialPage={index} /><p className="story-muted">Publishing shares this exact preview with active students on your educator&apos;s roster. Your byline is <strong>{byline}</strong>.</p><div className="story-actions"><button className="portal-button story-primary" disabled={shareBusy || !preview.pages.length || book.hidden} onClick={() => share('publish')}>{shareBusy ? 'Checking and publishing…' : 'Publish to School Library'}</button></div></section>}
     {assetOpen && <StoryDialog title={assetPreview ? 'Storyboard art preview' : 'Illustration tools'} onClose={() => setAssetOpen(false)}>
       {assetPreview && <p className="story-muted">Preview the art direction for one credit. You can use the resulting image in your book later.</p>}
       <label className="story-field">{assetPreview ? 'Sketch framing' : 'Place illustration on'}{assetPreview ? <select value={artScene} onChange={event => setArtScene(event.target.value)}><option value="">Cover sketch</option>{book.storyboard?.scenes.map((_, i) => <option key={i} value={i}>Scene {i + 1} sketch</option>)}</select> : <select value={artTarget} onChange={event => setArtTarget(event.target.value)}><option value="cover">Book cover</option>{book.pages.map((item, i) => <option key={item.id} value={item.id}>Page {i + 1}</option>)}</select>}</label>
@@ -339,5 +354,5 @@ export function WritingStudio({ initial, initialView, credits, byline }: { initi
       {!assetPreview && artTarget === 'cover' && book.cover && <button className="portal-button portal-button-secondary" onClick={() => { change(value => ({ ...value, cover: null })); setAssetOpen(false) }}>Remove current cover art</button>}
       {artError && <p role="alert" className="story-error">{artError}</p>}
     </StoryDialog>}
-  </div>
+  </div></StorybookFocus>
 }

@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { BookOpen, BookOpenCheck, ChartNoAxesColumnIncreasing, FolderOpen, Keyboard, LogOut, NotebookPen } from 'lucide-react'
+import { Bell, BookOpen, BookOpenCheck, ChartNoAxesColumnIncreasing, FolderOpen, Keyboard, LogOut, NotebookPen } from 'lucide-react'
 import { StudentAvatarImage } from './student-avatar-image'
 import { StudentMoreNav } from './student-more-nav'
 
@@ -18,7 +18,7 @@ const PORTAL_GROUPS = [
 ] as const
 
 type PortalGroup = typeof PORTAL_GROUPS[number]
-type PortalSection = PortalGroup['links'][number]['id'] | 'profile'
+type PortalSection = PortalGroup['links'][number]['id'] | 'profile' | 'notifications'
 
 function PortalGroupLinks({ group, current }: { group: PortalGroup; current: PortalSection }) {
   return <div className="field-nav-group">
@@ -44,9 +44,14 @@ export function StudentPortalHeader({ studentName, current, avatarUpdatedAt }: {
           <span className="field-logo"><BookOpenCheck size={20} aria-hidden="true" /></span>
           <span className="field-brand-name">shiksha<span>.studio</span><small>Student portal</small></span>
         </Link>
-        <Link className="field-mobile-profile" href="/student/profile" aria-label="My profile" aria-current={current === 'profile' ? 'page' : undefined}>
-          <StudentAvatarImage key={avatarUpdatedAt ?? 'current'} name={studentName} version={avatarUpdatedAt ?? null} />
-        </Link>
+        <div className="field-masthead-actions">
+          <Link className="field-mobile-profile field-notifications-link" href="/student/notifications" aria-label="Notifications" aria-current={current === 'notifications' ? 'page' : undefined}>
+            <Bell size={19} aria-hidden="true" />
+          </Link>
+          <Link className="field-mobile-profile" href="/student/profile" aria-label="My profile" aria-current={current === 'profile' ? 'page' : undefined}>
+            <StudentAvatarImage key={avatarUpdatedAt ?? 'current'} name={studentName} version={avatarUpdatedAt ?? null} />
+          </Link>
+        </div>
       </div>
       <nav aria-label="Student portal" className="field-desktop-nav">
         {PORTAL_GROUPS.map(group => <PortalGroupLinks key={group.label} group={group} current={current} />)}

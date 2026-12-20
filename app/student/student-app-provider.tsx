@@ -23,7 +23,13 @@ export function StudentAppProvider({ children }: { children: ReactNode }) {
     display.addEventListener('change', updateMode)
     window.addEventListener('beforeinstallprompt', promptReady)
     window.addEventListener('appinstalled', appInstalled)
-    void registerStudentWorker().catch(() => undefined)
+    void registerStudentWorker().then(async registration => {
+      if (location.pathname !== '/student/login' || new URLSearchParams(location.search).get('signedOut') !== '1') return
+      const subscription = await registration.pushManager?.getSubscription()
+      await subscription?.unsubscribe().catch(() => false)
+      const shown = await registration.getNotifications()
+      shown.forEach(notification => notification.close())
+    }).catch(() => undefined)
     return () => {
       display.removeEventListener('change', updateMode)
       window.removeEventListener('beforeinstallprompt', promptReady)
@@ -52,6 +58,7 @@ export function StudentInstallControl() {
     <button type="button" className="portal-button portal-button-secondary self-start" onClick={() => void install()} aria-expanded={showHelp}>
       <Download size={17} aria-hidden="true" /> Install Study Desk
     </button>
+    {installPrompt && !showHelp && <button type="button" className="self-start text-sm underline underline-offset-4" onClick={() => setShowHelp(true)}>Show installation instructions</button>}
     {showHelp && <div className="flex flex-col gap-2 text-sm" role="status">
       <p><strong>iPhone or iPad:</strong> Open in Safari, tap Share, then Add to Home Screen.</p>
       <p><strong>Android:</strong> Open the Chrome menu and choose Install app or Add to Home screen.</p>

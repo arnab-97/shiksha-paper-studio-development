@@ -2108,6 +2108,8 @@
 .field-brand-name small { display: block; margin-top: 4px; color: var(--sp-muted); font-size: 12px; font-weight: 550; letter-spacing: 0; }
 .field-mobile-profile, .field-account-avatar { display: grid; flex: none; place-items: center; overflow: hidden; border: 1px solid var(--sp-line); border-radius: 50%; background: var(--sp-brand-soft); color: var(--sp-brand-hover); font-size: 14px; font-weight: 700; text-decoration: none; }
 .field-mobile-profile { width: 44px; height: 44px; }
+.field-masthead-actions { display: flex; align-items: center; gap: 8px; }
+.field-notifications-link:hover { border-color: var(--sp-brand); }
 .field-mobile-profile[aria-current='page'] { outline: 2px solid var(--sp-brand); outline-offset: 1px; }
 .field-account-avatar { width: 36px; height: 36px; }
 .field-mobile-profile img, .field-account-avatar img { width: 100%; height: 100%; object-fit: cover; }
@@ -2250,7 +2252,7 @@
   .portal-page:has(> .field-shell) { padding: 0 0 0 var(--sp-rail); }
   .field-shell { position: fixed; inset: 0 auto 0 0; display: flex; width: var(--sp-rail); flex-direction: column; overflow-y: auto; overscroll-behavior: contain; border-inline-end: 1px solid var(--sp-line); }
   .field-masthead { min-height: 77px; flex: none; padding-inline: 19px; }
-  .field-mobile-profile, .field-bottom-nav { display: none; }
+  .field-mobile-profile:not(.field-notifications-link), .field-bottom-nav { display: none; }
   .field-desktop-nav, .field-account { display: block; padding-inline: 12px; }
   .field-desktop-nav { padding-block-end: 16px; }
   .field-account { margin-top: auto; padding-block: 9px 12px; border-block-start: 1px solid var(--sp-line); }
@@ -2304,10 +2306,7 @@
   .field-exam-messages { margin-block-start: 16px; }
 }
 @media print {
-  .student-surface .field-exam { color-scheme: light; color: #111; --sp-ink: #111; --sp-body: #333; --sp-muted: #333; --sp-surface: #fff; --sp-canvas: #fff; --sp-line: #bbb; --sp-brand-soft: #fff; --sp-brand: #111; }
-  .student-surface .field-exam :is(.field-exam-bar, .field-exam-tools, .field-exam-status, .field-exam-messages, #exam-paper) { display: none !important; }
-  .student-surface .field-exam .quiz-content { padding: 0; }
-  .student-surface .field-exam .quiz-question { border: 0; border-bottom: 1px solid #bbb; border-radius: 0; box-shadow: none; }
+  .student-surface .field-exam { display: none !important; }
 }
 
 .field-section-number { display: inline-flex; min-width: 25px; align-items: center; justify-content: center; margin-inline-end: 8px; padding: 3px 4px; border-radius: 3px; background: var(--sp-marker); color: var(--sp-marker-ink); font-size: 12px; font-weight: 780; letter-spacing: .025em; vertical-align: .2em; }

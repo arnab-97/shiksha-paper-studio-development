@@ -19,12 +19,15 @@ self.addEventListener('push', event => {
   try { data = event.data?.json() } catch { return }
   if (!data || !['exam', 'result'].includes(data.kind) || !/^[a-f0-9-]{36}$/.test(data.id)) return
   const isResult = data.kind === 'result'
-  event.waitUntil(self.registration.showNotification(isResult ? 'Exam result released' : 'New exam released', {
-    body: isResult ? 'Open Study Desk to see your result.' : 'Open Study Desk to see your assigned exam.',
-    icon,
-    tag: data.id,
-    data: { path: isResult ? results : desk },
-  }))
+  event.waitUntil(Promise.all([
+    self.registration.showNotification(isResult ? 'Exam result released' : 'New exam released', {
+      body: isResult ? 'Open Study Desk to see your result.' : 'Open Study Desk to see your assigned exam.',
+      icon,
+      tag: data.id,
+      data: { path: isResult ? results : desk },
+    }),
+    self.clients.matchAll({ type: 'window' }).then(windows => windows.forEach(client => client.postMessage({ type: 'student-release' }))),
+  ]))
 })
 
 self.addEventListener('notificationclick', event => {

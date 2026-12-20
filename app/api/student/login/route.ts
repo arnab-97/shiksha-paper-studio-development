@@ -3,6 +3,7 @@ import { promisify } from 'node:util'
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createStudentToken, setStudentSession } from '@/lib/student-session'
+import { removeDeviceAlerts } from '@/lib/student-push-device'
 
 const scrypt = promisify(scryptCallback)
 const attempts = new Map<string, { count: number; startedAt: number }>()
@@ -46,6 +47,7 @@ export async function POST(request: Request) {
   if (!student.is_active || !(await verifyPassword(password, student.password_hash))) return NextResponse.json({ error: 'Invalid student ID or password.' }, { status: 401 })
 
   attempts.delete(identifier)
+  await removeDeviceAlerts(student.id, 'other').catch(() => console.error('Could not unlink the previous student’s device alerts.'))
   const session = createStudentToken(student.id)
   await setStudentSession(session.token, session.maxAge)
   return NextResponse.json({ success: true }, { headers: { 'Cache-Control': 'no-store' } })

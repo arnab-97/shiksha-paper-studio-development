@@ -16,6 +16,8 @@ const nextConfig = {
   },
   async headers() {
     return [
+      { source: '/student/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' }] },
+      { source: '/student/assessments/:id', headers: [{ key: 'Cache-Control', value: 'private, no-store' }] },
       {
         source: '/:path*',
         headers: [

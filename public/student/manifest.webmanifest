@@ -1,0 +1,15 @@
+{
+  "id": "/student/",
+  "name": "Shiksha Studio · Study Desk",
+  "short_name": "Study Desk",
+  "description": "School assessments, results and study tools for students.",
+  "start_url": "/student/assessments",
+  "scope": "/student/",
+  "display": "standalone",
+  "background_color": "#161a24",
+  "theme_color": "#161a24",
+  "icons": [
+    {"src": "/student/app-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/student/app-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}

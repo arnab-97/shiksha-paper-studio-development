@@ -1,8 +1,18 @@
+import type { Metadata, Viewport } from 'next'
 import type { ReactNode } from 'react'
+import { StudentAppProvider } from './student-app-provider'
 import './student-portal.css'
 
-export const metadata = { title: 'Student portal | shiksha.studio', description: 'Your Study Desk for school assessments, class resources, results and creative tools.' }
+export const metadata: Metadata = {
+  title: 'Student portal | shiksha.studio',
+  description: 'Your Study Desk for school assessments, class resources, results and creative tools.',
+  manifest: '/student/manifest.webmanifest',
+  appleWebApp: { capable: true, title: 'Study Desk' },
+  icons: { icon: '/student/app-icon-192.png', apple: '/student/app-icon-192.png' },
+}
+
+export const viewport: Viewport = { themeColor: '#161a24' }
 
 export default function StudentLayout({ children }: { children: ReactNode }) {
-  return <div className="student-surface font-sans">{children}</div>
+  return <StudentAppProvider><div className="student-surface font-sans">{children}</div></StudentAppProvider>
 }

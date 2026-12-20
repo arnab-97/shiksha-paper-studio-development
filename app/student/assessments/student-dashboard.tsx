@@ -57,10 +57,10 @@ export function StudentDashboard({ studentName, assessments, date }: { studentNa
                 <Link href={href}><span className="field-tool-icon"><Icon size={18} aria-hidden="true" /></span><span><strong>{label}</strong><small>{description}</small></span><ArrowUpRight size={16} aria-hidden="true" /></Link>
               </li>)}
             </ul>
-            <CharacterSays className="character-says-desk" />
           </aside>
         </div>
       </main>
+      <CharacterSays />
     </div>
   )
 }

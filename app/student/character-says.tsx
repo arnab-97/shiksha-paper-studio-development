@@ -1,285 +1,280 @@
 'use client'
 
-import { ChevronDown, Grip, Minus, NotebookPen } from 'lucide-react'
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { ArrowUpRight, MessageCircle, NotebookPen, SlidersHorizontal, X } from 'lucide-react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import useSWR from 'swr'
 import { generalPipTips, validPipTips } from '@/lib/student-pip'
-import { buddies, buddyIds, buddyLabel, isBuddyId, type BuddyId } from './pip-buddies'
-import { MascotArt } from './pip-mascot-art'
+import { StudentChatClient } from './chat/student-chat-client'
+import { buddies, buddyIds, isBuddyId, type BuddyId } from './pip-buddies'
+import { BuddyIllustration, MascotArt } from './pip-mascot-art'
 
 type Position = { x: number; y: number }
-type Preferences = { buddy: BuddyId; position: Position | null; expanded: boolean | null }
-type Drag = { pointer: number; startX: number; startY: number; offsetX: number; offsetY: number; moved: boolean }
+type Preferences = { buddy: BuddyId; nickname: string; position: Position | null }
+type Gesture = { id: number; x: number; y: number; left: number; top: number; moved: boolean }
+type Panel = 'chat' | 'customize'
 
-const storageKey = 'shiksha.study-buddy.v1'
-let memory: Preferences = { buddy: 'fox', position: null, expanded: null }
-const placements = [
-  { label: 'Top left', x: 0, y: 0 }, { label: 'Top right', x: 1, y: 0 },
-  { label: 'Bottom left', x: 0, y: 1 }, { label: 'Bottom right', x: 1, y: 1 },
-] as const
+const defaults: Preferences = { buddy: 'fox', nickname: '', position: null }
+const clamp = (value: number) => Math.max(0, Math.min(1, value))
+const nicknameLimit = 28
+const holdDelay = 525
 const directions: Record<string, Position> = {
   ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 },
   ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 },
 }
-const clamp = (value: number) => Math.max(0, Math.min(1, value))
 
-function readPreferences(): Preferences {
+function readPreferences(key: string): Preferences {
   try {
-    const raw = sessionStorage.getItem(storageKey)
-    if (!raw) return memory
-    const saved = JSON.parse(raw)
-    if (!saved || !isBuddyId(saved.buddy)) return memory
+    const saved = JSON.parse(sessionStorage.getItem(key) ?? 'null')
+    if (!saved || !isBuddyId(saved.buddy)) return defaults
     const position = saved.position
     return {
       buddy: saved.buddy,
+      nickname: typeof saved.nickname === 'string' ? saved.nickname.trim().slice(0, nicknameLimit) : '',
       position: Number.isFinite(position?.x) && Number.isFinite(position?.y) ? { x: clamp(position.x), y: clamp(position.y) } : null,
-      expanded: typeof saved.expanded === 'boolean' ? saved.expanded : null,
     }
-  } catch { return memory }
+  } catch { return defaults }
 }
 
-function savePreferences(next: Partial<Preferences>) {
-  memory = { ...memory, ...next }
-  try { sessionStorage.setItem(storageKey, JSON.stringify(memory)) } catch { /* Keep prefs in memory when storage is blocked. */ }
-}
-
-async function fetchPipTips([url]: readonly [string, string]) {
+async function fetchTips([url]: readonly [string, string]) {
   const response = await fetch(url, { method: 'POST', cache: 'no-store' })
-  if (!response.ok) throw new Error('Could not load Pip tips.')
+  if (!response.ok) throw new Error('Could not load study tips.')
   const data = await response.json()
   const tips = validPipTips(data.tips)
-  if (!tips) throw new Error('Pip tips are unavailable.')
+  if (!tips) throw new Error('Study tips are unavailable.')
   return { tips, ai: data.source === 'ai' }
 }
 
-function useVisualViewport(stage: React.RefObject<HTMLDivElement | null>) {
-  useEffect(() => {
-    const viewport = window.visualViewport
-    const element = stage.current
-    if (!viewport || !element) return
-    const resize = () => {
-      element.style.setProperty('--pip-vw', `${viewport.width}px`)
-      element.style.setProperty('--pip-vh', `${viewport.height}px`)
-      element.style.setProperty('--pip-vx', `${viewport.offsetLeft}px`)
-      element.style.setProperty('--pip-vy', `${viewport.offsetTop}px`)
-    }
-    resize()
-    viewport.addEventListener('resize', resize)
-    viewport.addEventListener('scroll', resize)
-    return () => {
-      viewport.removeEventListener('resize', resize)
-      viewport.removeEventListener('scroll', resize)
-    }
-  }, [stage])
-}
-
-export function CharacterSays() {
-  const instanceId = useId()
-  const cardId = `${instanceId}-card`
-  const positionsId = `${instanceId}-positions`
+export function CharacterSays({ studentId }: { studentId: string }) {
+  const id = useId()
+  const storageKey = `shiksha.study-buddy.v2.${studentId}`
   const stage = useRef<HTMLDivElement>(null)
   const bounds = useRef<HTMLDivElement>(null)
   const widget = useRef<HTMLElement>(null)
-  const launcher = useRef<HTMLButtonElement>(null)
-  const heading = useRef<HTMLHeadingElement>(null)
-  const grip = useRef<HTMLButtonElement>(null)
-  const nextFocus = useRef<'launcher' | 'heading' | null>(null)
-  const drag = useRef<Drag | null>(null)
+  const face = useRef<HTMLButtonElement>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const closeButton = useRef<HTMLButtonElement>(null)
+  const opener = useRef<HTMLElement | null>(null)
+  const returnToChat = useRef(false)
+  const gesture = useRef<Gesture | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const suppressClick = useRef(false)
-  const currentPosition = useRef<Position | null>(null)
-  const [position, setPosition] = useState<Position | null>(null)
-  const [dragging, setDragging] = useState(false)
-  const [showPositions, setShowPositions] = useState(false)
-  const [expanded, setExpanded] = useState(false)
-  const [hasOpened, setHasOpened] = useState(false)
-  const [mounted, setMounted] = useState(false)
+  const preferences = useRef(defaults)
+  const [prefs, setPrefs] = useState(defaults)
   const [reducedMotion, setReducedMotion] = useState(true)
-  const [buddy, setBuddy] = useState<BuddyId>('fox')
-  const { data } = useSWR(hasOpened ? ['/api/student/pip', instanceId] as const : null, fetchPipTips, {
-    shouldRetryOnError: false,
-    revalidateOnFocus: false,
-    revalidateOnReconnect: false,
+  const [mounted, setMounted] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  const [panel, setPanel] = useState<Panel | null>(null)
+  const [chatOpened, setChatOpened] = useState(false)
+  const [choice, setChoice] = useState<BuddyId>('fox')
+  const [nickname, setNickname] = useState('')
+  const [reply, setReply] = useState('')
+  const name = prefs.nickname || buddies[prefs.buddy].name
+  const { data } = useSWR(mounted ? ['/api/student/pip', studentId] as const : null, fetchTips, {
+    shouldRetryOnError: false, revalidateOnFocus: false, revalidateOnReconnect: false, revalidateIfStale: false,
   })
-  const tip = (data?.tips ?? generalPipTips)[buddies[buddy].tip]
+  const tip = (data?.tips ?? generalPipTips)[buddies[prefs.buddy].tip]
 
-  useVisualViewport(stage)
-
-  useEffect(() => {
-    const saved = readPreferences()
-    memory = saved
-    const wide = matchMedia('(min-width: 1100px) and (min-height: 640px)')
-    const motion = matchMedia('(prefers-reduced-motion: reduce)')
-    const updateMotion = () => setReducedMotion(motion.matches)
-    const updateDefault = () => {
-      if (memory.expanded !== null) return
-      setExpanded(wide.matches)
-      if (wide.matches) setHasOpened(true)
-    }
-    const open = saved.expanded ?? wide.matches
-    currentPosition.current = saved.position
-    setPosition(saved.position)
-    setBuddy(saved.buddy)
-    setExpanded(open)
-    setHasOpened(open)
-    updateMotion()
-    setMounted(true)
-    wide.addEventListener('change', updateDefault)
-    motion.addEventListener('change', updateMotion)
-    return () => {
-      wide.removeEventListener('change', updateDefault)
-      motion.removeEventListener('change', updateMotion)
-    }
+  const clearHold = useCallback(() => {
+    if (timer.current !== null) clearTimeout(timer.current)
+    timer.current = null
   }, [])
 
-  useLayoutEffect(() => {
-    if (nextFocus.current) {
-      const target = nextFocus.current === 'heading' ? heading : launcher
-      target.current?.focus({ preventScroll: true })
-      nextFocus.current = null
+  function updatePreferences(next: Partial<Preferences>, persist = true) {
+    const value = { ...preferences.current, ...next }
+    preferences.current = value
+    setPrefs(value)
+    if (persist) {
+      try { sessionStorage.setItem(storageKey, JSON.stringify(value)) } catch { /* The mounted widget still keeps the settings. */ }
     }
-  }, [expanded])
+  }
+
+  const openPanel = useCallback((next: Panel, source?: HTMLElement) => {
+    if (!dialog.current?.open) opener.current = source ?? face.current
+    if (next === 'chat') setChatOpened(true)
+    else {
+      returnToChat.current = dialog.current?.dataset.panel === 'chat'
+      setChoice(preferences.current.buddy)
+      setNickname(preferences.current.nickname)
+    }
+    setPanel(next)
+  }, [])
 
   useEffect(() => {
-    if (!expanded) return
-    const dismissOnOutsidePress = (event: globalThis.PointerEvent) => {
-      if (!matchMedia('(max-width: 899px)').matches || !(event.target instanceof Node) || widget.current?.contains(event.target)) return
-      setExpanded(false)
-      setShowPositions(false)
-      savePreferences({ expanded: false })
+    const saved = readPreferences(storageKey)
+    preferences.current = saved
+    setPrefs(saved)
+    setMounted(true)
+    const motion = matchMedia('(prefers-reduced-motion: reduce)')
+    const syncMotion = () => setReducedMotion(motion.matches)
+    const openFromHash = () => {
+      if (location.hash !== '#pip-chat') return
+      history.replaceState(history.state, '', `${location.pathname}${location.search}`)
+      openPanel('chat')
     }
-    document.addEventListener('pointerdown', dismissOnOutsidePress)
-    return () => document.removeEventListener('pointerdown', dismissOnOutsidePress)
-  }, [expanded])
+    const viewport = window.visualViewport
+    const element = stage.current
+    const resize = () => {
+      if (!viewport || !element) return
+      for (const [key, value] of Object.entries({ vw: viewport.width, vh: viewport.height, vx: viewport.offsetLeft, vy: viewport.offsetTop })) {
+        element.style.setProperty(`--pip-${key}`, `${value}px`)
+      }
+    }
+    syncMotion()
+    resize()
+    openFromHash()
+    motion.addEventListener('change', syncMotion)
+    viewport?.addEventListener('resize', resize)
+    viewport?.addEventListener('scroll', resize)
+    window.addEventListener('hashchange', openFromHash)
+    return () => {
+      clearHold()
+      motion.removeEventListener('change', syncMotion)
+      viewport?.removeEventListener('resize', resize)
+      viewport?.removeEventListener('scroll', resize)
+      window.removeEventListener('hashchange', openFromHash)
+    }
+  }, [clearHold, openPanel, storageKey])
 
-  function toggleTip(open: boolean) {
-    nextFocus.current = open ? 'heading' : 'launcher'
-    setExpanded(open)
-    setShowPositions(false)
-    if (open) setHasOpened(true)
-    savePreferences({ expanded: open })
-  }
+  useLayoutEffect(() => {
+    if (!panel || !dialog.current) return
+    if (!dialog.current.open) dialog.current.showModal()
+    closeButton.current?.focus({ preventScroll: true })
+  }, [panel])
 
-  function place(next: Position | null, persist = true) {
-    currentPosition.current = next
-    setPosition(next)
-    if (persist) savePreferences({ position: next })
-  }
-
-  function moveTo(left: number, top: number, persist: boolean) {
-    if (!bounds.current || !widget.current) return
-    const available = bounds.current.getBoundingClientRect()
-    const box = widget.current.getBoundingClientRect()
+  function place(left: number, top: number, persist: boolean) {
+    const available = bounds.current?.getBoundingClientRect()
+    const box = widget.current?.getBoundingClientRect()
+    if (!available || !box) return
     const width = available.width - box.width
     const height = available.height - box.height
-    place({
-      x: width > 0 ? clamp((left - available.left) / width) : currentPosition.current?.x ?? 1,
-      y: height > 0 ? clamp((top - available.top) / height) : currentPosition.current?.y ?? 1,
-    }, persist)
+    updatePreferences({ position: {
+      x: width > 0 ? clamp((left - available.left) / width) : 1,
+      y: height > 0 ? clamp((top - available.top) / height) : 1,
+    } }, persist)
   }
 
-  function startDrag(event: PointerEvent<HTMLButtonElement>) {
-    if (!event.isPrimary || event.button !== 0 || !widget.current) return
-    const box = widget.current.getBoundingClientRect()
+  function startGesture(event: PointerEvent<HTMLButtonElement>) {
+    const box = widget.current?.getBoundingClientRect()
+    if (!box || !event.isPrimary || event.button !== 0) return
+    clearHold()
     suppressClick.current = false
-    drag.current = { pointer: event.pointerId, startX: event.clientX, startY: event.clientY, offsetX: event.clientX - box.left, offsetY: event.clientY - box.top, moved: false }
-    event.currentTarget.setPointerCapture(event.pointerId)
-  }
-
-  function moveDrag(event: PointerEvent<HTMLButtonElement>) {
-    const active = drag.current
-    if (active?.pointer !== event.pointerId) return
-    if (!active.moved) {
-      if (Math.hypot(event.clientX - active.startX, event.clientY - active.startY) < 5) return
-      active.moved = true
+    gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, left: box.left, top: box.top, moved: false }
+    const source = event.currentTarget
+    source.setPointerCapture(event.pointerId)
+    timer.current = setTimeout(() => {
+      gesture.current = null
+      timer.current = null
       suppressClick.current = true
-      setDragging(true)
-    }
-    moveTo(event.clientX - active.offsetX, event.clientY - active.offsetY, false)
+      openPanel('customize', source)
+    }, holdDelay)
   }
 
-  function endDrag(event: PointerEvent<HTMLButtonElement>) {
-    const active = drag.current
-    if (active?.pointer !== event.pointerId) return
-    drag.current = null
-    if (active.moved) {
-      savePreferences({ position: currentPosition.current })
-      setDragging(false)
-    }
+  function moveGesture(event: PointerEvent<HTMLButtonElement>) {
+    const active = gesture.current
+    if (active?.id !== event.pointerId) return
+    const dx = event.clientX - active.x
+    const dy = event.clientY - active.y
+    if (!active.moved && Math.hypot(dx, dy) < 9) return
+    clearHold()
+    active.moved = true
+    suppressClick.current = true
+    setDragging(true)
+    place(active.left + dx, active.top + dy, false)
   }
 
-  function nudge(event: KeyboardEvent<HTMLButtonElement>) {
-    const direction = directions[event.key]
-    if (!direction || !widget.current) return
+  function endGesture(event: PointerEvent<HTMLButtonElement>) {
+    const active = gesture.current
+    if (active?.id !== event.pointerId) return
+    clearHold()
+    gesture.current = null
+    if (active.moved) updatePreferences({ position: preferences.current.position })
+    setDragging(false)
+  }
+
+  function handleFaceKey(event: KeyboardEvent<HTMLButtonElement>) {
+    if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+      event.preventDefault()
+      openPanel('customize', event.currentTarget)
+      return
+    }
+    const delta = directions[event.key]
+    const box = widget.current?.getBoundingClientRect()
+    if (!delta || !box) return
     event.preventDefault()
-    const box = widget.current.getBoundingClientRect()
     const step = event.shiftKey ? 40 : 12
-    moveTo(box.left + direction.x * step, box.top + direction.y * step, true)
+    place(box.left + delta.x * step, box.top + delta.y * step, true)
   }
 
+  const { position } = prefs
   return <div className="pip-stage" ref={stage}>
-    <div className="pip-bounds" ref={bounds}>
+    <div className="pip-bounds">
+      <div className="pip-drag-bounds" ref={bounds} />
       <aside
-        aria-label="Pip and Pals study buddy"
+        aria-label="Study buddy"
         className="pip-widget"
-        data-expanded={expanded}
-        data-placed={position !== null}
-        data-dragging={dragging}
         data-ready={mounted}
+        data-dragging={dragging}
         ref={widget}
         style={position ? { left: `${position.x * 100}%`, top: `${position.y * 100}%`, transform: `translate(${-position.x * 100}%, ${-position.y * 100}%)`, right: 'auto', bottom: 'auto' } : undefined}
       >
-        {mounted && <MascotArt id={buddy} reducedMotion={reducedMotion} />}
-        {expanded ? <div className="pip-paper" id={cardId} onKeyDown={event => {
-          if (event.key !== 'Escape' || event.defaultPrevented) return
-          event.stopPropagation()
-          if (showPositions) {
-            setShowPositions(false)
-            grip.current?.focus({ preventScroll: true })
-          } else {
-            toggleTip(false)
-          }
-        }}>
-          <div className="pip-paper-top">
-            <span className="pip-series"><NotebookPen size={14} aria-hidden="true" /> Pip &amp; Pals</span>
-            <div className="pip-actions">
-              <button
-                type="button" className="pip-icon pip-grip" aria-label="Move buddy" aria-expanded={showPositions}
-                aria-controls={positionsId} aria-describedby={`${positionsId}-help`} ref={grip}
-                onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag} onKeyDown={nudge}
-                onClick={event => {
-                  if (event.detail > 0 && suppressClick.current) { suppressClick.current = false; return }
-                  setShowPositions(value => !value)
-                }}
-              ><Grip size={19} aria-hidden="true" /></button>
-              <button type="button" className="pip-icon" aria-label="Minimize study tip" onClick={() => toggleTip(false)}><Minus size={19} aria-hidden="true" /></button>
-            </div>
-          </div>
-          <span id={`${positionsId}-help`} className="sr-only">Drag or use the arrow keys to move. Activate for corner positions.</span>
-          <div className="pip-positions" id={positionsId} hidden={!showPositions} aria-label="Buddy positions" role="group">
-            {placements.map(({ label, ...corner }) => <button key={label} type="button" onClick={() => { grip.current?.focus({ preventScroll: true }); setShowPositions(false); place(corner) }}>{label}</button>)}
-            <button type="button" onClick={() => { grip.current?.focus({ preventScroll: true }); setShowPositions(false); place(null) }}>Reset position</button>
-          </div>
-          <h2 tabIndex={-1} ref={heading}>{buddyLabel(buddy)}</h2>
-          <p className="pip-tip" role="status" aria-atomic="true"><span className="sr-only">{buddyLabel(buddy)} says: </span>{tip}</p>
-          {data?.ai && <p className="pip-note">AI study tip</p>}
-          <div className="pip-picker">
-            <label htmlFor={`${instanceId}-buddy`}>Choose a buddy</label>
-            <div className="pip-select">
-              <select id={`${instanceId}-buddy`} value={buddy} onChange={event => {
-                const next = event.target.value
-                if (!isBuddyId(next)) return
-                setBuddy(next)
-                savePreferences({ buddy: next })
-              }}>
-                {buddyIds.map(id => <option key={id} value={id}>{buddyLabel(id)}</option>)}
-              </select>
-              <ChevronDown size={16} aria-hidden="true" />
-            </div>
-          </div>
-        </div> : <button type="button" className="pip-launcher" aria-label={`Open study tip from ${buddyLabel(buddy)}`} ref={launcher} onClick={() => toggleTip(true)}>
-          <NotebookPen size={17} aria-hidden="true" /> <span>Study tip</span>
-        </button>}
+        <div className="pip-dock">
+          <button type="button" className="pip-message" aria-haspopup="dialog" onClick={event => openPanel('chat', event.currentTarget)}>
+            <span className="pip-message-heading">{reply ? <MessageCircle size={15} aria-hidden="true" /> : <NotebookPen size={15} aria-hidden="true" />}{reply ? `From ${name}` : 'A study note'}<ArrowUpRight size={16} className="pip-note-arrow" aria-hidden="true" /></span>
+            <span className="pip-message-text" key={reply || tip}>{reply || tip}</span>
+            <span className="pip-message-footer">{reply ? 'Read in chat' : data?.ai ? 'AI study tip · Tap to chat' : 'Tap to chat'}</span>
+          </button>
+          <button
+            type="button" ref={face} className="pip-face" aria-label={`Chat with ${name}`} aria-haspopup="dialog" aria-describedby={`${id}-gesture`}
+            onPointerDown={startGesture} onPointerMove={moveGesture} onPointerUp={endGesture} onLostPointerCapture={endGesture} onPointerCancel={endGesture}
+            onKeyDown={handleFaceKey} onContextMenu={event => { event.preventDefault(); clearHold(); gesture.current = null; setDragging(false); suppressClick.current = true; openPanel('customize', event.currentTarget) }}
+            onClick={event => { if (event.detail > 0 && suppressClick.current) return; openPanel('chat', event.currentTarget) }}
+          >
+            <span className="pip-name-tag"><span className="pip-name-dot" aria-hidden="true" /><span className="truncate">{name}</span></span>
+          </button>
+          <MascotArt id={prefs.buddy} reducedMotion={reducedMotion} />
+          <span id={`${id}-gesture`} className="sr-only">Press and hold to personalize. Drag or use the arrow keys to move. The chat also has a Personalize button.</span>
+        </div>
+        <span className="sr-only" role="status">{reply ? `${name} has replied. Open chat to read the message.` : ''}</span>
       </aside>
     </div>
+
+    <dialog ref={dialog} className="pip-dialog" data-panel={panel} aria-labelledby={`${id}-title`}
+      onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}
+      onClose={() => { setPanel(null); opener.current?.focus({ preventScroll: true }); opener.current = null }}>
+      <div className="pip-dialog-surface">
+        <header className="pip-dialog-header">
+          <span className="pip-dialog-avatar"><BuddyIllustration id={prefs.buddy} /></span>
+          <div className="pip-dialog-title"><p>{panel === 'customize' ? 'Make it yours' : 'Your study buddy'}</p><h2 id={`${id}-title`}>{panel === 'customize' ? 'Personalize your buddy' : `Chat with ${name}`}</h2></div>
+          {panel === 'chat' && <button type="button" className="pip-dialog-icon" aria-label="Personalize buddy" onClick={() => openPanel('customize')}><SlidersHorizontal size={18} aria-hidden="true" /></button>}
+          <button ref={closeButton} type="button" className="pip-dialog-icon" aria-label="Close dialog" onClick={() => dialog.current?.close()}><X size={21} aria-hidden="true" /></button>
+        </header>
+        {chatOpened && <div className="pip-chat-body" hidden={panel !== 'chat'}>
+          <StudentChatClient name={name} buddy={prefs.buddy} active={panel === 'chat'} tip={tip} aiTip={data?.ai ?? false} onReply={setReply} />
+        </div>}
+        {panel === 'customize' && <form className="pip-customize" onSubmit={event => {
+          event.preventDefault()
+          updatePreferences({ buddy: choice, nickname: nickname.trim() })
+          if (returnToChat.current) openPanel('chat')
+          else dialog.current?.close()
+        }}>
+          <fieldset>
+            <legend>Choose a character</legend>
+            <div className="pip-characters">
+              {buddyIds.map(buddy => <label key={buddy} className="pip-character-option">
+                <input className="sr-only" type="radio" name={`${id}-character`} value={buddy} checked={choice === buddy} onChange={() => setChoice(buddy)} />
+                <span className="pip-option-art"><BuddyIllustration id={buddy} /></span>
+                <strong>{buddies[buddy].animal}</strong><span>{buddies[buddy].name}</span>
+              </label>)}
+            </div>
+          </fieldset>
+          <label className="pip-nickname" htmlFor={`${id}-name`}>Buddy nickname<input id={`${id}-name`} value={nickname} maxLength={nicknameLimit} placeholder={buddies[choice].name} onChange={event => setNickname(event.target.value)} /></label>
+          <p className="pip-customize-hint">Leave it blank to use the character&apos;s name. Your choices are kept in this tab.</p>
+          <footer className="pip-customize-footer">
+            <button type="button" className="pip-reset" onClick={() => updatePreferences({ position: null })} disabled={!position}>Reset position</button>
+            <button type="submit" className="pip-save">Save buddy</button>
+          </footer>
+        </form>}
+      </div>
+    </dialog>
   </div>
 }

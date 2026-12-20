@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { ArrowRight, ArrowUpRight, BookOpen, CalendarDays, Check, ClipboardList, Keyboard, MessageCircle, Palette, TreePine } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, BookOpen, CalendarDays, Check, ClipboardList, Keyboard, TreePine } from 'lucide-react'
 import { CharacterSays } from '../character-says'
 import { christmasSeasonLabel, isChristmasSeason } from '../christmas-season'
 import { StudentPortalHeader } from '../student-portal-header'
@@ -12,10 +12,9 @@ const schoolDay = new Intl.DateTimeFormat('sv-SE', { day: '2-digit', month: '2-d
 const studyTools = [
   { label: 'Storybook Studio', description: 'Write and illustrate a book', href: '/student/storybooks', icon: BookOpen },
   { label: 'Typing Practice', description: 'Build speed and accuracy', href: '/student/typing', icon: Keyboard },
-  { label: 'Mystery Chat', description: 'Solve a mystery through chat', href: '/student/chat', icon: MessageCircle },
 ]
 
-export function StudentDashboard({ studentName, assessments, date }: { studentName: string; assessments: Assessment[]; date: Date }) {
+export function StudentDashboard({ studentId, studentName, assessments, date }: { studentId: string; studentName: string; assessments: Assessment[]; date: Date }) {
   const firstName = studentName.trim().split(/\s+/)[0]
   const resume = assessments.find(assessment => assessment.attempt?.status === 'in_progress')
   const ready = assessments.find(assessment => !assessment.attempt)
@@ -60,7 +59,7 @@ export function StudentDashboard({ studentName, assessments, date }: { studentNa
           </aside>
         </div>
       </main>
-      <CharacterSays />
+      <CharacterSays key={studentId} studentId={studentId} />
     </div>
   )
 }

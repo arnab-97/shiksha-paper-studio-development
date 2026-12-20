@@ -1,3 +1,5 @@
+import { GEMINI_CHAT_MODEL } from './gemini'
+
 const API_BASE_URL = (process.env.NVIDIA_BASE_URL || 'https://integrate.api.nvidia.com/v1').replace(/\/$/, '')
 export const MODEL_IDS = {
   generation: process.env.NVIDIA_GENERATION_MODEL || 'nvidia/nemotron-3.5-super-vl-120b-a12b',
@@ -7,7 +9,7 @@ export const MODEL_IDS = {
 
 type Message = { role: 'system' | 'user' | 'assistant'; content: string | Array<{ type: string; text?: string; image_url?: { url: string } }> }
 
-type ChatOptions = { model: string; messages: Message[]; maxTokens?: number; json?: boolean; timeoutMs?: number }
+type ChatOptions = { model: string; messages: Message[]; maxTokens?: number; json?: boolean; timeoutMs?: number; maxAttempts?: number; fallbackTimeoutMs?: number }
 
 export class NvidiaServiceError extends Error {
   status: number
@@ -30,12 +32,13 @@ export async function nvidiaRequest<T>(path: string): Promise<T> {
   return response.json() as Promise<T>
 }
 
-async function nvidiaChatPrimary({ model, messages, maxTokens = 4096, json = false, timeoutMs = 90_000 }: ChatOptions): Promise<string> {
+async function nvidiaChatPrimary({ model, messages, maxTokens = 4096, json = false, timeoutMs = 90_000, maxAttempts = 3 }: ChatOptions): Promise<string> {
   const key = process.env.NVIDIA_API_KEY
   if (!key) throw new NvidiaServiceError('NVIDIA_API_KEY is not configured.', 503)
   let lastStatus = 0
 
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const lastAttempt = attempt === maxAttempts
     try {
       const response = await fetch(`${API_BASE_URL}/chat/completions`, {
         method: 'POST',
@@ -64,16 +67,17 @@ async function nvidiaChatPrimary({ model, messages, maxTokens = 4096, json = fal
           : Array.isArray(rawContent)
             ? rawContent.map(part => part.type === 'text' ? part.text ?? '' : '').join('')
             : ''
-        if (content.trim()) return content
+        if (choice?.finish_reason === 'content_filter') throw new NvidiaServiceError('NVIDIA declined this content.', 422)
+        if (content.trim() && !(json && choice?.finish_reason === 'length')) return content
 
         lastStatus = 502
-        if (attempt === 2) {
+        if (lastAttempt) {
           const finishReason = choice?.finish_reason ? ` (finish reason: ${choice.finish_reason})` : ''
           throw new NvidiaServiceError(`NVIDIA completed the request without final text${finishReason}.`, 502)
         }
       } else {
         lastStatus = response.status
-        if (![429, 500, 502, 503, 504].includes(response.status) || attempt === 2) {
+        if (![429, 500, 502, 503, 504].includes(response.status) || lastAttempt) {
           if ([401, 403].includes(response.status)) throw new NvidiaServiceError('NVIDIA authentication was rejected. Check the server-side key and model access.', response.status)
           if (response.status === 429) throw new NvidiaServiceError('NVIDIA rate limit reached. Please retry shortly.', 429)
           throw new NvidiaServiceError('NVIDIA could not complete the request.', response.status)
@@ -81,15 +85,15 @@ async function nvidiaChatPrimary({ model, messages, maxTokens = 4096, json = fal
       }
     } catch (error) {
       if (error instanceof NvidiaServiceError) throw error
-      if (attempt === 2) throw new NvidiaServiceError('NVIDIA request timed out or the service is unavailable.', 504)
+      if (lastAttempt) throw new NvidiaServiceError('NVIDIA request timed out or the service is unavailable.', 504)
     }
-    await new Promise(resolve => setTimeout(resolve, 450 * (attempt + 1)))
+    await new Promise(resolve => setTimeout(resolve, 450 * attempt))
   }
 
   throw new NvidiaServiceError('NVIDIA service is temporarily unavailable.', lastStatus || 503)
 }
 
-async function geminiGenerate(messages: Message[], maxTokens: number, json = false) {
+async function geminiGenerate({ messages, maxTokens = 4096, json = false, fallbackTimeoutMs = 90_000 }: ChatOptions) {
   const key = process.env.GCP_API_KEY
   if (!key) throw new NvidiaServiceError('Gemini fallback is not configured.', 503)
   const contents = messages.filter(message => message.role !== 'system').map(message => ({
@@ -103,34 +107,51 @@ async function geminiGenerate(messages: Message[], maxTokens: number, json = fal
     }),
   }))
   const systemInstruction = messages.filter(message => message.role === 'system').map(message => typeof message.content === 'string' ? message.content : '').join('\n\n')
-  const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
+  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_CHAT_MODEL)}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
     body: JSON.stringify({
       contents,
       ...(systemInstruction ? { systemInstruction: { parts: [{ text: systemInstruction }] } } : {}),
-      generationConfig: { maxOutputTokens: maxTokens, ...(json ? { responseMimeType: 'application/json' } : {}) },
+      generationConfig: {
+        maxOutputTokens: maxTokens,
+        ...(json ? { responseMimeType: 'application/json' } : {}),
+        ...(json && /^gemini-3[.-]/.test(GEMINI_CHAT_MODEL) ? { thinkingConfig: { thinkingLevel: 'minimal' } } : {}),
+      },
     }),
     cache: 'no-store',
-    signal: AbortSignal.timeout(90_000),
+    signal: AbortSignal.timeout(fallbackTimeoutMs),
   })
   if (!response.ok) throw new NvidiaServiceError('Gemini fallback could not complete the request.', response.status)
-  const result = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }
-  const text = result.candidates?.[0]?.content?.parts?.map(part => part.text ?? '').join('') ?? ''
-  if (!text.trim()) throw new NvidiaServiceError('Gemini fallback returned no text.', 502)
+  const result = await response.json() as { candidates?: Array<{ finishReason?: string; content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> }
+  const candidate = result.candidates?.[0]
+  const text = candidate?.content?.parts?.filter(part => !part.thought).map(part => part.text ?? '').join('') ?? ''
+  if (!text.trim() || (json && candidate?.finishReason === 'MAX_TOKENS')) throw new NvidiaServiceError('Gemini fallback returned an incomplete response.', 502)
   return text
 }
 
-export async function nvidiaChat(options: ChatOptions): Promise<string> {
+export function nvidiaChat(options: ChatOptions): Promise<string>
+export function nvidiaChat<T>(options: ChatOptions, parse: (output: string) => T): Promise<T>
+export async function nvidiaChat<T>(options: ChatOptions, parse?: (output: string) => T): Promise<string | T> {
+  let primaryError: unknown
   try {
-    return await nvidiaChatPrimary(options)
-  } catch (nvidiaError) {
-    try {
-      return await geminiGenerate(options.messages, options.maxTokens ?? 4096, options.json)
-    } catch {
-      if (nvidiaError instanceof Error) throw nvidiaError
-      throw new NvidiaServiceError('AI providers are temporarily unavailable.', 503)
-    }
+    const text = await nvidiaChatPrimary(options)
+    return parse ? parse(text) : text
+  } catch (error) {
+    if (error instanceof NvidiaServiceError && error.status === 422) throw error
+    primaryError = error
+  }
+
+  try {
+    const text = await geminiGenerate(options)
+    return parse ? parse(text) : text
+  } catch (error) {
+    if (!parse && primaryError instanceof Error) throw primaryError
+    console.warn('[ai] Chat providers failed', {
+      nvidia: primaryError instanceof NvidiaServiceError ? primaryError.status : 'invalid-response',
+      gemini: error instanceof NvidiaServiceError ? error.status : error instanceof SyntaxError ? 'invalid-response' : 'request-failed',
+    })
+    throw new NvidiaServiceError('AI providers did not return a usable response.', 502)
   }
 }
 

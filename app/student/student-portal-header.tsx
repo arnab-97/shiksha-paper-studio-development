@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { BookOpen, BookOpenCheck, ChartNoAxesColumnIncreasing, FolderOpen, Keyboard, LogOut, MessageCircle, NotebookPen, Palette } from 'lucide-react'
+import { BookOpen, BookOpenCheck, ChartNoAxesColumnIncreasing, FolderOpen, Keyboard, LogOut, NotebookPen } from 'lucide-react'
 import { StudentAvatarImage } from './student-avatar-image'
 import { StudentMoreNav } from './student-more-nav'
 
@@ -14,7 +14,6 @@ const PORTAL_GROUPS = [
   ] },
   { label: 'Practice', links: [
     { id: 'typing', label: 'Typing Practice', href: '/student/typing', icon: Keyboard },
-    { id: 'chat', label: 'Mystery Chat', href: '/student/chat', icon: MessageCircle },
   ] },
 ] as const
 

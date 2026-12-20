@@ -2,26 +2,38 @@
 
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import type { Group, OrthographicCamera } from 'three'
+import { Shape, SphereGeometry, type Group, type OrthographicCamera } from 'three'
 import { buddies, type BuddyId } from './pip-buddies'
 
 type Vec3 = [number, number, number]
-const ink = '#30232f'
-const glint = '#fff7e8'
+const ink = '#2d2230'
+const light = '#fff5e5'
+const ribbon = '#4864ac'
+const cheek = '#e99387'
 const sides = [-1, 1] as const
+const ball = new SphereGeometry(1, 32, 22)
+const ear = new Shape()
+ear.moveTo(-0.28, -0.16)
+ear.quadraticCurveTo(-0.25, 0.30, -0.05, 0.53)
+ear.quadraticCurveTo(0, 0.59, 0.06, 0.53)
+ear.quadraticCurveTo(0.25, 0.25, 0.29, -0.18)
+ear.quadraticCurveTo(0.04, -0.32, -0.28, -0.16)
+const bevel = { depth: 0.12, bevelEnabled: true, bevelSize: 0.058, bevelThickness: 0.055, bevelSegments: 6, curveSegments: 20, steps: 1 }
 
-function Clay({ at, size, color, turn = [0, 0, 0] }: { at: Vec3; size: Vec3; color: string; turn?: Vec3 }) {
+function Clay({ at, size, color, turn, polish = 0.48 }: { at: Vec3; size: Vec3; color: string; turn?: Vec3; polish?: number }) {
   return <mesh position={at} rotation={turn} scale={size}>
-    <sphereGeometry args={[1, 24, 16]} />
-    <meshStandardMaterial color={color} roughness={0.82} />
+    <primitive object={ball} attach="geometry" />
+    <meshStandardMaterial color={color} roughness={polish} />
   </mesh>
 }
 
-function Point({ at, size, color, angle = 0 }: { at: Vec3; size: Vec3; color: string; angle?: number }) {
-  return <mesh position={at} rotation={[0, 0, angle]} scale={size}>
-    <coneGeometry args={[1, 2, 24]} />
-    <meshStandardMaterial color={color} roughness={0.82} />
-  </mesh>
+function FoxEar({ side, coat, soft }: { side: number; coat: string; soft: string }) {
+  return <group position={[side * 0.62, 0.99, -0.04]} rotation={[0, side * 0.14, -side * 0.28]}>
+    <mesh><extrudeGeometry args={[ear, bevel]} /><meshStandardMaterial color={coat} roughness={0.57} /></mesh>
+    <mesh position={[0, 0.03, 0.135]} scale={[0.58, 0.67, 0.38]}>
+      <extrudeGeometry args={[ear, bevel]} /><meshStandardMaterial color={soft} roughness={0.64} />
+    </mesh>
+  </group>
 }
 
 function Animal({ id, reducedMotion }: { id: BuddyId; reducedMotion: boolean }) {
@@ -31,79 +43,79 @@ function Animal({ id, reducedMotion }: { id: BuddyId; reducedMotion: boolean }) 
   const eyes = useRef<Group>(null)
   const started = useRef<number | null>(null)
   const invalidate = useThree(state => state.invalidate)
+  const owl = id === 'owl'
+  const rabbit = id === 'rabbit'
+  const otter = id === 'otter'
 
-  useEffect(() => {
-    started.current = null
-    invalidate()
-  }, [invalidate, reducedMotion])
-
+  useEffect(() => { started.current = null; invalidate() }, [invalidate, reducedMotion])
   useFrame(({ clock }) => {
     if (!head.current || !ears.current || !eyes.current) return
     started.current ??= clock.elapsedTime
-    const time = reducedMotion ? 1 : Math.min(1, (clock.elapsedTime - started.current) / 0.65)
-    const bounce = Math.sin(time * Math.PI) * (1 - time)
-    head.current.position.y = -((1 - time) ** 2) * 0.14 + bounce * 0.12
-    head.current.rotation.z = id === 'owl' ? bounce * 0.37 : 0
-    head.current.rotation.x = id === 'otter' ? bounce * 0.45 : 0
-    ears.current.rotation.z = id === 'fox' ? Math.sin(time * Math.PI * 3) * (1 - time) * 0.14 : 0
-    ears.current.position.y = id === 'rabbit' ? bounce * 0.24 : 0
-    eyes.current.scale.y = id === 'owl' ? 1 - 0.92 * Math.max(0, 1 - Math.abs(time - 0.43) * 10) : 1
-    if (time < 1) invalidate()
+    const progress = reducedMotion ? 1 : Math.min(1, (clock.elapsedTime - started.current) / 0.86)
+    const bounce = Math.sin(progress * Math.PI) * (1 - progress)
+    head.current.position.y = -0.17 * (1 - progress) ** 2 + bounce * 0.22
+    head.current.rotation.z = -0.085 + bounce * (owl ? -0.40 : 0.29)
+    head.current.rotation.x = otter ? bounce * 0.57 : 0
+    ears.current.rotation.z = id === 'fox' ? Math.sin(progress * Math.PI * 4) * (1 - progress) * 0.105 : 0
+    ears.current.position.y = rabbit ? bounce * 0.28 : 0
+    eyes.current.scale.y = 1 - 0.95 * Math.max(0, 1 - Math.abs(progress - 0.63) * 11)
+    if (progress < 1) invalidate()
   })
 
   return <>
-    {id === 'fox' && <group position={[1.02, -0.45, -0.45]} rotation={[0, 0, -0.9]}>
-      <Clay at={[0, 0, 0]} size={[0.27, 0.69, 0.24]} color={coat} />
-      <Clay at={[0.004, 0.44, 0.02]} size={[0.21, 0.29, 0.21]} color={soft} />
+    {id === 'fox' && <group position={[0.86, -0.59, -0.27]} rotation={[0, 0, -0.76]}>
+      <Clay at={[0, 0, 0]} size={[0.33, 0.67, 0.28]} color={coat} />
+      <Clay at={[0.02, 0.39, 0.055]} size={[0.24, 0.29, 0.23]} color={soft} />
     </group>}
-    {id === 'otter' && <Clay at={[1.24, -0.59, -0.4]} size={[0.62, 0.15, 0.19]} color={coat} turn={[0, 0, 0.26]} />}
-    <Clay at={[0, -0.49, -0.23]} size={[0.83, 0.38, 0.36]} color={coat} />
-    <Clay at={[0, -0.58, 0.05]} size={[0.53, 0.26, 0.18]} color={soft} />
-    <group ref={head}>
+    <Clay at={[0.13, -0.46, 0.06]} size={[0.365, 0.29, 0.36]} color={coat} />
+    <Clay at={[0.13, -0.78, -0.1]} size={[0.68, 0.52, 0.44]} color={coat} />
+    <Clay at={[0.14, -0.84, 0.253]} size={[0.46, 0.39, 0.17]} color={soft} />
+    <Clay at={[0.16, -0.62, 0.28]} size={[0.56, 0.128, 0.18]} color={ribbon} turn={[0, 0, -0.07]} />
+    <Clay at={[0.42, -0.76, 0.435]} size={[0.15, 0.214, 0.067]} color={ribbon} turn={[0, 0, 0.54]} />
+    <Clay at={[0.365, -0.67, 0.48]} size={[0.073, 0.065, 0.031]} color={light} />
+
+    <group position={[0.095, 0, 0]} ref={head}>
       <group ref={ears}>
         {sides.map(side => <group key={side}>
-          {id === 'fox' && <>
-            <Point at={[side * 0.56, 0.85, -0.05]} size={[0.34, 0.47, 0.24]} color={coat} angle={-side * 0.24} />
-            <Point at={[side * 0.59, 0.87, 0.11]} size={[0.21, 0.26, 0.14]} color={soft} angle={-side * 0.24} />
+          {id === 'fox' && <FoxEar side={side} coat={coat} soft={soft} />}
+          {rabbit && <>
+            <Clay at={[side * 0.42, 1.01, -0.07]} size={[0.225, side > 0 ? 0.64 : 0.59, 0.20]} color={coat} turn={[0, 0, side * -0.24]} />
+            <Clay at={[side * 0.45, 1.11, 0.083]} size={[0.137, 0.44, 0.075]} color={soft} turn={[0, 0, side * -0.24]} />
           </>}
-          {id === 'rabbit' && <>
-            <Clay at={[side * 0.38, 0.88, -0.09]} size={[0.21, 0.58, 0.21]} color={coat} turn={[0, 0, -side * 0.19]} />
-            <Clay at={[side * 0.41, 0.96, 0.06]} size={[0.113, 0.40, 0.095]} color={soft} turn={[0, 0, -side * 0.19]} />
-          </>}
-          {id === 'owl' && <Clay at={[side * 0.59, 0.86, -0.04]} size={[0.18, 0.29, 0.20]} color={coat} turn={[0, 0, -side * 0.49]} />}
-          {id === 'otter' && <>
-            <Clay at={[side * 0.76, 0.64, -0.03]} size={[0.235, 0.245, 0.21]} color={coat} />
-            <Clay at={[side * 0.78, 0.67, 0.136]} size={[0.126, 0.14, 0.08]} color={accent} />
+          {owl && <Clay at={[side * 0.61, 0.88, -0.055]} size={[0.23, 0.32, 0.26]} color={coat} turn={[0, 0, side * -0.49]} />}
+          {otter && <>
+            <Clay at={[side * 0.79, 0.68, 0]} size={[0.245, 0.247, 0.2]} color={coat} />
+            <Clay at={[side * 0.81, 0.70, 0.164]} size={[0.139, 0.15, 0.064]} color={accent} />
           </>}
         </group>)}
       </group>
-      <Clay at={[0, 0.36, 0]} size={[id === 'otter' ? 0.96 : 0.89, id === 'owl' ? 0.65 : 0.59, 0.53]} color={coat} />
+      <Clay at={[0, 0.334, 0]} size={[otter ? 0.95 : 0.88, owl ? 0.74 : 0.67, 0.57]} color={coat} />
       {sides.map(side => <group key={side}>
-        {id === 'fox' && <Clay at={[side * 0.40, 0.14, 0.35]} size={[0.48, 0.24, 0.20]} color={soft} turn={[0, 0, side * 0.32]} />}
-        {id === 'owl' && <Clay at={[side * 0.34, 0.41, 0.41]} size={[0.37, 0.40, 0.16]} color={soft} />}
-        {id === 'otter' && <Clay at={[side * 0.21, 0.11, 0.47]} size={[0.30, 0.21, 0.16]} color={soft} />}
-        {id === 'rabbit' && <Clay at={[side * 0.55, 0.24, 0.42]} size={[0.14, 0.07, 0.045]} color={accent} />}
-        {id === 'otter' && [0, 1, 2].map(index => <Clay key={index} at={[side * 0.53, 0.21 - index * 0.075, 0.49]} size={[0.22, 0.011, 0.02]} color={ink} turn={[0, 0, side * (0.18 - index * 0.18)]} />)}
+        {id === 'fox' && <Clay at={[side * 0.405, 0.10, 0.392]} size={[0.435, 0.286, 0.224]} color={soft} turn={[0, 0, side * 0.42]} />}
+        {owl && <Clay at={[side * 0.33, 0.40, 0.424]} size={[0.393, 0.405, 0.162]} color={soft} turn={[0, 0, side * 0.20]} />}
+        {otter && <Clay at={[side * 0.205, 0.069, 0.485]} size={[0.325, 0.268, 0.176]} color={soft} />}
+        {!owl && <Clay at={[side * 0.548, 0.159, 0.531]} size={[0.117, 0.065, 0.035]} color={cheek} turn={[0, 0, side * -0.14]} />}
+        {!owl && <Clay at={[side * 0.336, 0.691, 0.431]} size={[0.095, 0.025, 0.038]} color={accent} turn={[0, 0, side * -0.19]} />}
+        {otter && [0, 1, 2].map(i => <Clay key={i} at={[side * 0.565, 0.075 + i * 0.065, 0.56]} size={[0.181, 0.009, 0.013]} color={ink} turn={[0, 0, side * (i - 1) * 0.15]} />)}
       </group>)}
-      <group ref={eyes} position={[0, 0.45, 0]}>
-        {sides.map(side => <group key={side} position={[side * 0.34, 0, 0]}>
-          {id === 'owl' && <Clay at={[0, 0, 0.55]} size={[0.22, 0.25, 0.07]} color={accent} />}
-          <Clay at={[0, 0, id === 'owl' ? 0.61 : 0.49]} size={id === 'owl' ? [0.132, 0.17, 0.063] : [0.101, 0.136, 0.067]} color={ink} />
-          <Clay at={[-0.025, 0.045, id === 'owl' ? 0.672 : 0.551]} size={[0.033, 0.036, 0.015]} color={glint} />
+      <group ref={eyes} position={[0, 0.445, 0]}>
+        {sides.map(side => <group key={side} position={[side * 0.33, 0, 0]}>
+          {owl && <Clay at={[0, 0, 0.559]} size={[0.218, 0.244, 0.072]} color={accent} />}
+          <Clay at={[0, 0, owl ? 0.61 : 0.519]} size={owl ? [0.143, 0.174, 0.071] : [0.116, 0.157, 0.068]} color={ink} polish={0.24} />
+          <Clay at={[-0.035, 0.064, owl ? 0.675 : 0.578]} size={[0.034, 0.042, 0.012]} color={light} polish={0.27} />
+          <Clay at={[0.033, -0.042, owl ? 0.676 : 0.579]} size={[0.014, 0.018, 0.009]} color={light} />
         </group>)}
       </group>
-      {id === 'owl'
-        ? <Point at={[0, 0.22, 0.61]} size={[0.125, 0.15, 0.105]} color={accent} angle={Math.PI} />
-        : <>
-          <Clay at={[0, 0.19, 0.58]} size={id === 'otter' ? [0.15, 0.091, 0.078] : [0.111, 0.068, 0.068]} color={id === 'rabbit' ? accent : ink} />
-          <Clay at={[0, 0.034, 0.535]} size={[0.104, 0.026, 0.028]} color={ink} />
-        </>}
+      {owl ? <Clay at={[0, 0.235, 0.615]} size={[0.117, 0.154, 0.126]} color={accent} turn={[0.30, 0, 0]} /> : <>
+        <Clay at={[0, 0.196, 0.596]} size={otter ? [0.159, 0.091, 0.089] : [0.114, 0.076, 0.071]} color={rabbit ? accent : ink} polish={0.32} />
+        <Clay at={[0, -0.003, otter ? 0.626 : 0.573]} size={[0.121, 0.079, 0.036]} color={ink} turn={[0, 0, -0.085]} />
+        <Clay at={[0.024, -0.042, otter ? 0.66 : 0.608]} size={[0.055, 0.027, 0.015]} color={cheek} />
+      </>}
     </group>
-    {sides.map(side => <group key={side}>
-      <Clay at={[side * 0.95, -0.69, 0.11]} size={[0.45, 0.155, 0.19]} color={coat} turn={[0, 0, -side * (id === 'owl' ? 0.54 : 0.24)]} />
-      <Clay at={[side * 1.25, -0.9, 0.57]} size={[0.22, id === 'owl' ? 0.20 : 0.16, 0.13]} color={id === 'owl' ? coat : soft} turn={[0, 0, -side * 0.25]} />
-      {id !== 'owl' && [0, 1].map(index => <Clay key={index} at={[side * 1.25 + (index - 0.5) * 0.084, -0.95, 0.684]} size={[0.011, 0.042, 0.011]} color={accent} />)}
-    </group>)}
+
+    <Clay at={[-0.54, -0.54, 0.17]} size={[0.39, 0.15, 0.195]} color={coat} turn={[0, -0.40, 0.30]} />
+    <Clay at={[-0.872, -0.49, 0.51]} size={[0.213, 0.151, 0.136]} color={owl ? coat : soft} turn={[0, 0, -0.25]} />
+    {[0, 1].map(i => <Clay key={i} at={[-0.92 + i * 0.082, -0.51, 0.632]} size={[0.01, 0.041, 0.01]} color={accent} turn={[0, 0, 0.18]} />)}
   </>
 }
 
@@ -111,7 +123,7 @@ function SceneViewport({ onReady, onLost }: { onReady: () => void; onLost: () =>
   const { camera, gl, invalidate, size } = useThree()
   useLayoutEffect(() => {
     const orthographic = camera as OrthographicCamera
-    orthographic.zoom = Math.min(size.height / 3, size.width / 3.22)
+    orthographic.zoom = Math.min(size.height / 3.32, size.width / 3.08)
     orthographic.updateProjectionMatrix()
     invalidate()
   }, [camera, invalidate, size.height, size.width])
@@ -130,15 +142,13 @@ function SceneViewport({ onReady, onLost }: { onReady: () => void; onLost: () =>
 }
 
 export default function MascotScene({ id, reducedMotion, onReady, onLost }: {
-  id: BuddyId
-  reducedMotion: boolean
-  onReady: () => void
-  onLost: () => void
+  id: BuddyId; reducedMotion: boolean; onReady: () => void; onLost: () => void
 }) {
   return <Canvas orthographic camera={{ position: [0, 0, 8], near: 0.1, far: 20 }} dpr={[1, 1.5]} frameloop="demand" gl={{ alpha: true, antialias: true, powerPreference: 'low-power' }}>
-    <ambientLight intensity={0.78} />
-    <directionalLight position={[-3, 5, 6]} intensity={2.05} color="#fff3de" />
-    <directionalLight position={[4, 1, -3]} intensity={1.05} color="#dce4ff" />
+    <hemisphereLight args={['#fff2df', '#a2a1c8', 1.72]} />
+    <directionalLight position={[-3, 5, 5]} intensity={2.15} color="#fff1da" />
+    <directionalLight position={[4, 2, -4]} intensity={1.65} color="#dce4ff" />
+    <directionalLight position={[2, -1, 5]} intensity={0.38} color="#fff4e9" />
     <SceneViewport onReady={onReady} onLost={onLost} />
     <Animal key={id} id={id} reducedMotion={reducedMotion} />
   </Canvas>

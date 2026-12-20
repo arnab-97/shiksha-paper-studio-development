@@ -37,5 +37,5 @@ export default async function StudentAssessmentsPage() {
     return { ...assessment, paper: safePaper, attempt: attemptByAssessment.get(assessment.id) ?? null }
   })
 
-  return <StudentDashboard studentName={student.full_name} assessments={available} date={new Date(now)} />
+  return <StudentDashboard studentId={student.id} studentName={student.full_name} assessments={available} date={new Date(now)} />
 }

@@ -3,11 +3,12 @@
 import Image from 'next/image'
 import { useMemo, useState, type FormEvent } from 'react'
 import { Dice5, Save } from 'lucide-react'
-import { avatarChoices, type ManualAvatarSettings } from '@/lib/student-avatar-options'
+import { avatarChoices, type AvatarGender, type ManualAvatarSettings } from '@/lib/student-avatar-options'
 import { createManualAvatar } from '@/lib/student-avatar-renderer'
 
 type ManualAvatarCreatorProps = {
   initialSeed: string
+  gender: AvatarGender
   onSaved: (updatedAt: string) => void
 }
 
@@ -65,8 +66,16 @@ function randomChoice<const T extends readonly Choice[]>(choices: T): T[number][
   return choices[Math.floor(Math.random() * choices.length)].value
 }
 
+const startingHair = {
+  unspecified: 'shortWaved',
+  boy: 'shortCurly',
+  girl: 'bob',
+  nonbinary: 'shavedSides',
+} satisfies Record<AvatarGender, ManualAvatarSettings['hairStyle']>
+
+type ManualDraft = Omit<ManualAvatarSettings, 'hairStyle'> & { hairStyle?: ManualAvatarSettings['hairStyle'] }
+
 const defaults = {
-  hairStyle: 'shortWaved',
   hairColor: '2c1b18',
   skinTone: 'd08b5b',
   eyes: 'happy',
@@ -78,16 +87,17 @@ const defaults = {
   outfitDetail: 'none',
   outfitColor: '5199e4',
   backgroundColor: 'd6e3ff',
-} satisfies Omit<ManualAvatarSettings, 'seed'>
+} satisfies Omit<ManualDraft, 'seed'>
 
-export function ManualAvatarCreator({ initialSeed, onSaved }: ManualAvatarCreatorProps) {
-  const [settings, setSettings] = useState<ManualAvatarSettings>(() => ({
+export function ManualAvatarCreator({ initialSeed, gender, onSaved }: ManualAvatarCreatorProps) {
+  const [draft, setSettings] = useState<ManualDraft>(() => ({
     ...defaults,
     seed: initialSeed.replace(/[^\p{L}\p{N} ._'-]/gu, '').trim().slice(0, 32) || 'my-avatar',
   }))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
+  const settings = useMemo(() => ({ ...draft, hairStyle: draft.hairStyle ?? startingHair[gender] }), [draft, gender])
   const preview = useMemo(() => createManualAvatar(settings).toDataUri(), [settings])
   const canSave = !saving
 

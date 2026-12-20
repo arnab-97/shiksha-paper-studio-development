@@ -1,9 +1,8 @@
 'use client'
 
 import Image from 'next/image'
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import useSWR from 'swr'
-import { Button } from '@/components/ui/button'
 import { generalPipTips, validPipTips } from '@/lib/student-pip'
 
 async function fetchPipTips([url]: readonly [string, string]) {

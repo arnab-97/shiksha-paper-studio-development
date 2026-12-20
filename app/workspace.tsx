@@ -13,7 +13,6 @@ import { AiConnectionCheck } from './ai-connection-check'
 import { GeminiKeySettings } from './gemini-key-settings'
 import { AssessmentManagement } from './assessment-management'
 import { SharedResourcesManager, type SharedResource } from './shared-resources-manager'
-import { CharacterStudioManagement } from './character-studio-management'
 import { StorybookModeration } from './storybook-moderation'
 import { StorybookRosterCredits } from './storybook-roster-credits'
 

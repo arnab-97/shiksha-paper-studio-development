@@ -2,7 +2,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ArrowLeft, Download, UserRound } from 'lucide-react'
-import { DAILY_IMAGE_LIMIT, dailyImageUsage, getActiveCharacterStudent, getStudentAvatarUpdatedAt } from '@/lib/student-characters'
+import { DAILY_IMAGE_LIMIT, dailyImageUsage, getActiveCharacterStudent, getStudentAvatarGender, getStudentAvatarUpdatedAt } from '@/lib/student-characters'
 import { StudentPortalHeader } from '../student-portal-header'
 import { AvatarCreator } from './avatar-creator'
 
@@ -19,8 +19,8 @@ function initialsOf(name: string) {
 export default async function StudentProfilePage() {
   const student = await getActiveCharacterStudent()
   if (!student) redirect('/student/login')
-  const [usage, avatarUpdatedAt] = await Promise.all([
-    dailyImageUsage(student.id), getStudentAvatarUpdatedAt(student.id),
+  const [usage, avatarUpdatedAt, gender] = await Promise.all([
+    dailyImageUsage(student.id), getStudentAvatarUpdatedAt(student.id), getStudentAvatarGender(student.id).catch(() => null),
   ])
   const imagesUsed = usage.data?.images ?? 0
 
@@ -56,6 +56,7 @@ export default async function StudentProfilePage() {
           <section id="avatar-settings" tabIndex={-1} aria-label="Avatar settings">
             <AvatarCreator
               studentName={student.full_name}
+              initialGender={gender}
               avatarUpdatedAt={avatarUpdatedAt}
               imagesRemaining={usage.error ? null : Math.max(0, DAILY_IMAGE_LIMIT - imagesUsed)}
               imageLimit={DAILY_IMAGE_LIMIT}

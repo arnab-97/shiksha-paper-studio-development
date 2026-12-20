@@ -1627,6 +1627,9 @@
 .avatar-mode-copy small { color: var(--sp-body); font-size: 12px; line-height: 1.4; }
 .avatar-form { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
 .avatar-form .portal-button { align-self: flex-start; }
+.avatar-form > h3 { margin: 0; color: var(--sp-ink); font-size: 1.1rem; font-weight: 650; }
+.avatar-form .avatar-select-field { max-width: 24rem; font-size: 14px; }
+.avatar-form .avatar-select-field select { min-height: 44px; }
 .avatar-form :is(input, textarea):focus-visible { outline: 3px solid var(--sp-focus); outline-offset: 2px; }
 .avatar-style-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .avatar-style-fieldset legend { margin-bottom: 7px; color: var(--sp-ink); font-size: 14px; font-weight: 650; }

@@ -1,3 +1,16 @@
+export const avatarGenderChoices = [
+  { value: 'unspecified', label: 'No preference' },
+  { value: 'boy', label: 'Boy' },
+  { value: 'girl', label: 'Girl' },
+  { value: 'nonbinary', label: 'Nonbinary' },
+] as const
+
+export type AvatarGender = (typeof avatarGenderChoices)[number]['value']
+
+export function isAvatarGender(value: unknown): value is AvatarGender {
+  return avatarGenderChoices.some(choice => choice.value === value)
+}
+
 export const avatarChoices = {
   hairStyle: [
     { value: 'shortWaved', label: 'Soft waves' },

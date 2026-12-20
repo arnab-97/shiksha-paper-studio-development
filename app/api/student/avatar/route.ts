@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { avatarFromDescription, CharacterSketchError } from '@/lib/character-sketch'
-import { DAILY_IMAGE_LIMIT, dailyImageUsage, getActiveCharacterStudent } from '@/lib/student-characters'
+import { DAILY_IMAGE_LIMIT, dailyImageUsage, getActiveCharacterStudent, getStudentAvatarGender } from '@/lib/student-characters'
+import { avatarGenderChoices } from '@/lib/student-avatar-options'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 export const runtime = 'nodejs'
@@ -90,6 +91,26 @@ export async function DELETE(request: Request) {
   }
 }
 
+const preferenceSchema = z.strictObject({ gender: z.enum(avatarGenderChoices.map(choice => choice.value)) })
+
+export async function PATCH(request: Request) {
+  try {
+    const student = await getActiveCharacterStudent()
+    if (!student) return reply({ error: 'Sign in to change your avatar preference.' }, 401)
+    if (!mutationAllowed(request)) return reply({ error: 'This request is not allowed.' }, 403)
+    const parsed = preferenceSchema.safeParse(await readBoundedJson(request))
+    if (!parsed.success) return reply({ error: 'Choose a valid avatar gender preference.' }, 400)
+
+    const { gender } = parsed.data
+    const { error } = await createAdminClient().from('student_avatar_preferences')
+      .upsert({ student_id: student.id, gender }, { onConflict: 'student_id' })
+    if (error) throw error
+    return reply({ gender })
+  } catch {
+    return reply({ error: 'Your avatar preference could not be saved. Please try again.' }, 500)
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const student = await getActiveCharacterStudent()
@@ -104,9 +125,12 @@ export async function POST(request: Request) {
       return reply({ error: `You have used all ${DAILY_IMAGE_LIMIT} AI image generations for today.` }, 429)
     }
 
+    const gender = await getStudentAvatarGender(student.id).catch(() => null)
+    if (gender === null) return reply({ error: 'Your avatar preference could not be loaded. Please try again.' }, 503)
+
     let avatar: Buffer
     try {
-      avatar = await avatarFromDescription(parsed.data.description, parsed.data.style)
+      avatar = await avatarFromDescription(parsed.data.description, parsed.data.style, gender)
     } catch (cause) {
       if (cause instanceof CharacterSketchError && cause.code === 'daily_limit') {
         return reply({ error: 'The image provider has reached its daily limit. Please try again later.' }, 429)

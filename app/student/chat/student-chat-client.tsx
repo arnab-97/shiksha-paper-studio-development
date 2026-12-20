@@ -1,10 +1,20 @@
 'use client'
 
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react'
-import { Bot, FileText, ImageIcon, Mic, MicOff, Paperclip, Phone, PhoneOff, Send, Sparkles, User, Volume2, VolumeX, X } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react'
+import { FileText, ImageIcon, Mic, MicOff, NotebookPen, Paperclip, Phone, PhoneOff, Send, Volume2, VolumeX, X } from 'lucide-react'
+import useSWR from 'swr'
+import { BuddyIllustration } from '../pip-mascot-art'
+import type { BuddyId } from '../pip-buddies'
 import { ChatMarkdown } from './chat-markdown'
 
 type ChatMessage = { id: string; role: 'user' | 'assistant'; content: string; created_at: string }
+type ChatHistory = { messages: ChatMessage[]; messagesUsed: number; messageLimit: number }
+
+async function fetchHistory([url]: readonly [string, string]): Promise<ChatHistory> {
+  const response = await fetch(url, { cache: 'no-store' })
+  if (!response.ok) throw new Error('Could not load chat history.')
+  return response.json()
+}
 
 type ChatResponse = {
   reply?: string
@@ -59,13 +69,19 @@ function getSpeechErrorMessage(error: string) {
   return 'Voice input stopped unexpectedly. Please try again.'
 }
 
-export function StudentChatClient({ initialMessages, initialUsed, messageLimit }: { initialMessages: ChatMessage[]; initialUsed: number; messageLimit: number }) {
-  const [messages, setMessages] = useState<ChatMessage[]>(initialMessages)
+export function StudentChatClient({ name, buddy, active, tip, aiTip, onReply }: {
+  name: string; buddy: BuddyId; active: boolean; tip: string; aiTip: boolean; onReply: (reply: string) => void
+}) {
+  const id = useId()
+  const { data, error: historyError, mutate } = useSWR(['/api/student/chat', id] as const, fetchHistory, {
+    revalidateOnFocus: false, revalidateOnReconnect: false, shouldRetryOnError: false,
+  })
+  const [recent, setRecent] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
-  const [messagesUsed, setMessagesUsed] = useState(initialUsed)
+  const [usageOverride, setUsageOverride] = useState<number | null>(null)
   const [listening, setListening] = useState(false)
   const [liveMode, setLiveMode] = useState(false)
   const [speakReplies, setSpeakReplies] = useState(false)
@@ -75,10 +91,21 @@ export function StudentChatClient({ initialMessages, initialUsed, messageLimit }
   const fileInputRef = useRef<HTMLInputElement>(null)
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null)
   const liveModeRef = useRef(false)
+  const activeRef = useRef(active)
+  const speakingRef = useRef(false)
+  const pending = useRef(false)
   const sendRef = useRef<(text: string) => void>(() => {})
 
+  const messageLimit = data?.messageLimit ?? 0
+  const messagesUsed = usageOverride ?? data?.messagesUsed ?? 0
   const remaining = Math.max(0, messageLimit - messagesUsed)
-  const limitReached = messagesUsed >= messageLimit
+  const limitReached = !!data && messagesUsed >= messageLimit
+  const blocked = !data || sending || limitReached
+  const latestReply = recent.findLast(message => message.role === 'assistant')?.content ?? data?.messages.findLast(message => message.role === 'assistant')?.content
+
+  useEffect(() => {
+    if (latestReply) onReply(latestReply.replace(/^[#>*\-]+\s*/gm, '').replace(/[*`]/g, '').replace(/\s+/g, ' ').trim())
+  }, [latestReply, onReply])
 
   useEffect(() => {
     setVoiceSupported(getSpeechRecognition() !== null)
@@ -89,8 +116,19 @@ export function StudentChatClient({ initialMessages, initialUsed, messageLimit }
   }, [])
 
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
-  }, [messages, sending])
+    activeRef.current = active
+    if (active) return
+    liveModeRef.current = false
+    recognitionRef.current?.abort()
+    recognitionRef.current = null
+    if (speakingRef.current && 'speechSynthesis' in window) window.speechSynthesis.cancel()
+    setLiveMode(false)
+    setListening(false)
+  }, [active])
+
+  useEffect(() => {
+    if (active && scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight
+  }, [active, data, recent, sending])
 
   useEffect(() => {
     sendRef.current = (text: string) => {
@@ -106,15 +144,17 @@ export function StudentChatClient({ initialMessages, initialUsed, messageLimit }
   }
 
   function speak(text: string, onDone?: () => void) {
-    if (!('speechSynthesis' in window)) {
+    if (!activeRef.current || !('speechSynthesis' in window)) {
       onDone?.()
       return
     }
     window.speechSynthesis.cancel()
     const utterance = new SpeechSynthesisUtterance(text)
     utterance.lang = navigator.language || 'en-US'
-    utterance.onend = () => onDone?.()
-    utterance.onerror = () => onDone?.()
+    const finish = () => { speakingRef.current = false; onDone?.() }
+    utterance.onend = finish
+    utterance.onerror = finish
+    speakingRef.current = true
     window.speechSynthesis.speak(utterance)
   }
 
@@ -181,8 +221,9 @@ export function StudentChatClient({ initialMessages, initialUsed, messageLimit }
   async function sendMessage(text: string) {
     const trimmed = text.trim()
     const attachment = file
-    if ((!trimmed && !attachment) || sending || limitReached) return
+    if ((!trimmed && !attachment) || blocked || pending.current || !activeRef.current) return
 
+    pending.current = true
     setSending(true)
     setError('')
     setDraft('')
@@ -193,7 +234,7 @@ export function StudentChatClient({ initialMessages, initialUsed, messageLimit }
     const shownContent = attachment
       ? `${trimmed || 'Please look at my attached file.'}\n[Attached: ${attachment.name}]`
       : trimmed
-    setMessages(previous => [...previous, { id: `local-${now}`, role: 'user', content: shownContent, created_at: now }])
+    setRecent(previous => [...previous, { id: `local-${now}`, role: 'user', content: shownContent, created_at: now }])
 
     const body = new FormData()
     body.append('message', trimmed)
@@ -203,7 +244,7 @@ export function StudentChatClient({ initialMessages, initialUsed, messageLimit }
       const response = await fetch('/api/student/chat', { method: 'POST', body })
       const data = (await response.json()) as ChatResponse
       if (!response.ok) {
-        if (data.limitReached) setMessagesUsed(data.messagesUsed ?? messageLimit)
+        if (data.limitReached) setUsageOverride(data.messagesUsed ?? messageLimit)
         setError(data.error || 'The chatbot could not reply just now. Please try again.')
         endLiveMode()
         return
@@ -215,8 +256,8 @@ export function StudentChatClient({ initialMessages, initialUsed, messageLimit }
       }
 
       const reply = data.reply
-      setMessagesUsed(data.messagesUsed ?? messagesUsed + 1)
-      setMessages(previous => [...previous, { id: `reply-${now}`, role: 'assistant', content: reply, created_at: new Date().toISOString() }])
+      setUsageOverride(data.messagesUsed ?? messagesUsed + 1)
+      setRecent(previous => [...previous, { id: `reply-${now}`, role: 'assistant', content: reply, created_at: new Date().toISOString() }])
 
       if (liveModeRef.current) {
         speak(reply, () => {
@@ -229,6 +270,7 @@ export function StudentChatClient({ initialMessages, initialUsed, messageLimit }
       setError('Network trouble. Your message did not reach the chatbot. Please try again.')
       endLiveMode()
     } finally {
+      pending.current = false
       setSending(false)
     }
   }
@@ -262,20 +304,10 @@ export function StudentChatClient({ initialMessages, initialUsed, messageLimit }
   const FileIcon = file?.type.startsWith('image/') ? ImageIcon : FileText
 
   return (
-    <section aria-label="Study buddy chat" className="portal-chat flex w-full flex-col gap-3">
-      <header className="portal-chat-panel flex flex-wrap items-center justify-between gap-3 p-3">
-        <div className="flex items-center gap-3">
-          <span className="flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground">
-            <Sparkles size={18} aria-hidden="true" />
-          </span>
-          <div>
-            <h2 className="text-base font-semibold text-balance text-card-foreground">Study buddy</h2>
-            <p className="text-sm text-muted-foreground" role="status">
-              {limitReached ? `All ${messageLimit} messages for today are used.` : `${remaining} of ${messageLimit} messages left today`}
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
+    <section aria-label="Study buddy chat" className="portal-chat pip-conversation">
+      <div className="pip-chat-tools">
+        <p role="status">{historyError ? 'Chat unavailable' : !data ? 'Opening chat…' : limitReached ? 'Message limit reached' : `${remaining} of ${messageLimit} messages left`}</p>
+        {voiceSupported && <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={() => setSpeakReplies(value => !value)}
@@ -291,20 +323,14 @@ export function StudentChatClient({ initialMessages, initialUsed, messageLimit }
             onClick={toggleLiveMode}
             aria-pressed={liveMode}
             aria-label={liveMode ? 'End live talk' : 'Start live talk'}
-            disabled={!voiceSupported || limitReached}
+            disabled={!liveMode && blocked}
             className="flex h-11 items-center gap-2 rounded-full border border-border bg-background px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50 aria-pressed:bg-destructive aria-pressed:text-white"
           >
             {liveMode ? <PhoneOff size={16} aria-hidden="true" /> : <Phone size={16} aria-hidden="true" />}
             {liveMode ? 'End live' : 'Live talk'}
           </button>
-        </div>
-      </header>
-
-      {!voiceSupported && (
-        <p className="rounded-xl bg-muted px-4 py-2 text-sm text-muted-foreground">
-          Live talk and voice typing work in Chrome, Edge, or Safari with a microphone. You can still type your questions here.
-        </p>
-      )}
+        </div>}
+      </div>
 
       {liveMode && (
         <p className="flex items-center gap-2 rounded-xl bg-muted px-4 py-2 text-sm text-foreground" role="status">
@@ -313,18 +339,22 @@ export function StudentChatClient({ initialMessages, initialUsed, messageLimit }
         </p>
       )}
 
-      <div ref={scrollRef} aria-live="polite" className="portal-chat-panel field-chat-transcript flex min-h-48 flex-1 flex-col gap-4 overflow-y-auto p-4">
-        {!messages.length && !sending && (
-          <div className="m-auto flex max-w-md flex-col items-center gap-4 text-center">
-            <Bot size={36} className="text-primary" aria-hidden="true" />
-            <p className="text-pretty text-muted-foreground">Ask a question, attach a page from your homework, or talk to me out loud.</p>
-            <div className="flex flex-wrap justify-center gap-2">
+      <div ref={scrollRef} role="log" aria-label="Messages" aria-relevant="additions" tabIndex={0} className="pip-transcript">
+        <div className="pip-transcript-note">
+          <span><NotebookPen size={16} aria-hidden="true" />{aiTip ? 'AI study tip' : 'Study note'}</span>
+          <p>{tip}</p>
+        </div>
+        {historyError && <div className="pip-history-error" role="alert"><p>Could not load your conversation.</p><button type="button" onClick={() => void mutate()}>Try again</button></div>}
+        {data && !data.messages.length && !recent.length && (
+          <div className="pip-chat-welcome">
+            <p className="text-pretty">Hi, I&apos;m <strong>{name}</strong>! Ask me a question or bring a tricky homework problem.</p>
+            <div className="flex flex-wrap gap-2">
               {SUGGESTIONS.map(suggestion => (
                 <button
                   key={suggestion}
                   type="button"
                   onClick={() => void sendMessage(suggestion)}
-                  disabled={sending || limitReached}
+                  disabled={blocked}
                   className="rounded-full border border-border bg-card px-4 py-2 text-sm text-card-foreground transition-colors hover:bg-muted disabled:opacity-50"
                 >
                   {suggestion}
@@ -334,43 +364,18 @@ export function StudentChatClient({ initialMessages, initialUsed, messageLimit }
           </div>
         )}
 
-        {messages.map(message => {
+        {[...(data?.messages ?? []), ...recent].map(message => {
           const isUser = message.role === 'user'
-          return (
-            <article key={message.id} className={`flex items-end gap-2 ${isUser ? 'justify-end' : 'justify-start'}`}>
-              {!isUser && (
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground" aria-hidden="true">
-                  <Bot size={16} />
-                </span>
-              )}
-              <div className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${isUser ? 'rounded-br-sm bg-primary text-primary-foreground' : 'rounded-bl-sm bg-muted text-foreground'}`}>
-                {isUser ? <p className="whitespace-pre-wrap text-pretty">{message.content}</p> : <ChatMarkdown content={message.content} />}
-                <time dateTime={message.created_at} className={`mt-1 block text-xs ${isUser ? 'text-primary-foreground/80' : 'text-muted-foreground'}`}>
-                  {formatTime(message.created_at)}
-                </time>
-              </div>
-              {isUser && (
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground" aria-hidden="true">
-                  <User size={16} />
-                </span>
-              )}
-            </article>
-          )
-        })}
-
-        {sending && (
-          <div className="flex items-end gap-2" role="status">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground" aria-hidden="true">
-              <Bot size={16} />
-            </span>
-            <div className="flex items-center gap-1 rounded-2xl rounded-bl-sm bg-muted px-4 py-3">
-              <span className="sr-only">The study buddy is typing</span>
-              <span className="size-2 rounded-full bg-muted-foreground motion-safe:animate-bounce" aria-hidden="true" />
-              <span className="size-2 rounded-full bg-muted-foreground motion-safe:animate-bounce [animation-delay:150ms]" aria-hidden="true" />
-              <span className="size-2 rounded-full bg-muted-foreground motion-safe:animate-bounce [animation-delay:300ms]" aria-hidden="true" />
+          return <article key={message.id} className="pip-chat-message" data-role={message.role}>
+            {!isUser && <span className="pip-chat-avatar"><BuddyIllustration id={buddy} /></span>}
+            <div className="pip-chat-bubble">
+              <span className="sr-only">{isUser ? 'You: ' : `${name}: `}</span>
+              {isUser ? <p className="whitespace-pre-wrap">{message.content}</p> : <ChatMarkdown content={message.content} />}
+              <time dateTime={message.created_at}>{formatTime(message.created_at)}</time>
             </div>
-          </div>
-        )}
+          </article>
+        })}
+        {sending && <p className="pip-chat-thinking" role="status">{name} is thinking…</p>}
       </div>
 
       {error && <p className="portal-chat-error rounded-xl px-4 py-2 text-sm" role="alert">{error}</p>}
@@ -388,39 +393,39 @@ export function StudentChatClient({ initialMessages, initialUsed, messageLimit }
           </div>
         )}
         <div className="flex items-end gap-2">
-          <input ref={fileInputRef} type="file" accept={ACCEPTED_FILE_TYPES} onChange={handleFileChange} className="peer sr-only" id="chat-file-input" disabled={sending || limitReached} />
+          <input ref={fileInputRef} type="file" accept={ACCEPTED_FILE_TYPES} onChange={handleFileChange} className="peer sr-only" id={`${id}-file`} disabled={blocked} />
           <label
-            htmlFor="chat-file-input"
+            htmlFor={`${id}-file`}
             className="portal-chat-attach flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
           >
             <Paperclip size={18} aria-hidden="true" />
             <span className="sr-only">Attach an image or PDF</span>
           </label>
-          <label htmlFor="chat-message-input" className="sr-only">Message to the study buddy</label>
+          <label htmlFor={`${id}-message`} className="sr-only">Message to {name}</label>
           <textarea
-            id="chat-message-input"
+            id={`${id}-message`}
             value={draft}
             onChange={event => setDraft(event.target.value)}
             onKeyDown={handleComposerKeyDown}
             rows={1}
             maxLength={1200}
-            disabled={sending || limitReached}
+            disabled={blocked}
             placeholder={limitReached ? 'Limit reached' : 'Ask here…'}
             className="portal-chat-input max-h-32 min-h-11 min-w-0 flex-1 resize-none rounded-xl px-2 py-3 text-base sm:px-3 sm:text-sm"
           />
-          <button
+          {voiceSupported && <button
             type="button"
             onClick={toggleDictation}
-            disabled={!voiceSupported || liveMode || sending || limitReached}
+            disabled={liveMode || blocked}
             aria-pressed={listening && !liveMode}
             aria-label={listening && !liveMode ? 'Stop dictation' : 'Dictate your question'}
             className="flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50 aria-pressed:bg-destructive aria-pressed:text-white"
           >
             {listening && !liveMode ? <MicOff size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
-          </button>
+          </button>}
           <button
             type="submit"
-            disabled={sending || limitReached || (!draft.trim() && !file)}
+            disabled={blocked || (!draft.trim() && !file)}
             aria-label="Send message"
             className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
           >

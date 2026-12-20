@@ -1,41 +1,48 @@
 'use client'
 
 import dynamic from 'next/dynamic'
-import { Component, memo, useCallback, useState, type ReactNode } from 'react'
+import { Component, memo, useCallback, useId, useState, type ReactNode } from 'react'
 import { buddies, type BuddyId } from './pip-buddies'
 
 const MascotScene = dynamic(() => import('./pip-mascot-scene'), { ssr: false })
 
 class SceneBoundary extends Component<{ children: ReactNode; onLost: () => void }, { failed: boolean }> {
   state = { failed: false }
-
   static getDerivedStateFromError() { return { failed: true } }
   componentDidCatch() { this.props.onLost() }
   render() { return this.state.failed ? null : this.props.children }
 }
 
-function BuddyIllustration({ id }: { id: BuddyId }) {
+export function BuddyIllustration({ id }: { id: BuddyId }) {
+  const gradient = useId()
   const { coat, soft, accent } = buddies[id]
-  return <svg className="pip-portrait" viewBox="0 0 160 144" fill="none" aria-hidden="true">
-    {id === 'fox' && <g transform="rotate(38 120 94)"><ellipse cx="120" cy="94" rx="13" ry="26" fill={coat} /><ellipse cx="120" cy="76" rx="10" ry="10" fill={soft} /></g>}
-    {id === 'otter' && <ellipse cx="122" cy="99" rx="26" ry="8" fill={coat} transform="rotate(-14 122 99)" />}
-    <ellipse cx="80" cy="98" rx="39" ry="19" fill={coat} />
-    <ellipse cx="80" cy="105" rx="25" ry="12" fill={soft} />
-    {id === 'fox' && <><path d="M41 47 43 13Q47 10 69 35M119 47 117 13Q113 10 91 35" fill={coat} /><path d="m48 39 1-17 15 14m48 3-1-17-15 14" fill={soft} /></>}
-    {id === 'rabbit' && <g>{[59, 101].map((x, i) => <g key={x} transform={`rotate(${i ? 12 : -12} ${x} 37)`}><ellipse cx={x} cy="37" rx="10" ry="28" fill={coat} /><ellipse cx={x} cy="31" rx="5" ry="20" fill={soft} /></g>)}</g>}
-    {id === 'owl' && <path d="M43 47Q39 28 44 22q13 3 22 15m51 10q4-19-1-25-13 3-22 15" fill={coat} />}
-    {id === 'otter' && <>{[43, 117].map(x => <g key={x}><circle cx={x} cy="44" r="12" fill={coat} /><circle cx={x} cy="44" r="6" fill={accent} /></g>)}</>}
-    <ellipse cx="80" cy="64" rx={id === 'otter' ? 46 : 42} ry="29" fill={coat} />
-    {id === 'fox' && <path d="M41 66q23-8 39 9 16-17 39-9-6 24-39 27Q47 90 41 66Z" fill={soft} />}
-    {id === 'otter' && <ellipse cx="80" cy="77" rx="25" ry="12" fill={soft} />}
-    {[64, 96].map(x => <g key={x}>
-      {id === 'owl' && <><ellipse cx={x} cy="61" rx="17" ry="19" fill={soft} /><ellipse cx={x} cy="61" rx="11" ry="13" fill={accent} /></>}
-      <ellipse cx={x} cy="61" rx={id === 'owl' ? 6 : 5} ry="7" fill="#30232f" />
-      <circle cx={x - 1} cy="58" r="1.5" fill="#fff7e8" />
+  const fur = `url(#${gradient})`
+  return <svg className="pip-portrait" viewBox="0 0 144 144" fill="none" aria-hidden="true">
+    <defs><radialGradient id={gradient} cx="33%" cy="24%" r="75%"><stop stopColor={soft} stopOpacity=".88" /><stop offset=".66" stopColor={coat} /><stop offset="1" stopColor={coat} /></radialGradient></defs>
+    {id === 'fox' && <g transform="rotate(29 109 110)"><ellipse cx="109" cy="111" rx="13" ry="25" fill={fur} /><ellipse cx="109" cy="93" rx="10" ry="10" fill={soft} /></g>}
+    <ellipse cx="77" cy="111" rx="29" ry="24" fill={fur} />
+    <ellipse cx="77" cy="117" rx="21" ry="15" fill={soft} />
+    <path d="M54 104q24 6 45 0l-2 7q-21 4-42-1Z" fill="#4864ac" />
+    <path d="M85 108q15 1 12 13l-9-3Z" fill="#4864ac" />
+    <circle cx="87" cy="109" r="2.5" fill="#fff5e5" />
+    {id === 'fox' && <><path d="M38 56Q36 30 43 11q4-9 29 27m44 18q4-25-3-44-4-9-32 25" fill={fur} /><path d="M45 46q-2-14 2-25 7 3 17 17m45 9q3-15 0-25-8 3-18 16" fill={soft} /></>}
+    {id === 'rabbit' && <g>{[58, 96].map((x, i) => <g key={x} transform={`rotate(${i ? 13 : -13} ${x} 41)`}><ellipse cx={x} cy="33" rx="10" ry="28" fill={fur} /><ellipse cx={x} cy="29" rx="5" ry="19" fill={soft} /></g>)}</g>}
+    {id === 'owl' && <path d="M41 52q-4-18 2-24 10 2 24 12m46 12q5-18-1-24-11 2-24 12" fill={fur} />}
+    {id === 'otter' && [43, 112].map(x => <g key={x}><circle cx={x} cy="49" r="10" fill={fur} /><circle cx={x} cy="49" r="5" fill={accent} /></g>)}
+    <ellipse cx="77" cy="71" rx={id === 'otter' ? 42 : 39} ry="29" fill={fur} />
+    {id === 'fox' && <path d="M39 75q16-10 38 10 19-20 40-10-9 25-40 25Q47 99 39 75Z" fill={soft} />}
+    {id === 'otter' && <ellipse cx="77" cy="84" rx="22" ry="13" fill={soft} />}
+    {[62, 92].map(x => <g key={x}>
+      {id === 'owl' && <><ellipse cx={x} cy="68" rx="16" ry="18" fill={soft} /><ellipse cx={x} cy="68" rx="10" ry="11" fill={accent} /></>}
+      {id !== 'owl' && <><path d={`M${x - 4} 56q4-3 8 0`} stroke={accent} strokeWidth="2" strokeLinecap="round" /><ellipse cx={x < 77 ? 51 : 103} cy="80" rx="5" ry="2.5" fill="#e99387" /></>}
+      <ellipse cx={x} cy="67" rx={id === 'owl' ? 6.4 : 5.3} ry="7.7" fill="#2d2230" />
+      <circle cx={x - 1.4} cy="64.2" r="1.55" fill="#fff5e5" /><circle cx={x + 1.6} cy="69.6" r=".65" fill="#fff5e5" />
     </g>)}
-    {id === 'owl' ? <path d="M74 71q6-5 12 0l-6 10Z" fill={accent} /> : <><ellipse cx="80" cy="74" rx="5" ry="3.5" fill={id === 'rabbit' ? accent : '#30232f'} /><path d="M77 81q3 3 6 0" stroke="#30232f" strokeWidth="1.5" strokeLinecap="round" /></>}
-    {id === 'otter' && <path d="m46 73 16 3m-16 3 15 1m53-7-16 3m16 3-15 1" stroke="#30232f" strokeWidth="1.4" strokeLinecap="round" />}
-    {[20, 140].map(x => <g key={x}><ellipse cx={x < 80 ? 34 : 126} cy="105" rx="21" ry="8" fill={coat} /><ellipse cx={x} cy="115" rx="11" ry="7.5" fill={id === 'owl' ? coat : soft} /></g>)}
+    {id === 'owl' ? <path d="M71 76q6-5 12 0l-4 8q-2 3-4 0Z" fill={accent} /> : <><ellipse cx="77" cy="78" rx={id === 'otter' ? 7 : 5.4} ry="3.6" fill={id === 'rabbit' ? accent : '#2d2230'} /><ellipse cx="77" cy="89" rx="5" ry="3.2" fill="#2d2230" /><ellipse cx="78" cy="90.3" rx="2.4" ry=".9" fill="#e99387" /></>}
+    {id === 'otter' && <path d="m46 82 17 3m-17 2 16 1m46-6-17 3m17 2-16 1" stroke="#2d2230" strokeWidth="1.35" strokeLinecap="round" />}
+    <ellipse cx="47" cy="95" rx="14" ry="6.5" fill={fur} transform="rotate(12 47 95)" />
+    <ellipse cx="34" cy="94" rx="9.5" ry="6.9" fill={id === 'owl' ? coat : soft} transform="rotate(14 34 94)" />
+    <path d="m31 93-1 3m5-2-1 3" stroke={accent} strokeWidth="1.1" strokeLinecap="round" />
   </svg>
 }
 
@@ -44,12 +51,12 @@ export const MascotArt = memo(function MascotArt({ id, reducedMotion }: { id: Bu
   const ready = useCallback(() => setScene(value => value === 'lost' ? value : 'ready'), [])
   const lost = useCallback(() => setScene('lost'), [])
 
-  return <div className="pip-art" aria-hidden="true" data-scene={scene}>
+  return <span className="pip-art" aria-hidden="true" data-scene={scene}>
     {scene !== 'ready' && <BuddyIllustration id={id} />}
-    {scene !== 'lost' && <div className="pip-canvas">
+    {scene !== 'lost' && <span className="pip-canvas">
       <SceneBoundary onLost={lost}>
         <MascotScene id={id} reducedMotion={reducedMotion} onReady={ready} onLost={lost} />
       </SceneBoundary>
-    </div>}
-  </div>
+    </span>}
+  </span>
 })

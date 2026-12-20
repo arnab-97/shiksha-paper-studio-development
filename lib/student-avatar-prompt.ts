@@ -1,4 +1,18 @@
-import type { AvatarGender } from './student-avatar-options'
+import { z } from 'zod'
+import { avatarGenderChoices, type AvatarGender } from './student-avatar-options'
+
+const avatarGenderSchema = z.enum(avatarGenderChoices.map(choice => choice.value))
+
+export const avatarPreferenceSchema = z.strictObject({ gender: avatarGenderSchema })
+
+export const avatarSketchInputSchema = z.strictObject({
+  description: z.string().max(220)
+    .transform(value => value.replace(/ *[\r\n\t\f]+[ \r\n\t\f]*/g, ' ').trim())
+    .pipe(z.string().min(3).regex(/^[^\p{Cc}]+$/u)),
+  style: z.enum(['storybook', 'cartoon', 'fantasy']),
+  gender: avatarGenderSchema.optional(),
+  consented: z.literal(true),
+})
 
 const styleDirections = {
   storybook: 'STORYBOOK INK: a hand-inked picture-book portrait with softly varied pen contours, gentle watercolor or gouache washes, warm muted colours, rounded expressive features, and a calm paper-like backdrop',

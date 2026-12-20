@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { avatarGenderChoices, isAvatarGender } from './student-avatar-options'
-import { studentAvatarPrompt } from './student-avatar-prompt'
+import { avatarPreferenceSchema, avatarSketchInputSchema, studentAvatarPrompt } from './student-avatar-prompt'
 
 test('uses distinct, explicit subjects across all art styles', () => {
   for (const style of ['storybook', 'cartoon', 'fantasy'] as const) {
@@ -23,4 +23,23 @@ test('keeps student notes separate and rejects values outside the preference lis
   assert.ok(prompt.endsWith(JSON.stringify(notes)))
   for (const { value } of avatarGenderChoices) assert.ok(isAvatarGender(value))
   for (const value of [null, {}, ['boy'], 'female', 'Boy']) assert.equal(isAvatarGender(value), false)
+})
+
+test('accepts the selected appearance directly in AI requests and normalizes multiline notes', () => {
+  const input = { description: '  Round glasses\n and a blue scarf\t', style: 'storybook', consented: true }
+  for (const { value } of avatarGenderChoices) {
+    const parsed = avatarSketchInputSchema.parse({ ...input, gender: value })
+    assert.equal(parsed.gender, value)
+    assert.equal(parsed.description, 'Round glasses and a blue scarf')
+  }
+  assert.equal(avatarSketchInputSchema.parse(input).gender, undefined)
+})
+
+test('rejects invalid appearance, missing consent, and client-supplied owners', () => {
+  const input = { description: 'A blue scarf', style: 'storybook', consented: true, gender: 'girl' }
+  assert.equal(avatarSketchInputSchema.safeParse({ ...input, gender: 'other' }).success, false)
+  assert.equal(avatarSketchInputSchema.safeParse({ ...input, consented: false }).success, false)
+  assert.equal(avatarSketchInputSchema.safeParse({ ...input, student_id: 'another-account' }).success, false)
+  assert.equal(avatarSketchInputSchema.safeParse({ ...input, description: 'A blue\u0000scarf' }).success, false)
+  assert.equal(avatarPreferenceSchema.safeParse({ gender: 'girl', student_id: 'another-account' }).success, false)
 })

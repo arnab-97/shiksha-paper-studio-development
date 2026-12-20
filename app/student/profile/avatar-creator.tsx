@@ -2,7 +2,7 @@
 
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
-import { Download, Paintbrush2, Trash2, Upload, WandSparkles } from 'lucide-react'
+import { Download, Paintbrush2, Snowflake, Trash2, Upload, WandSparkles } from 'lucide-react'
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { avatarGenderChoices, isAvatarGender, type AvatarGender } from '@/lib/student-avatar-options'
 import { ManualAvatarCreator } from './manual-avatar-creator'
@@ -22,9 +22,10 @@ type AvatarCreatorProps = {
   avatarUpdatedAt: string | null
   imagesRemaining: number | null
   imageLimit: number
+  christmas: boolean
 }
 
-export function AvatarCreator({ studentName, initialGender, avatarUpdatedAt, imagesRemaining, imageLimit }: AvatarCreatorProps) {
+export function AvatarCreator({ studentName, initialGender, avatarUpdatedAt, imagesRemaining, imageLimit, christmas }: AvatarCreatorProps) {
   const router = useRouter()
   const [gender, setGender] = useState<AvatarGender>(initialGender ?? 'unspecified')
   const [savedGender, setSavedGender] = useState(initialGender)
@@ -47,7 +48,7 @@ export function AvatarCreator({ studentName, initialGender, avatarUpdatedAt, ima
 
   const avatarUrl = avatarVersion ? `/api/student/avatar?v=${encodeURIComponent(avatarVersion)}` : null
   const preferenceDirty = gender !== savedGender
-  const canGenerate = !busy && !savingGender && !preferenceDirty && remaining !== null && remaining > 0
+  const canGenerate = !busy && remaining !== null && remaining > 0
 
   const [uploadingImage, setUploadingImage] = useState(false)
   const [uploadError, setUploadError] = useState('')
@@ -157,10 +158,10 @@ export function AvatarCreator({ studentName, initialGender, avatarUpdatedAt, ima
       const response = await fetch('/api/student/avatar', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ description: description.trim(), style, consented }),
+        body: JSON.stringify({ description: description.trim(), style, gender, consented }),
       })
-      const result = await response.json()
-      if (!response.ok) throw new Error(result.error ?? 'Your avatar could not be created.')
+      const result = await response.json().catch(() => null)
+      if (!response.ok || !result) throw new Error(result?.error ?? 'Your avatar could not be created. Please try again.')
       const updatedAt = typeof result.updatedAt === 'string' ? result.updatedAt : new Date().toISOString()
       const used = typeof result.used === 'number' ? result.used : imageLimit - (remaining ?? 1) + 1
       handleAvatarSaved(updatedAt, used)
@@ -188,64 +189,50 @@ export function AvatarCreator({ studentName, initialGender, avatarUpdatedAt, ima
         )}
       </div>
 
-      {avatarUrl && (
-        <div className="avatar-current">
-          <Image unoptimized src={avatarUrl} alt={`${studentName}'s profile picture`} width={112} height={112} />
-          <div>
-            <strong>Current profile picture</strong>
-            <p>Saved to your student profile.</p>
+      <details className="avatar-picture-tools">
+        <summary>Upload or manage a profile picture</summary>
+        <div className="avatar-picture-tools-content">
+          {avatarUrl && (
+            <div className="avatar-current">
+              <Image unoptimized src={avatarUrl} alt={`${studentName}'s profile picture`} width={112} height={112} />
+              <div>
+                <strong>Current profile picture</strong>
+                <p>Saved to your student profile.</p>
+              </div>
+              <div className="avatar-current-actions">
+                <a className="portal-button portal-button-secondary" href="/api/student/avatar?download=1"><Download size={16} aria-hidden="true" /> Download PNG</a>
+                <button className="portal-button portal-button-secondary avatar-delete-button" type="button" onClick={deleteAvatar} disabled={deletingAvatar}>
+                  <Trash2 size={16} aria-hidden="true" /> {deletingAvatar ? 'Removing…' : 'Remove picture'}
+                </button>
+              </div>
+            </div>
+          )}
+          <div className="avatar-upload-panel">
+            <div className="avatar-upload-copy">
+              <strong>Use your own picture</strong>
+              <p id="profile-picture-help">Choose a PNG, JPG, or WebP image up to 5 MB. Saving replaces your current picture.</p>
+            </div>
+            <label className="portal-button portal-button-secondary avatar-upload-label">
+              <Upload size={16} aria-hidden="true" /> {uploadingImage ? 'Uploading…' : 'Upload picture'}
+              <input
+                className="sr-only"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                aria-label="Choose a profile picture"
+                aria-describedby="profile-picture-help"
+                onChange={uploadProfileImage}
+                disabled={uploadingImage}
+              />
+            </label>
           </div>
-          <div className="avatar-current-actions">
-            <a className="portal-button portal-button-secondary" href="/api/student/avatar?download=1"><Download size={16} aria-hidden="true" /> Download PNG</a>
-            <button className="portal-button portal-button-secondary avatar-delete-button" type="button" onClick={deleteAvatar} disabled={deletingAvatar}>
-              <Trash2 size={16} aria-hidden="true" /> {deletingAvatar ? 'Removing…' : 'Remove picture'}
-            </button>
-          </div>
+          {uploadError && <p className="character-error" role="alert">{uploadError}</p>}
+          {uploadStatus && <p className="character-help" role="status">{uploadStatus}</p>}
+          {deleteError && <p className="character-error" role="alert">{deleteError}</p>}
+          {deleteStatus && <p className="character-help" role="status">{deleteStatus}</p>}
         </div>
-      )}
-      <div className="avatar-upload-panel">
-        <div className="avatar-upload-copy">
-          <strong>Use your own picture</strong>
-          <p id="profile-picture-help">Choose a PNG, JPG, or WebP image up to 5 MB. Saving replaces your current picture.</p>
-        </div>
-        <label className="portal-button portal-button-secondary avatar-upload-label">
-          <Upload size={16} aria-hidden="true" /> {uploadingImage ? 'Uploading…' : 'Upload picture'}
-          <input
-            className="sr-only"
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            aria-label="Choose a profile picture"
-            aria-describedby="profile-picture-help"
-            onChange={uploadProfileImage}
-            disabled={uploadingImage}
-          />
-        </label>
-      </div>
-      {uploadError && <p className="character-error" role="alert">{uploadError}</p>}
-      {uploadStatus && <p className="character-help" role="status">{uploadStatus}</p>}
-      {deleteError && <p className="character-error" role="alert">{deleteError}</p>}
-      {deleteStatus && <p className="character-help" role="status">{deleteStatus}</p>}
+      </details>
 
-      <form className="avatar-form" aria-labelledby="avatar-preference-title" onSubmit={saveGender}>
-        <h3 id="avatar-preference-title">Avatar preference</h3>
-        <label className="avatar-select-field" htmlFor="avatar-gender">
-          <span>Gender for new avatars (optional)</span>
-          <select id="avatar-gender" value={gender} disabled={savingGender || busy} aria-describedby="avatar-gender-help" onChange={event => {
-            if (isAvatarGender(event.target.value)) setGender(event.target.value)
-            setPreferenceError('')
-            setPreferenceStatus('')
-          }}>
-            {avatarGenderChoices.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
-          </select>
-        </label>
-        <p id="avatar-gender-help" className="character-help">This choice is saved privately. It guides AI portraits and the starting look in the manual builder. You can leave it as No preference.</p>
-        {initialGender === null && savedGender === null && <p className="character-help">Your saved preference could not be loaded. Choose and save a preference to use AI.</p>}
-        <button className="portal-button portal-button-secondary" type="submit" disabled={!preferenceDirty || savingGender || busy}>{savingGender ? 'Saving preference…' : 'Save avatar preference'}</button>
-        {preferenceError && <p className="character-error" role="alert">{preferenceError}</p>}
-        {preferenceStatus && <p className="character-help" role="status">{preferenceStatus}</p>}
-      </form>
-
-      <fieldset className="avatar-mode-fieldset">
+      <fieldset className="avatar-mode-fieldset" disabled={busy}>
         <legend>Pick your way to make it</legend>
         <div className="avatar-mode-options">
           <label className="avatar-mode-option" data-selected={mode === 'manual'}>
@@ -261,10 +248,41 @@ export function AvatarCreator({ studentName, initialGender, avatarUpdatedAt, ima
         </div>
       </fieldset>
 
+      <form className="avatar-preference" aria-labelledby="avatar-preference-title" onSubmit={saveGender}>
+        <div className="avatar-preference-copy">
+          <h3 id="avatar-preference-title">Portrait appearance</h3>
+          <p id="avatar-gender-help" className="character-help">{mode === 'manual' ? 'Pick a starting look. Every hairstyle and outfit stays available.' : 'This choice guides your AI sketch. It applies right away; saving it for next time is optional.'}</p>
+        </div>
+        <div className="avatar-preference-controls">
+          <label className="avatar-select-field" htmlFor="avatar-gender">
+            <span>Avatar gender (optional)</span>
+            <select id="avatar-gender" value={gender} disabled={savingGender || busy} aria-describedby="avatar-gender-help" onChange={event => {
+              if (isAvatarGender(event.target.value)) setGender(event.target.value)
+              setPreferenceError('')
+              setPreferenceStatus('')
+            }}>
+              {avatarGenderChoices.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
+            </select>
+          </label>
+          {(preferenceDirty || preferenceStatus) && <button className="portal-button portal-button-secondary" type="submit" aria-disabled={!preferenceDirty || savingGender || busy}>{savingGender ? 'Saving…' : preferenceDirty ? 'Save for next time' : 'Preference saved'}</button>}
+        </div>
+        {preferenceError && <p className="character-error" role="alert">{preferenceError}</p>}
+        {preferenceStatus && <p className="character-help" role="status">{preferenceStatus}</p>}
+      </form>
+
       {mode === 'manual' ? (
-        <ManualAvatarCreator initialSeed={studentName} gender={savedGender ?? 'unspecified'} onSaved={handleAvatarSaved} />
+        <ManualAvatarCreator initialSeed={studentName} gender={gender} christmas={christmas} onSaved={handleAvatarSaved} />
       ) : (
-        <form className="avatar-form" onSubmit={submit}>
+        <form className="avatar-form avatar-sketch-form" onSubmit={submit} aria-label="AI avatar sketch">
+          {christmas && <div className="avatar-season-panel">
+            <Snowflake size={20} aria-hidden="true" />
+            <div><strong>Christmas sketchbook</strong><p>Try a knitted scarf and a flurry of snow.</p></div>
+            <button className="portal-button portal-button-secondary" type="button" disabled={!canGenerate} onClick={() => {
+              setDescription('A friendly portrait with a forest-green knitted scarf, soft golden Christmas lights, and tiny snowflakes on a frosty blue backdrop.')
+              setError('')
+              setStatus('')
+            }}>Use this idea</button>
+          </div>}
           <label className="character-field" htmlFor="avatar-description">Describe your avatar
             <textarea
               id="avatar-description"
@@ -292,7 +310,6 @@ export function AvatarCreator({ studentName, initialGender, avatarUpdatedAt, ima
             </div>
           </fieldset>
           <p id="avatar-privacy-note" className="character-help">Cloudflare Workers AI receives your idea and avatar gender preference to create the picture. Your image is stored privately for your profile. Don&apos;t include your full name, school, contact details, or anything private.</p>
-          {preferenceDirty && <p className="character-help" role="status">Save your avatar preference above before generating a picture.</p>}
           <label className="character-consent"><input type="checkbox" checked={consented} onChange={event => setConsented(event.target.checked)} required disabled={!canGenerate} /><span>I understand and want to use AI for this avatar.</span></label>
           <button className="portal-button" type="submit" disabled={!canGenerate || !consented || description.trim().length < 3}>
             <WandSparkles size={17} aria-hidden="true" /> {busy ? 'Creating your avatar…' : 'Create my avatar'}

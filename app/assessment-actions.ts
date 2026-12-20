@@ -4,6 +4,13 @@ import { createHash, randomBytes } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { start } from 'workflow/api'
+import { deliverStudentRelease } from '@/workflows/student-release-push'
+
+async function queueReleaseAlerts(assessmentId: string, kind: 'exam' | 'result') {
+  try { await start(deliverStudentRelease, [assessmentId, kind]) }
+  catch { console.error('Student device alerts could not be queued.', { assessmentId, kind }) }
+}
 
 const uuidPattern = /^[0-9a-f-]{36}$/i
 const hashCode = (value: string) => createHash('sha256').update(value.trim().toUpperCase()).digest('hex')
@@ -112,6 +119,7 @@ export async function assignStudents(_state: { error?: string; success?: string 
   if (!paper || students.some(student => student.class_level !== paper.class_level)) return { error: 'Students must be active and in the paper class.' }
   const { error } = await supabase.from('assessment_assignments').upsert(studentIds.map(student_id => ({ assessment_id: assessmentId, student_id, assigned_by: user.id })), { onConflict: 'assessment_id,student_id', ignoreDuplicates: true })
   if (error) return { error: 'Students could not be assigned. Please try again.' }
+  if (assessment.status === 'live' || assessment.status === 'scheduled') await queueReleaseAlerts(assessmentId, 'exam')
   revalidatePath('/')
   return { success: `${studentIds.length} student${studentIds.length === 1 ? '' : 's'} assigned.` }
 }
@@ -148,6 +156,7 @@ export async function publishAssessment(formData: FormData): Promise<{ error?: s
   if (publishError) return { error: 'The assessment could not be published. Refresh and try again.' }
   if (!published) return { error: 'This assessment was already updated. Refresh to see its current status.' }
 
+  await queueReleaseAlerts(assessmentId, 'exam')
   revalidatePath('/')
   revalidatePath(`/assessments/${assessmentId}/results`)
   return { success: `Assessment published to ${assignmentCount} assigned student${assignmentCount === 1 ? '' : 's'}.` }
@@ -175,6 +184,7 @@ export async function releaseAssessmentResults(formData: FormData): Promise<{ er
   if (ungradedCount) return { error: `${ungradedCount} attempt${ungradedCount === 1 ? ' still needs' : 's still need'} grading before results can be released.` }
   const { error: releaseError } = await supabase.from('assessments').update({ results_released: true }).eq('id', id).eq('owner_id', user.id).eq('status', 'closed')
   if (releaseError) return { error: 'Results could not be released. Refresh and try again.' }
+  await queueReleaseAlerts(id, 'result')
   revalidatePath('/')
   revalidatePath(`/assessments/${id}/results`)
   revalidatePath('/student/results')

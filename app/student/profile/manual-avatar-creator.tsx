@@ -2,13 +2,14 @@
 
 import Image from 'next/image'
 import { useMemo, useState, type FormEvent } from 'react'
-import { Dice5, Save } from 'lucide-react'
+import { Dice5, Save, Snowflake } from 'lucide-react'
 import { avatarChoices, type AvatarGender, type ManualAvatarSettings } from '@/lib/student-avatar-options'
 import { createManualAvatar } from '@/lib/student-avatar-renderer'
 
 type ManualAvatarCreatorProps = {
   initialSeed: string
   gender: AvatarGender
+  christmas: boolean
   onSaved: (updatedAt: string) => void
 }
 
@@ -73,7 +74,9 @@ const startingHair = {
   nonbinary: 'shavedSides',
 } satisfies Record<AvatarGender, ManualAvatarSettings['hairStyle']>
 
-type ManualDraft = Omit<ManualAvatarSettings, 'hairStyle'> & { hairStyle?: ManualAvatarSettings['hairStyle'] }
+type ManualDraft = Omit<ManualAvatarSettings, 'hairStyle'> & {
+  hair?: { style: ManualAvatarSettings['hairStyle']; forGender: AvatarGender }
+}
 
 const defaults = {
   hairColor: '2c1b18',
@@ -89,7 +92,7 @@ const defaults = {
   backgroundColor: 'd6e3ff',
 } satisfies Omit<ManualDraft, 'seed'>
 
-export function ManualAvatarCreator({ initialSeed, gender, onSaved }: ManualAvatarCreatorProps) {
+export function ManualAvatarCreator({ initialSeed, gender, christmas, onSaved }: ManualAvatarCreatorProps) {
   const [draft, setSettings] = useState<ManualDraft>(() => ({
     ...defaults,
     seed: initialSeed.replace(/[^\p{L}\p{N} ._'-]/gu, '').trim().slice(0, 32) || 'my-avatar',
@@ -97,18 +100,32 @@ export function ManualAvatarCreator({ initialSeed, gender, onSaved }: ManualAvat
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
-  const settings = useMemo(() => ({ ...draft, hairStyle: draft.hairStyle ?? startingHair[gender] }), [draft, gender])
+  const settings = useMemo(() => {
+    const { hair, ...choices } = draft
+    return { ...choices, hairStyle: hair?.forGender === gender ? hair.style : startingHair[gender] }
+  }, [draft, gender])
   const preview = useMemo(() => createManualAvatar(settings).toDataUri(), [settings])
   const canSave = !saving
 
-  function updateSetting<Key extends keyof ManualAvatarSettings>(key: Key, value: ManualAvatarSettings[Key]) {
+  function updateSetting<Key extends keyof Omit<ManualAvatarSettings, 'hairStyle'>>(key: Key, value: ManualAvatarSettings[Key]) {
     setSettings(current => ({ ...current, [key]: value }))
+  }
+
+  function applyChristmasLook() {
+    setSettings(current => ({
+      ...current,
+      hair: { style: 'winterHat1', forGender: gender },
+      outfit: 'collarAndSweater',
+      outfitColor: '25557c',
+      backgroundColor: 'b6e3f4',
+    }))
+    setStatus('Christmas look applied to the preview. Save it when you’re ready.')
   }
 
   function surpriseMe() {
     setSettings({
       seed: `look-${Math.random().toString(36).slice(2, 8)}`,
-      hairStyle: randomChoice(avatarChoices.hairStyle),
+      hair: { style: randomChoice(avatarChoices.hairStyle), forGender: gender },
       hairColor: randomChoice(avatarChoices.hairColor),
       skinTone: randomChoice(avatarChoices.skinTone),
       eyes: randomChoice(avatarChoices.eyes),
@@ -162,6 +179,11 @@ export function ManualAvatarCreator({ initialSeed, gender, onSaved }: ManualAvat
       </aside>
 
       <form className="avatar-manual-form" onSubmit={saveAvatar}>
+        {christmas && <div className="avatar-season-panel">
+          <Snowflake size={20} aria-hidden="true" />
+          <div><strong>Christmas wardrobe</strong><p>A cosy beanie, a knit sweater, and an icy blue backdrop.</p></div>
+          <button className="portal-button portal-button-secondary" type="button" onClick={applyChristmasLook} disabled={saving}>Try the Christmas look</button>
+        </div>}
         <div className="avatar-manual-toolbar">
           <label className="avatar-select-field avatar-seed-field" htmlFor="avatar-seed">
             <span>Name your look</span>
@@ -184,7 +206,7 @@ export function ManualAvatarCreator({ initialSeed, gender, onSaved }: ManualAvat
         <section className="avatar-edit-group" aria-labelledby="avatar-hair-title">
           <h3 id="avatar-hair-title">Hair &amp; skin</h3>
           <div className="avatar-edit-grid">
-            <SelectField id="avatar-hair-style" label="Hair or headwear" value={settings.hairStyle} choices={avatarChoices.hairStyle} onChange={value => updateSetting('hairStyle', value as ManualAvatarSettings['hairStyle'])} />
+            <SelectField id="avatar-hair-style" label="Hair or headwear" value={settings.hairStyle} choices={avatarChoices.hairStyle} onChange={value => setSettings(current => ({ ...current, hair: { style: value as ManualAvatarSettings['hairStyle'], forGender: gender } }))} />
             <ColorField name="Hair color" label="Hair color" value={settings.hairColor} choices={avatarChoices.hairColor} onChange={value => updateSetting('hairColor', value as ManualAvatarSettings['hairColor'])} />
             <ColorField name="Skin tone" label="Skin tone" value={settings.skinTone} choices={avatarChoices.skinTone} onChange={value => updateSetting('skinTone', value as ManualAvatarSettings['skinTone'])} />
           </div>

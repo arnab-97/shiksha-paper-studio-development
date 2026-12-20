@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Check, Clock3, FileText, LoaderCircle, Printer, Send } from 'lucide-react'
+import { ArrowLeft, Check, Clock3, FileText, LoaderCircle, Send } from 'lucide-react'
 import { AssessmentMessages } from '../assessment-messages'
 import { ExamPaperPanel, type SavedSheet } from './exam-paper-panel'
 import { QuestionText } from '@/components/question-text'
@@ -10,7 +10,7 @@ import { QuestionText } from '@/components/question-text'
 type Question = { id: string; question_text: string; question_type: string; options: unknown; marks: number; section_heading: string | null }
 type UploadedFile = { path: string; fileName: string; mimeType: string }
 type AnswerObject = { text: string; answerFiles: UploadedFile[] }
-type Props = { assessmentId: string; hasPdf: boolean; initialSheets: SavedSheet[]; title: string; durationMinutes: number; startedAt: string; pausedSeconds: number; questions: Question[]; initialResponses: Array<{ question_id: string; response: unknown }>; initialMessages: Array<{ id: string; sender_role: 'student' | 'teacher'; body: string; created_at: string }> }
+type Props = { assessmentId: string; hasPdf: boolean; initialSheets: SavedSheet[]; title: string; durationMinutes: number; startedAt: string; pausedSeconds: number; initialFocusEvents: number; questions: Question[]; initialResponses: Array<{ question_id: string; response: unknown }>; initialMessages: Array<{ id: string; sender_role: 'student' | 'teacher'; body: string; created_at: string }> }
 
 function answerText(value: unknown) {
   if (typeof value === 'string') return value
@@ -49,9 +49,44 @@ function formatTime(totalSeconds: number) {
   return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`
 }
 
-export function StudentQuiz({ assessmentId, title, durationMinutes, startedAt, pausedSeconds: initialPausedSeconds, questions, initialResponses, initialMessages, hasPdf, initialSheets }: Props) {
+export function StudentQuizEnded({ assessmentId }: { assessmentId: string }) {
+  const router = useRouter()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function finalize() {
+    setBusy(true)
+    setError('')
+    try {
+      const response = await fetch(`/api/student/assessments/${assessmentId}/submit`, { method: 'POST' })
+      if (!response.ok) {
+        const result = await response.json().catch(() => null)
+        throw new Error(result?.error ?? 'Saved answers could not be submitted.')
+      }
+      router.replace('/student/assessments?submitted=1')
+      router.refresh()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Saved answers could not be submitted.')
+      setBusy(false)
+    }
+  }
+  return <main className="student-quiz-page field-exam">
+    <header className="quiz-header field-exam-bar"><a className="field-exam-back" href="/student/assessments"><ArrowLeft size={17} aria-hidden="true" /> Study Desk</a></header>
+    <section className="quiz-content" aria-labelledby="exam-ended-heading">
+      <div className="quiz-question flex flex-col items-start gap-3">
+        <h1 id="exam-ended-heading" className="text-xl font-semibold">This assessment has ended</h1>
+        <p>The questions are no longer available. You can still submit the answers that were saved before the deadline.</p>
+        <button className="primary-button" type="button" disabled={busy} onClick={() => void finalize()}>{busy ? 'Submitting…' : 'Submit saved answers'}</button>
+        {error && <p className="form-error" role="alert">{error}</p>}
+      </div>
+    </section>
+  </main>
+}
+
+export function StudentQuiz({ assessmentId, title, durationMinutes, startedAt, pausedSeconds: initialPausedSeconds, initialFocusEvents, questions, initialResponses, initialMessages, hasPdf, initialSheets }: Props) {
   const router = useRouter()
   const formRef = useRef<HTMLFormElement>(null)
+  const resumeRef = useRef<HTMLButtonElement>(null)
+  const lastFocused = useRef<HTMLElement | null>(null)
   const offlineAt = useRef<number | null>(typeof navigator !== 'undefined' && !navigator.onLine ? Date.now() : null)
   const recoveryPending = useRef(false)
   const saveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
@@ -59,7 +94,8 @@ export function StudentQuiz({ assessmentId, title, durationMinutes, startedAt, p
   const [answers, setAnswers] = useState<Record<string, unknown>>(latest.current)
   const [pausedSeconds, setPausedSeconds] = useState(initialPausedSeconds)
   const [offline, setOffline] = useState(typeof navigator !== 'undefined' && !navigator.onLine)
-  const [focusEvents, setFocusEvents] = useState(0)
+  const [focusEvents, setFocusEvents] = useState(initialFocusEvents)
+  const [focusWarning, setFocusWarning] = useState(false)
   const [secondsLeft, setSecondsLeft] = useState(() => Math.max(0, Math.floor((new Date(startedAt).getTime() + (durationMinutes * 60 + initialPausedSeconds) * 1000 - Date.now()) / 1000)))
   const [saving, setSaving] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -149,15 +185,35 @@ export function StudentQuiz({ assessmentId, title, durationMinutes, startedAt, p
     router.refresh()
   }
 
+  const monitorFocus = secondsLeft > 0 && !submitting
   useEffect(() => {
+    if (!monitorFocus) return
     const recordFocusChange = () => {
-      if (document.visibilityState !== 'hidden') return
-      setFocusEvents(count => count + 1)
-      void fetch(`/api/student/assessments/${assessmentId}/focus`, { method: 'POST' }).catch(() => undefined)
+      if (document.visibilityState !== 'hidden') {
+        resumeRef.current?.focus()
+        return
+      }
+      if (!resumeRef.current && document.activeElement instanceof HTMLElement) lastFocused.current = document.activeElement
+      setFocusWarning(true)
+      void fetch(`/api/student/assessments/${assessmentId}/focus`, { method: 'POST', keepalive: true })
+        .then(async response => {
+          if (!response.ok) return
+          const { count } = await response.json()
+          if (Number.isInteger(count)) setFocusEvents(previous => Math.max(previous, count))
+        }).catch(() => undefined)
     }
     document.addEventListener('visibilitychange', recordFocusChange)
     return () => document.removeEventListener('visibilitychange', recordFocusChange)
-  }, [assessmentId])
+  }, [assessmentId, monitorFocus])
+
+  useEffect(() => {
+    if (focusWarning) {
+      if (document.visibilityState === 'visible') resumeRef.current?.focus()
+    } else {
+      lastFocused.current?.focus()
+      lastFocused.current = null
+    }
+  }, [focusWarning])
 
   useEffect(() => {
     const markOffline = () => {
@@ -212,25 +268,37 @@ export function StudentQuiz({ assessmentId, title, durationMinutes, startedAt, p
         <Clock3 size={17} aria-hidden="true" /><span suppressHydrationWarning>{formatTime(secondsLeft)}</span>{offline && <small>Paused</small>}
       </div>
     </header>
+    {focusWarning && <section className="quiz-content" aria-labelledby="resume-exam-heading">
+      <div className="quiz-question flex flex-col items-start gap-3">
+        <h2 id="resume-exam-heading">Resume your assessment</h2>
+        <p role="status">The exam tab was hidden. Your answers are still here and the timer keeps running unless you&apos;re offline.</p>
+        <button ref={resumeRef} className="primary-button" type="button" onClick={() => setFocusWarning(false)}>Resume assessment</button>
+      </div>
+    </section>}
+    <div hidden={focusWarning}>
     <div className="quiz-content">
       <div className="quiz-title-row">
-        <div><p className="field-exam-tag">Online assessment</p><h1>{title}</h1><p>{questions.length} questions · {durationMinutes} minutes{focusEvents > 0 ? ` · ${focusEvents} browser tab switch${focusEvents === 1 ? '' : 'es'} recorded` : ''}</p></div>
+        <div><p className="field-exam-tag">Online assessment</p><h1>{title}</h1><p>{questions.length} {questions.length === 1 ? 'question' : 'questions'} · {durationMinutes} minutes{focusEvents > 0 ? ` · ${focusEvents} browser tab switch${focusEvents === 1 ? '' : 'es'} recorded` : ''}</p></div>
       </div>
       <div className="field-exam-status">
         <div className="quiz-progress"><div className="quiz-progress-track" role="progressbar" aria-label="Questions answered" aria-valuemin={0} aria-valuemax={questions.length} aria-valuenow={answeredCount}><span style={{ width: `${progressPercent}%` }} /></div><p>{answeredCount} of {questions.length} answered</p></div>
         <span className="quiz-save-state" role="status">{saving && <LoaderCircle className="spin" size={14} aria-hidden="true" />}{saving ? 'Saving answers' : error ? 'Check the notice below' : message || 'Autosave enabled'}</span>
       </div>
-      {offline && <p className="form-error quiz-error" role="alert">Your exam timer is paused while you&apos;re offline. Reconnect to sync answers and resume. Browser restrictions are best-effort; please stay on this exam tab.</p>}
+      <p className="text-sm text-[color:var(--sp-muted)]">Stay on this exam tab. Leaving it may be recorded for your teacher. Copying and pasting are disabled in the exam form, and the exam cannot be printed from here. You can still type or attach your own work.</p>
+      {offline && <p className="form-error quiz-error" role="alert">Your exam timer is paused while you&apos;re offline. Reconnect to sync answers and resume.</p>}
       <nav className="field-exam-tools print:hidden" aria-label="Assessment tools">
         <a className="secondary-button quiz-print-button" href="#exam-paper"><FileText size={16} aria-hidden="true" /> Paper &amp; answer sheet</a>
-        <button className="secondary-button quiz-print-button" type="button" onClick={() => window.print()}><Printer size={16} aria-hidden="true" /> Print answers</button>
       </nav>
-      <form ref={formRef} onSubmit={submit} className="quiz-form" aria-labelledby="online-questions">
+      <form ref={formRef} onSubmit={submit} className="quiz-form" aria-labelledby="online-questions"
+        onCopy={event => event.preventDefault()} onCut={event => event.preventDefault()} onPaste={event => event.preventDefault()}
+        onDragStart={event => { if (!(event.target instanceof HTMLInputElement && event.target.type === 'file')) event.preventDefault() }}
+        onDrop={event => { if (!(event.target instanceof HTMLInputElement && event.target.type === 'file' && event.dataTransfer.types.includes('Files'))) event.preventDefault() }}
+      >
         <h2 className="field-online-questions" id="online-questions">Online questions</h2>
         {questions.map((question, index) => {
       const options = optionValues(question.options)
       const answer = answers[question.id]
-      return <section className="quiz-question" key={question.id}>{question.section_heading && question.section_heading !== questions[index - 1]?.section_heading && <p className="font-semibold text-foreground">{question.section_heading}</p>}<div className="quiz-question-heading"><span>QUESTION {index + 1}</span><span>{question.marks} {Number(question.marks) === 1 ? 'mark' : 'marks'}</span></div><h2 onCopy={event => event.preventDefault()} onContextMenu={event => event.preventDefault()}><QuestionText text={question.question_text} /></h2>{options.length ? <fieldset className="quiz-options"><legend className="sr-only">Choose an answer for question {index + 1}</legend>{options.map(option => <label key={`${question.id}-${option.value}`}><input type="radio" name={`question-${question.id}`} checked={answer === option.value} onChange={() => changeAnswer(question.id, option.value)} /><QuestionText text={option.label} /></label>)}</fieldset> : <div className="quiz-written-answer"><label className="quiz-answer-field"><span className="sr-only">Your typed answer to question {index + 1}</span><textarea rows={4} maxLength={10000} value={answerText(answer)} onChange={event => changeAnswer(question.id, event.target.value)} placeholder="Write your answer here, or upload a photo of your handwritten work…" /></label><div className="quiz-print-answer-lines" aria-hidden="true">{Array.from({ length: Math.min(8, Math.max(2, Math.ceil(Number(question.marks) * 1.5))) }, (_, lineIndex) => <span key={lineIndex} />)}</div><label className="answer-upload-control"><span>{uploading[question.id] ? 'Uploading answer…' : answerFiles(answer).length >= 8 ? 'Upload limit reached' : 'Capture or upload answer pages'}</span><small>Take several photos or select files · JPG, PNG or PDF · 20 MB total per question</small><input type="file" accept="application/pdf,image/jpeg,image/png" capture="environment" multiple disabled={uploading[question.id] || submitting || answerFiles(answer).length >= 8} onChange={event => { void uploadAnswerFiles(question.id, event.target.files); event.currentTarget.value = '' }} /></label>{answerFiles(answer).length > 0 && <ul className="uploaded-answer-files">{answerFiles(answer).map(file => <li key={file.path}><Check size={13} />{file.fileName}</li>)}</ul>}</div>}</section>
+      return <section className="quiz-question" key={question.id}>{question.section_heading && question.section_heading !== questions[index - 1]?.section_heading && <p className="font-semibold text-foreground">{question.section_heading}</p>}<div className="quiz-question-heading"><span>QUESTION {index + 1}</span><span>{question.marks} {Number(question.marks) === 1 ? 'mark' : 'marks'}</span></div><h2><QuestionText text={question.question_text} /></h2>{options.length ? <fieldset className="quiz-options"><legend className="sr-only">Choose an answer for question {index + 1}</legend>{options.map(option => <label key={`${question.id}-${option.value}`}><input type="radio" name={`question-${question.id}`} checked={answer === option.value} onChange={() => changeAnswer(question.id, option.value)} /><QuestionText text={option.label} /></label>)}</fieldset> : <div className="quiz-written-answer"><label className="quiz-answer-field"><span className="sr-only">Your typed answer to question {index + 1}</span><textarea rows={4} maxLength={10000} value={answerText(answer)} onChange={event => changeAnswer(question.id, event.target.value)} placeholder="Write your answer here, or upload a photo of your handwritten work…" /></label><div className="quiz-print-answer-lines" aria-hidden="true">{Array.from({ length: Math.min(8, Math.max(2, Math.ceil(Number(question.marks) * 1.5))) }, (_, lineIndex) => <span key={lineIndex} />)}</div><label className="answer-upload-control"><span>{uploading[question.id] ? 'Uploading answer…' : answerFiles(answer).length >= 8 ? 'Upload limit reached' : 'Capture or upload answer pages'}</span><small>Take several photos or select files · JPG, PNG or PDF · 20 MB total per question</small><input type="file" accept="application/pdf,image/jpeg,image/png" capture="environment" multiple disabled={uploading[question.id] || submitting || answerFiles(answer).length >= 8} onChange={event => { void uploadAnswerFiles(question.id, event.target.files); event.currentTarget.value = '' }} /></label>{answerFiles(answer).length > 0 && <ul className="uploaded-answer-files">{answerFiles(answer).map(file => <li key={file.path}><Check size={13} />{file.fileName}</li>)}</ul>}</div>}</section>
         })}
         <ExamPaperPanel assessmentId={assessmentId} hasPdf={hasPdf} files={sheets} setFiles={setSheets} busy={sheetUploading} setBusy={setSheetUploading} disabled={offline || submitting || secondsLeft <= 0} />
         {error && <p className="form-error quiz-error" role="alert">{error}</p>}
@@ -240,6 +308,7 @@ export function StudentQuiz({ assessmentId, title, durationMinutes, startedAt, p
         </section>
       </form>
       <div className="field-exam-messages print:hidden"><AssessmentMessages assessmentId={assessmentId} role="student" initialMessages={initialMessages} /></div>
+    </div>
     </div>
   </main>
 }

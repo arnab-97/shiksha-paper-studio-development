@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { ArrowUpRight, BookOpenCheck } from 'lucide-react'
 import { StudentLoginForm } from './student-login-form'
+import { StudentInstallControl } from '../student-app-provider'
 
 export const metadata = { title: 'Student sign in | shiksha.studio', description: 'Sign in to your Study Desk to take assessments, open class materials and view results.' }
 
@@ -17,6 +18,7 @@ export default function StudentLoginPage() {
         <p className="field-login-intro">Use the student ID and password from your school to open your Study Desk.</p>
         <StudentLoginForm />
         <p className="field-login-note">Forgot your password? Ask your school administrator for a reset.</p>
+        <div className="mt-4"><StudentInstallControl /></div>
       </section>
     </main>
   )

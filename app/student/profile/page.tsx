@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ArrowLeft, Download, UserRound } from 'lucide-react'
 import { DAILY_IMAGE_LIMIT, dailyImageUsage, getActiveCharacterStudent, getStudentAvatarGender, getStudentAvatarUpdatedAt } from '@/lib/student-characters'
+import { isChristmasSeason } from '../christmas-season'
 import { StudentPortalHeader } from '../student-portal-header'
 import { AvatarCreator } from './avatar-creator'
 
@@ -60,6 +61,7 @@ export default async function StudentProfilePage() {
               avatarUpdatedAt={avatarUpdatedAt}
               imagesRemaining={usage.error ? null : Math.max(0, DAILY_IMAGE_LIMIT - imagesUsed)}
               imageLimit={DAILY_IMAGE_LIMIT}
+              christmas={isChristmasSeason(new Date())}
             />
           </section>
         </section>

@@ -13,10 +13,10 @@ function initialsOf(name: string) {
     .toUpperCase()
 }
 
-export function StudentAvatarImage({ name, version }: { name: string; version: string | null }) {
+export function StudentAvatarImage({ name, version }: { name: string; version?: string | null }) {
   const [unavailable, setUnavailable] = useState(false)
 
-  if (unavailable) return <span>{initialsOf(name)}</span>
+  if (unavailable || version === null) return <span>{initialsOf(name)}</span>
 
   const src = `/api/student/avatar${version ? `?v=${encodeURIComponent(version)}` : ''}`
 

@@ -29,7 +29,7 @@ export function StudentDashboard({ studentId, studentName, assessments, date }: 
           <h1 className="text-balance">Study Desk</h1>
           <div className="field-desk-greeting">
             <p>{christmas ? 'Merry Christmas' : 'Welcome back'}{firstName ? `, ${firstName}!` : '!'}</p>
-            {christmas && <span className="field-season"><TreePine size={15} aria-hidden="true" /><span>Christmas edition <span className="sr-only">({christmasSeasonLabel}, India time)</span></span></span>}
+            {christmas && <Link className="field-season" href="/student/profile#avatar-settings"><TreePine size={15} aria-hidden="true" /><span>Christmas portraits <span className="sr-only">({christmasSeasonLabel}, India time)</span></span><ArrowUpRight size={14} aria-hidden="true" /></Link>}
           </div>
         </header>
         <section className="field-next" aria-labelledby="next-assessment-heading">

@@ -1,17 +1,11 @@
-import { z } from 'zod'
 import { avatarFromDescription, CharacterSketchError } from '@/lib/character-sketch'
+import { avatarPreferenceSchema, avatarSketchInputSchema } from '@/lib/student-avatar-prompt'
 import { DAILY_IMAGE_LIMIT, dailyImageUsage, getActiveCharacterStudent, getStudentAvatarGender } from '@/lib/student-characters'
-import { avatarGenderChoices } from '@/lib/student-avatar-options'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
-const inputSchema = z.strictObject({
-  description: z.string().trim().min(3).max(220).regex(/^[^\p{Cc}]+$/u),
-  style: z.enum(['storybook', 'cartoon', 'fantasy']),
-  consented: z.literal(true),
-})
 const headers = {
   'Cache-Control': 'private, no-store',
   'X-Content-Type-Options': 'nosniff',
@@ -91,14 +85,12 @@ export async function DELETE(request: Request) {
   }
 }
 
-const preferenceSchema = z.strictObject({ gender: z.enum(avatarGenderChoices.map(choice => choice.value)) })
-
 export async function PATCH(request: Request) {
   try {
     const student = await getActiveCharacterStudent()
     if (!student) return reply({ error: 'Sign in to change your avatar preference.' }, 401)
     if (!mutationAllowed(request)) return reply({ error: 'This request is not allowed.' }, 403)
-    const parsed = preferenceSchema.safeParse(await readBoundedJson(request))
+    const parsed = avatarPreferenceSchema.safeParse(await readBoundedJson(request))
     if (!parsed.success) return reply({ error: 'Choose a valid avatar gender preference.' }, 400)
 
     const { gender } = parsed.data
@@ -116,7 +108,7 @@ export async function POST(request: Request) {
     const student = await getActiveCharacterStudent()
     if (!student) return reply({ error: 'Sign in to your student account to create an avatar.' }, 401)
     if (!mutationAllowed(request)) return reply({ error: 'This request is not allowed.' }, 403)
-    const parsed = inputSchema.safeParse(await readBoundedJson(request))
+    const parsed = avatarSketchInputSchema.safeParse(await readBoundedJson(request))
     if (!parsed.success) return reply({ error: 'Add a short avatar idea and accept the privacy note to continue.' }, 400)
 
     const { data: usage, error: usageError } = await dailyImageUsage(student.id)
@@ -125,7 +117,7 @@ export async function POST(request: Request) {
       return reply({ error: `You have used all ${DAILY_IMAGE_LIMIT} AI image generations for today.` }, 429)
     }
 
-    const gender = await getStudentAvatarGender(student.id).catch(() => null)
+    const gender = parsed.data.gender ?? await getStudentAvatarGender(student.id).catch(() => null)
     if (gender === null) return reply({ error: 'Your avatar preference could not be loaded. Please try again.' }, 503)
 
     let avatar: Buffer

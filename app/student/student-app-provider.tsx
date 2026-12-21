@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { Download } from 'lucide-react'
+import { listenForStudentReleaseChime } from './student-release-chime'
 
 type InstallPrompt = Event & { prompt: () => Promise<{ outcome: 'accepted' | 'dismissed' }> }
 const StudentAppContext = createContext<{ installed: boolean; installPrompt: InstallPrompt | null }>({ installed: false, installPrompt: null })
@@ -14,6 +15,7 @@ export function registerStudentWorker() {
 export function StudentAppProvider({ children }: { children: ReactNode }) {
   const [installed, setInstalled] = useState(false)
   const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(null)
+  useEffect(listenForStudentReleaseChime, [])
   useEffect(() => {
     const display = matchMedia('(display-mode: standalone)')
     const updateMode = () => setInstalled(display.matches || (navigator as Navigator & { standalone?: boolean }).standalone === true)

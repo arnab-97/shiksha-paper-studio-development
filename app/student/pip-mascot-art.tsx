@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic'
 import { Component, memo, useCallback, useId, useState, type ReactNode } from 'react'
 import { buddies, type BuddyId } from './pip-buddies'
+import type { BuddyJourney } from './pip-perches'
 
 const MascotScene = dynamic(() => import('./pip-mascot-scene'), { ssr: false })
 
@@ -13,7 +14,7 @@ class SceneBoundary extends Component<{ children: ReactNode; onLost: () => void 
   render() { return this.state.failed ? null : this.props.children }
 }
 
-export function BuddyIllustration({ id }: { id: BuddyId }) {
+export function BuddyIllustration({ id, peeking = false }: { id: BuddyId; peeking?: boolean }) {
   const gradient = useId()
   const { coat, soft, accent } = buddies[id]
   const fur = `url(#${gradient})`
@@ -40,22 +41,24 @@ export function BuddyIllustration({ id }: { id: BuddyId }) {
     </g>)}
     {id === 'owl' ? <path d="M71 76q6-5 12 0l-4 8q-2 3-4 0Z" fill={accent} /> : <><ellipse cx="77" cy="78" rx={id === 'otter' ? 7 : 5.4} ry="3.6" fill={id === 'rabbit' ? accent : '#2d2230'} /><ellipse cx="77" cy="89" rx="5" ry="3.2" fill="#2d2230" /><ellipse cx="78" cy="90.3" rx="2.4" ry=".9" fill="#e99387" /></>}
     {id === 'otter' && <path d="m46 82 17 3m-17 2 16 1m46-6-17 3m17 2-16 1" stroke="#2d2230" strokeWidth="1.35" strokeLinecap="round" />}
-    <ellipse cx="47" cy="95" rx="14" ry="6.5" fill={fur} transform="rotate(12 47 95)" />
-    <ellipse cx="34" cy="94" rx="9.5" ry="6.9" fill={id === 'owl' ? coat : soft} transform="rotate(14 34 94)" />
-    <path d="m31 93-1 3m5-2-1 3" stroke={accent} strokeWidth="1.1" strokeLinecap="round" />
+    <g transform={peeking ? 'translate(-13 7)' : undefined}>
+      <ellipse cx="51" cy="97" rx="23" ry="6.5" fill={fur} transform="rotate(9 51 97)" />
+      <ellipse cx="34" cy="94" rx="9.5" ry="6.9" fill={id === 'owl' ? coat : soft} transform="rotate(14 34 94)" />
+      <path d="m31 93-1 3m5-2-1 3" stroke={accent} strokeWidth="1.1" strokeLinecap="round" />
+    </g>
   </svg>
 }
 
-export const MascotArt = memo(function MascotArt({ id, reducedMotion, moving }: { id: BuddyId; reducedMotion: boolean; moving: boolean }) {
+export const MascotArt = memo(function MascotArt({ id, reducedMotion, peeking, journey }: { id: BuddyId; reducedMotion: boolean; peeking: boolean; journey: BuddyJourney | null }) {
   const [scene, setScene] = useState<'loading' | 'ready' | 'lost'>('loading')
   const ready = useCallback(() => setScene(value => value === 'lost' ? value : 'ready'), [])
   const lost = useCallback(() => setScene('lost'), [])
 
   return <span className="pip-art" aria-hidden="true" data-scene={scene}>
-    {scene !== 'ready' && <BuddyIllustration id={id} />}
+    {scene !== 'ready' && <BuddyIllustration id={id} peeking={peeking} />}
     {scene !== 'lost' && <span className="pip-canvas">
       <SceneBoundary onLost={lost}>
-        <MascotScene moving={moving} id={id} reducedMotion={reducedMotion} onReady={ready} onLost={lost} />
+        <MascotScene journey={journey} peeking={peeking} id={id} reducedMotion={reducedMotion} onReady={ready} onLost={lost} />
       </SceneBoundary>
     </span>}
   </span>

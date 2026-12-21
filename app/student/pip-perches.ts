@@ -38,13 +38,35 @@ export function pickPerch(root: HTMLElement, bounds: DOMRect, buddy: DOMRect, tu
   return null
 }
 
+export type BuddyJourney = { direction: -1 | 1; progress: () => number }
+export const travelDuration = { owl: 1420, rabbit: 1220, fox: 1050, otter: 1200 }
+export const unit = (n: number) => Math.max(0, Math.min(1, n))
+const smooth = (n: number) => n * n * (3 - 2 * n)
+const parabola = (n: number) => 4 * n * (1 - n)
+const pulse = (t: number, at: number, spread: number) => smooth(unit(1 - Math.abs(t - at) / spread))
+
+export function travelPose(id: BuddyId, t: number) {
+  const step = unit((t - .12) / .75)
+  const hop = (step * 3) % 1
+  const active = step > 0 && step < 1
+  const arc = parabola(step)
+  const brace = pulse(t, .085, .085) * .8 + pulse(t, .9, .085) * .63
+  const gait = smooth(unit(step * 6)) * smooth(unit((1 - step) * 5))
+  switch (id) {
+    case 'owl': return { distance: smooth(step), lift: smooth(step) * (1 - step ** 3) * 90, tilt: -8 * gait + 15 * pulse(t, .83, .16), brace, gait, step, tuck: arc * .72, beat: Math.sin(step * Math.PI * 7) }
+    case 'rabbit': return { distance: step, lift: parabola(hop) * 34, tilt: active ? (hop - .5) * parabola(hop) * 29 : 0, brace: brace + (active ? (1 - parabola(hop)) ** 4 * .38 : 0), gait, step, tuck: parabola(hop), beat: Math.sin(hop * Math.PI * 2) }
+    case 'fox': return { distance: step ** 1.16, lift: arc * 54, tilt: (step - .5) * arc * 45, brace, gait, step, tuck: arc, beat: Math.sin(step * Math.PI * 2) }
+    case 'otter': return { distance: 1 - (1 - step) ** 2.4, lift: pulse(t, .22, .13) * 10, tilt: gait * 44, brace, gait, step, tuck: gait * .8, beat: Math.sin(step * Math.PI * 3) }
+  }
+}
+
 export function travelFrames(id: BuddyId, start: DOMRect, end: Spot, bounds: DOMRect): Keyframe[] {
-  return Array.from({ length: 33 }, (_, i) => {
-    const t = i / 32, ease = t * t * (3 - 2 * t), arc = Math.sin(Math.PI * t)
-    const beat = Math.sin(Math.PI * t * (id === 'rabbit' ? 3 : 2))
-    const lift = id === 'owl' ? arc * 82 : id === 'rabbit' ? Math.abs(beat) * 44 : id === 'fox' ? arc ** 2 * 64 : Math.sin(Math.PI * 2 * t) * 12
-    const y = Math.min(bounds.bottom - start.height, Math.max(bounds.top, start.top + (end.top - start.top) * ease - lift))
-    const tilt = (end.left > start.left ? 1 : -1) * (id === 'otter' ? arc * 30 : id === 'owl' ? beat * 9 : beat * 13)
-    return { offset: t, transform: `translate(${(start.left - end.left) * (1 - ease)}px, ${y - end.top}px) rotate(${tilt}deg)` }
+  return Array.from({ length: 61 }, (_, i) => {
+    const t = i / 60
+    const { distance, lift, tilt } = travelPose(id, t)
+    const base = start.top + (end.top - start.top) * distance
+    const y = Math.max(bounds.top, base - lift)
+    const sign = end.left > start.left ? 1 : -1
+    return { offset: t, transform: `translate(${(start.left - end.left) * (1 - distance)}px, ${y - end.top}px) rotate(${sign * tilt}deg)` }
   })
 }

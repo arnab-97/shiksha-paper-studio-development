@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { NextResponse } from 'next/server'
+import { communityEnabled, communityError, communityNotices, forMember } from '@/lib/community/server'
 import { getStudentSession } from '@/lib/student-session'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getPushDevice, getStudentPushKeys, rememberPushDevice, removeDeviceAlerts, studentUuid } from '@/lib/student-push-device'
@@ -41,17 +42,26 @@ async function readObject(request: Request): Promise<Record<string, unknown> | n
   } catch { return null }
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const access = await authorizedStudent()
   if (!access) return reply({ error: 'Sign in required.' }, 401)
   const { admin, studentId } = access
+  const identity = { role: 'student' as const, account: studentId }
+  const params = new URL(request.url).searchParams
+  if (params.get('summary') === 'community') {
+    try { return reply({ unread: (await communityNotices(identity, true)).unread }) }
+    catch { return reply({ error: 'Community notifications could not be loaded.' }, 503) }
+  }
+  const rawPage = params.get('communityPage') ?? '0'
+  if (!/^\d{1,4}$/.test(rawPage) || Number(rawPage) > 1000) return reply({ error: 'Invalid community inbox page.' }, 400)
   const device = await getPushDevice()
-  const [inbox, subscription] = await Promise.all([
+  const [inbox, subscription, community] = await Promise.all([
     admin.from('student_release_inbox').select('id,kind,title,created_at,read_at').eq('student_id', studentId).order('created_at', { ascending: false }).order('id').limit(50),
     device ? admin.from('student_push_subscriptions').select('id').eq('student_id', studentId).eq('device_id', device).maybeSingle() : null,
+    communityNotices(identity, false, Number(rawPage) * 50).catch(() => null),
   ])
   if (inbox.error || subscription?.error) return reply({ error: 'Notifications could not be loaded.' }, 503)
-  return reply({ notices: inbox.data, deviceEnabled: Boolean(subscription?.data) })
+  return reply({ notices: inbox.data, communityNotices: community?.rows.slice(0, 50) ?? [], communityUnread: community?.unread ?? 0, communityMore: (community?.rows.length ?? 0) > 50, communityUnavailable: !community, deviceEnabled: Boolean(subscription?.data) })
 }
 
 export async function PATCH(request: Request) {
@@ -61,6 +71,11 @@ export async function PATCH(request: Request) {
   const body = await readObject(request)
   if (typeof body?.id !== 'string' || !studentUuid.test(body.id)) return reply({ error: 'Invalid notification.' }, 400)
   const { admin, studentId } = access
+  if (body.kind === 'community') {
+    if (!communityEnabled()) return reply({ error: 'Notification not found.' }, 404)
+    try { return reply(await forMember<object>('receipt', { role: 'student', account: studentId }, { p_notice: body.id })) }
+    catch (error) { return communityError(error) }
+  }
   const visible = await admin.from('student_release_inbox').select('id').eq('student_id', studentId).eq('id', body.id).maybeSingle()
   if (visible.error) return reply({ error: 'Notification could not be updated.' }, 503)
   if (!visible.data) return reply({ error: 'Notification not found.' }, 404)

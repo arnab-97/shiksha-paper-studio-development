@@ -1,0 +1,100 @@
+'use client'
+
+import { useState } from 'react'
+import Link from 'next/link'
+import { Flag, Heart, MessageCircle } from 'lucide-react'
+import useSWR from 'swr'
+import { Button } from '@/components/ui/button'
+import { reportReasons, type Listing, type Member, type Post } from '@/lib/community/types'
+import { communityPath, communityRequest } from './request'
+import { Composer } from './composer'
+import { CommunityPager } from './moderation'
+
+const date = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' })
+
+export function Discussion({ member, thread, retryAt, onSubmitted }: { member: Member; thread?: string; retryAt: string | null; onSubmitted: (retry: string) => void }) {
+  const [page, setPage] = useState(0)
+  const [composer, setComposer] = useState(false)
+  const scope = thread ? `thread?id=${thread}&offset=${page * 20}` : `feed?offset=${page * 20}`
+  const { data, error, isLoading, mutate } = useSWR([member.cacheKey, scope], () => communityRequest<Listing<Post>>(member.role, scope), { shouldRetryOnError: false })
+  const limit = [retryAt, data?.retryAt].filter((value): value is string => !!value).sort().at(-1) ?? null
+  function submitted(retry: string) { setComposer(false); onSubmitted(retry) }
+
+  return <section aria-label={thread ? 'Discussion thread' : 'Community feed'} className="flex flex-col gap-4">
+    {thread ? <Link href={communityPath(member.role)} className="self-start text-sm font-medium underline underline-offset-4">Back to recent posts</Link> : <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 className="text-lg font-semibold">Recent posts</h2><Button onClick={() => setComposer(!composer)} aria-expanded={composer}>{composer ? 'Close composer' : 'New post'}</Button>
+    </div>}
+    {!thread && composer && <Composer member={member} retryAt={limit} onSubmitted={submitted} />}
+    {error && <p role="alert" className="rounded-xl border border-border p-5 text-destructive">{error.message}</p>}
+    {isLoading && <p role="status">Loading {thread ? 'discussion' : 'posts'}…</p>}
+    {!error && data?.target && <>
+      <PostCard post={data.target} member={member} changed={() => void mutate()} />
+      <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold">Comments</h2><Button onClick={() => setComposer(!composer)} aria-expanded={composer}>{composer ? 'Close composer' : 'Add a comment'}</Button></div>
+      {composer && <Composer member={member} retryAt={limit} target={data.target} onSubmitted={submitted} />}
+    </>}
+    {!error && data && !data.rows.length && <p className="rounded-xl border border-dashed border-border p-6 text-muted-foreground">{thread ? 'No published comments on this page.' : 'No published posts yet. Start with a question about what you’re learning.'}</p>}
+    {!error && data?.rows.slice(0, 20).map(post => thread ? <Comment key={post.id} post={post} member={member} retryAt={limit} onSubmitted={onSubmitted} /> : <PostCard key={post.id} post={post} member={member} feed changed={() => void mutate()} />)}
+    {!error && <CommunityPager page={page} hasMore={(data?.rows.length ?? 0) > 20} setPage={setPage} />}
+  </section>
+}
+
+function Comment({ post, member, retryAt, onSubmitted }: { post: Post; member: Member; retryAt: string | null; onSubmitted: (retry: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const [reply, setReply] = useState(false)
+  const [page, setPage] = useState(0)
+  const scope = `replies?id=${post.id}&offset=${page * 20}`
+  const { data, error, isLoading } = useSWR(open ? [member.cacheKey, scope] : null, () => communityRequest<Listing<Post>>(member.role, scope), { shouldRetryOnError: false })
+  return <div className="flex flex-col gap-3">
+    <PostCard post={post} member={member}>
+      <Button size="sm" variant="ghost" aria-expanded={reply} onClick={() => setReply(!reply)}>{reply ? 'Close reply' : 'Reply'}</Button>
+      {post.responses > 0 && <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide replies' : `View replies (${post.responses})`}</Button>}
+    </PostCard>
+    {(reply || open) && <div className="flex flex-col gap-3 border-s-2 border-border ps-3 sm:ps-5">
+      {reply && <Composer member={member} target={post} retryAt={retryAt} onSubmitted={value => { setReply(false); onSubmitted(value) }} />}
+      {open && isLoading && <p role="status">Loading replies…</p>}
+      {open && error && <p role="alert" className="text-destructive">{error.message}</p>}
+      {open && !error && data?.rows.slice(0, 20).map(item => <PostCard post={item} member={member} key={item.id} />)}
+      {open && !error && <CommunityPager page={page} hasMore={(data?.rows.length ?? 0) > 20} setPage={setPage} />}
+    </div>}
+  </div>
+}
+
+function PostCard({ post, member, feed, changed, children }: { post: Post; member: Member; feed?: boolean; changed?: () => void; children?: React.ReactNode }) {
+  const [report, setReport] = useState(false)
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const url = `${communityPath(member.role)}?thread=${post.id}`
+  async function action(name: 'like' | 'unlike' | 'report') {
+    setBusy(true); setMessage(''); setError('')
+    try {
+      await communityRequest(member.role, 'interact', { id: post.id, action: name, ...(name === 'report' ? { reason } : {}) })
+      if (name === 'report') { setMessage('Report sent privately to the teacher team.'); setReport(false) }
+      else changed?.()
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not update this item.') }
+    finally { setBusy(false) }
+  }
+  return <article className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+      <span className="font-medium text-card-foreground">{post.alias}</span><span className="rounded-md bg-muted px-2 py-0.5">{post.role === 'student' ? 'Student' : 'Teacher'}</span><time dateTime={post.publishedAt}>{date.format(new Date(post.publishedAt))}</time>
+    </div>
+    {post.depth === 0 && <>
+      <div className="flex flex-wrap gap-2 text-sm font-medium"><span className="rounded-md bg-accent px-2 py-0.5 text-accent-foreground">{post.kind}</span><span className="rounded-md border border-border px-2 py-0.5 text-muted-foreground">{post.subject}</span></div>
+      <h2 dir="auto" className="wrap-break-word text-pretty text-xl font-semibold">{feed ? <Link className="hover:underline" href={url}>{post.title}</Link> : post.title}</h2>
+    </>}
+    <p dir="auto" className={`whitespace-pre-wrap wrap-break-word leading-relaxed${feed ? ' line-clamp-4' : ''}`}>{post.body}</p>
+    <div className="flex flex-wrap items-center gap-2">
+      {!post.depth && <Button size="sm" variant={post.liked ? 'secondary' : 'outline'} aria-pressed={post.liked} disabled={busy} onClick={() => void action(post.liked ? 'unlike' : 'like')}><Heart data-icon="inline-start" aria-hidden="true" /> Like ({post.likes})</Button>}
+      {feed && <Link href={url} className="inline-flex items-center gap-2 rounded-md px-2 py-2 text-sm font-medium underline-offset-4 hover:underline"><MessageCircle size={16} aria-hidden="true" /> Discussion ({post.responses})</Link>}
+      {children}
+      <Button type="button" size="sm" variant="ghost" aria-expanded={report} onClick={() => setReport(!report)}><Flag data-icon="inline-start" aria-hidden="true" /> Report</Button>
+    </div>
+    {report && <div className="flex flex-wrap items-end gap-3">
+      <label className="flex flex-col gap-1 text-sm">Reason for report<select value={reason} onChange={event => setReason(event.target.value)} className="max-w-full rounded border border-input bg-background px-2 py-1 text-foreground"><option value="">Choose a reason</option>{Object.entries(reportReasons).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      <Button size="sm" disabled={!reason || busy} onClick={() => void action('report')}>Send report privately</Button>
+    </div>}
+    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    {message && <p role="status" className="text-sm">{message}</p>}
+  </article>
+}

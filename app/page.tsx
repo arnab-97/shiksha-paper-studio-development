@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { EducatorWorkspace } from './workspace'
+import { communityMember } from '@/lib/community/server'
 
 const PAPER_PAGE_SIZE = 20
 const PAPER_STATUSES = ['draft', 'review', 'approved', 'published', 'archived'] as const
@@ -80,7 +81,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Pag
     paperLibrary = libraryResult.data ?? []
   }
 
+  const community = await communityMember('teacher', user.id).catch(() => null)
   return <EducatorWorkspace
+    community={!!community}
     email={user.email ?? 'Educator'}
     papers={papers.data ?? []}
     papersCount={papers.count ?? 0}

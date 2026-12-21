@@ -2,17 +2,19 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Bell, BookOpenCheck, ChartNoAxesColumnIncreasing } from 'lucide-react'
-import useSWR from 'swr'
+import { Bell, BookOpenCheck, ChartNoAxesColumnIncreasing, MessagesSquare } from 'lucide-react'
+import useSWR, { useSWRConfig } from 'swr'
+import { CommunityPager } from '@/components/community/moderation'
+import type { Notice as CommunityNotice } from '@/lib/community/types'
 import { registerStudentWorker, StudentInstallControl } from '../student-app-provider'
 
 type Notice = { id: string; kind: 'exam' | 'result'; title: string; created_at: string; read_at: string | null }
-type Inbox = { notices: Notice[]; deviceEnabled: boolean }
+type Inbox = { notices: Notice[]; deviceEnabled: boolean; communityNotices: CommunityNotice[]; communityUnread: number; communityMore: boolean; communityUnavailable: boolean }
 const endpoint = '/api/student/notifications'
 const noticeDate = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' })
 
-async function request(method = 'GET', body?: object) {
-  const response = await fetch(endpoint, {
+async function request(method = 'GET', body?: object, page = 0) {
+  const response = await fetch(method === 'GET' && page ? `${endpoint}?communityPage=${page}` : endpoint, {
     method, cache: 'no-store',
     ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
   })
@@ -25,8 +27,10 @@ function clearShownAlerts() {
   navigator.serviceWorker?.controller?.postMessage({ type: 'clear-student-notifications' })
 }
 
-export function NotificationCenter({ studentId }: { studentId: string }) {
-  const { data, error, isLoading, mutate } = useSWR<Inbox>([endpoint, studentId], () => request(), { refreshInterval: 30_000, shouldRetryOnError: false })
+export function NotificationCenter({ studentId, hasCommunity }: { studentId: string; hasCommunity: boolean }) {
+  const [communityPage, setCommunityPage] = useState(0)
+  const { mutate: revalidate } = useSWRConfig()
+  const { data, error, isLoading, mutate } = useSWR<Inbox>([endpoint, studentId, communityPage], () => request('GET', undefined, communityPage), { refreshInterval: 30_000, shouldRetryOnError: false })
   const [permission, setPermission] = useState<NotificationPermission | 'checking' | 'unsupported'>('checking')
   const [busy, setBusy] = useState(false)
   const [marking, setMarking] = useState<string | null>(null)
@@ -81,10 +85,14 @@ export function NotificationCenter({ studentId }: { studentId: string }) {
     finally { setBusy(false); void mutate() }
   }
 
-  async function markRead(id: string) {
+  async function markRead(id: string, kind?: 'community') {
     setActionError('')
     setMarking(id)
-    try { await request('PATCH', { id }); await mutate() }
+    try {
+      await request('PATCH', kind ? { id, kind } : { id })
+      await mutate()
+      if (kind === 'community') void revalidate(['community-unread', 'student'])
+    }
     catch (cause) { setActionError(cause instanceof Error ? cause.message : 'Could not mark this notification as read.') }
     finally { setMarking(null) }
   }
@@ -126,5 +134,18 @@ export function NotificationCenter({ studentId }: { studentId: string }) {
         </ul>}
       </div>
     </section>
+    {hasCommunity && <section className="profile-card" aria-labelledby="student-community-inbox-heading">
+      <div className="flex flex-col gap-3 p-5 sm:p-6">
+        <h2 id="student-community-inbox-heading" className="text-lg font-semibold">Study community inbox</h2>
+        <p className="text-sm text-muted-foreground">New published discussions appear here. These notices don&apos;t send device alerts.{!!data?.communityUnread && ` ${data.communityUnread} unread.`}</p>
+        {data?.communityUnavailable && <p role="alert" className="form-error">Community notices couldn&apos;t be loaded.</p>}
+        {!isLoading && !error && !data?.communityUnavailable && !data?.communityNotices.length && <p className="text-sm text-muted-foreground">No community notices on this page.</p>}
+        {!!data?.communityNotices.length && <ul className="divide-y divide-border">{data.communityNotices.map(notice => <li key={notice.id} className="flex flex-wrap items-start justify-between gap-3 py-4">
+          <div className="flex min-w-0 items-start gap-3"><MessagesSquare size={19} aria-hidden="true" /><div className="flex flex-col gap-1"><Link href={`/student/community?thread=${notice.thread_id}`} className="font-semibold underline underline-offset-4">{notice.title}</Link><time dateTime={notice.created_at} className="text-sm text-muted-foreground">{noticeDate.format(new Date(notice.created_at))}</time></div></div>
+          {!notice.read_at && <button className="portal-button portal-button-secondary" type="button" disabled={marking !== null} onClick={() => void markRead(notice.id, 'community')}>{marking === notice.id ? 'Saving…' : 'Mark as read'}</button>}
+        </li>)}</ul>}
+        <CommunityPager page={communityPage} hasMore={!!data?.communityMore && communityPage < 1000} setPage={setCommunityPage} />
+      </div>
+    </section>}
   </div>
 }

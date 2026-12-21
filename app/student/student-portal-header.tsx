@@ -1,5 +1,6 @@
 import Link from 'next/link'
-import { Bell, BookOpen, ChartNoAxesColumnIncreasing, FolderOpen, Keyboard, LogOut, NotebookPen } from 'lucide-react'
+import { BookOpen, ChartNoAxesColumnIncreasing, FolderOpen, Keyboard, LogOut, NotebookPen } from 'lucide-react'
+import { CommunityBell, StudentCommunityLink } from '@/components/community/notices'
 import { StudioMark } from '@/components/studio-mark'
 import { StudentAvatarImage } from './student-avatar-image'
 import { isChristmasSeason } from './christmas-season'
@@ -21,7 +22,7 @@ const PORTAL_GROUPS = [
 ] as const
 
 type PortalGroup = typeof PORTAL_GROUPS[number]
-type PortalSection = PortalGroup['links'][number]['id'] | 'profile' | 'notifications'
+type PortalSection = PortalGroup['links'][number]['id'] | 'profile' | 'notifications' | 'community'
 
 function PortalGroupLinks({ group, current }: { group: PortalGroup; current: PortalSection }) {
   return <div className="field-nav-group">
@@ -33,6 +34,7 @@ function PortalGroupLinks({ group, current }: { group: PortalGroup; current: Por
         </Link>
       </li>)}
     </ul>
+    {group.label === 'Study' && <StudentCommunityLink current={current === 'community'} />}
   </div>
 }
 
@@ -54,9 +56,7 @@ export function StudentPortalHeader({ studentName, current, avatarUpdatedAt }: {
         </nav>
         <div className="field-account">
           <div className="field-account-actions">
-            <Link className="field-notifications-link" href="/student/notifications" aria-label="Notifications" aria-current={current === 'notifications' ? 'page' : undefined} title="Notifications">
-              <Bell size={19} aria-hidden="true" />
-            </Link>
+            <CommunityBell role="student" current={current === 'notifications'} />
             <Link className="field-account-profile" href="/student/profile" aria-label="My profile" aria-current={current === 'profile' ? 'page' : undefined}>
               <span className="field-account-avatar"><StudentAvatarImage key={avatarUpdatedAt ?? 'current'} name={studentName} version={avatarUpdatedAt} /></span>
               <span className="field-account-name"><strong>{studentName}</strong><small>My profile</small></span>
@@ -70,7 +70,8 @@ export function StudentPortalHeader({ studentName, current, avatarUpdatedAt }: {
           {study.links.map(({ id, compact, href, icon: Icon }) => <Link key={id} href={href} className="field-bottom-link" aria-current={id === current ? 'page' : undefined}>
             <Icon size={19} aria-hidden="true" /><span>{compact}</span>
           </Link>)}
-          <StudentMoreNav currentLabel={currentTool?.label}>
+          <StudentMoreNav currentLabel={current === 'community' ? 'Community' : currentTool?.label}>
+            <StudentCommunityLink current={current === 'community'} />
             {tools.map(group => <PortalGroupLinks key={group.label} group={group} current={current} />)}
             <form action="/api/student/logout" method="post" className="field-more-account">
               <button className="field-signout" type="submit"><LogOut size={17} aria-hidden="true" /> Sign out</button>

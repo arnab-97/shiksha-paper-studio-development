@@ -1,12 +1,12 @@
 'use client'
 
 import { useActionState, useState } from 'react'
-import { useSearchParams, useRouter } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { BookOpen, BrainCircuit, Check, ChevronDown, CircleHelp, Clock3, FileCheck2, FilePlus2, FileText, GraduationCap, LayoutDashboard, Library, LogOut, Menu, PencilRuler, Plus, Search, Settings2, Share2, ShieldCheck, Users, X } from 'lucide-react'
-import { StudioMark } from '@/components/studio-mark'
+import { BookOpen, BrainCircuit, Check, ChevronDown, CircleHelp, Clock3, FileCheck2, FilePlus2, FileText, GraduationCap, Library, PencilRuler, Plus, Search, Settings2, Share2, ShieldCheck, Users, X } from 'lucide-react'
+import { EducatorShell, sectionHref, workspaceNavigation } from './educator-shell'
 import { StudyDeskArt } from './study-desk-art'
-import { createPaper, createStudent, deleteStudent, resetStudentPassword, setStudentActive, signOut, updateStudent } from './actions'
+import { createPaper, createStudent, deleteStudent, resetStudentPassword, setStudentActive, updateStudent } from './actions'
 import { TextbookUpload } from './textbook-upload'
 import { ParseTextbookButton } from './parse-textbook-button'
 import { RecordDeleteButton } from './record-delete-button'
@@ -27,10 +27,6 @@ type FormState = { error?: string; success?: boolean }
 const initialState: FormState = {}
 const workspaceTimeZone = 'Asia/Kolkata'
 
-function sectionHref(section: string) {
-  return `/?${new URLSearchParams({ section }).toString()}`
-}
-
 function paperPageHref(page: number, filters: { paperQuery: string; paperClass: string; paperStatus: string }) {
   const params = new URLSearchParams({ section: 'Question papers', paperPage: String(page) })
   if (filters.paperQuery) params.set('paperQuery', filters.paperQuery)
@@ -42,17 +38,6 @@ function paperPageHref(page: number, filters: { paperQuery: string; paperClass: 
 function assessmentSectionHref(id: string) {
   return `${sectionHref('Online assessments')}#assessment-${id}`
 }
-
-const navigation = [
-  { label: 'Overview', icon: LayoutDashboard, group: 'WORKSPACE' },
-  { label: 'Textbook library', icon: Library, group: 'WORKSPACE' },
-  { label: 'Question papers', icon: FileText, group: 'WORKSPACE' },
-  { label: 'Online assessments', icon: FileCheck2, group: 'SCHOOL' },
-  { label: 'Shared resources', icon: Share2, group: 'SCHOOL' },
-  { label: 'Students', icon: Users, group: 'SCHOOL' },
-  { label: 'Storybook moderation', icon: BookOpen, group: 'SCHOOL' },
-  { label: 'AI settings', icon: Settings2, group: 'SCHOOL' },
-]
 
 function CreatePaperForm({ onClose }: { onClose: () => void }) {
   const [state, action, pending] = useActionState(async (_state: FormState, formData: FormData) => {
@@ -79,14 +64,11 @@ function CreatePaperForm({ onClose }: { onClose: () => void }) {
 
 function ArrowIcon() { return <span aria-hidden="true">→</span> }
 
-export function EducatorWorkspace({ email, papers, papersCount, paperLibrary, paperLibraryCount, paperLibraryError, paperPage, paperPageCount, paperQuery, paperClass, paperStatus, approvedPapers, textbooks, students, studentsCount, assessmentsCount, assessments, sharedResources }: Props) {
+export function EducatorWorkspace({ community, email, papers, papersCount, paperLibrary, paperLibraryCount, paperLibraryError, paperPage, paperPageCount, paperQuery, paperClass, paperStatus, approvedPapers, textbooks, students, studentsCount, assessmentsCount, assessments, sharedResources }: Props & { community: boolean }) {
   const searchParams = useSearchParams()
-  const router = useRouter()
   const requestedSection = searchParams.get('section')
-  const active = navigation.some(item => item.label === requestedSection) ? requestedSection! : 'Overview'
+  const active = workspaceNavigation.find(item => item.label === requestedSection)?.label ?? 'Overview'
   const [modalOpen, setModalOpen] = useState(false)
-  const [sidebarOpen, setSidebarOpen] = useState(false)
-  const firstName = email.split('@')[0].split(/[._-]/)[0]
   const assessmentsNeedingAttention = assessments.filter(assessment => assessment.status === 'draft' || assessment.status === 'live' || assessment.status === 'scheduled' || (assessment.status === 'closed' && !assessment.results_released)).slice(0, 3)
   const counts = [
     { label: 'Question papers', value: papersCount, detail: 'in your workspace', icon: FileText, tone: 'blue' },
@@ -95,27 +77,7 @@ export function EducatorWorkspace({ email, papers, papersCount, paperLibrary, pa
     { label: 'Assessments', value: assessmentsCount, detail: 'created so far', icon: FileCheck2, tone: 'violet' },
   ]
 
-  return <main className="app-shell">
-    {sidebarOpen && <button aria-label="Close navigation" className="mobile-scrim" onClick={() => setSidebarOpen(false)} />}
-    <aside className={`sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
-      <div className="brand-lockup"><StudioMark /><span>shiksha<span className="brand-muted">.studio</span></span></div>
-      <div className="school-switcher"><div className="school-avatar">S</div><div className="school-meta"><strong>School workspace</strong><span>Educator account</span></div><ChevronDown size={15} /></div>
-      {['WORKSPACE', 'SCHOOL'].map(group => <nav className="nav-group" aria-label={group.toLowerCase()} key={group}><span className="nav-caption">{group}</span>{navigation.filter(item => item.group === group).map(item => <Link key={item.label} href={sectionHref(item.label)} aria-current={active === item.label ? 'page' : undefined} className={`nav-item ${active === item.label ? 'nav-active' : ''}`} onClick={() => setSidebarOpen(false)}><item.icon size={17} strokeWidth={1.8} /><span>{item.label}</span>{item.label === 'AI settings' && <span className="nav-dot" />}</Link>)}</nav>)}
-      <div className="sidebar-bottom"><div className="help-card"><span className="help-icon"><CircleHelp size={17} /></span><strong>Need a hand?</strong><p>Find your way around the workspace.</p><Link className="text-button" href={sectionHref('Textbook library')}>Explore textbooks <ArrowIcon /></Link></div><div className="profile-row"><div className="profile-avatar">{firstName.slice(0, 1).toUpperCase()}</div><div className="profile-meta"><strong>{firstName}</strong><span>School administrator</span></div></div></div>
-    </aside>
-    <section className="main-panel">
-      <header className="topbar">
-        <button className="icon-button mobile-menu" aria-label="Open navigation" onClick={() => setSidebarOpen(true)}><Menu size={19} /></button>
-        <div className="breadcrumbs"><span>Workspace</span><span className="crumb-slash">/</span><strong>{active}</strong></div>
-        <div className="topbar-right">
-          <span className="secure-label"><ShieldCheck size={15} /> Private workspace</span>
-          <button className="icon-button search-button" aria-label="Open paper library search" onClick={() => router.push(sectionHref('Question papers'))}><Search size={18} /></button>
-          <div className="top-avatar" aria-hidden="true">{firstName.slice(0, 1).toUpperCase()}</div>
-          <form action={signOut}>
-            <button className="secondary-button sign-out-button" type="submit"><LogOut size={16} aria-hidden="true" /> Sign out</button>
-          </form>
-        </div>
-      </header>
+  return <><EducatorShell email={email} active={active} community={community}>
       <div className="page-content">
         <div className="welcome-row"><div><div className="eyebrow">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: workspaceTimeZone }).toUpperCase()}</div><h1 className="font-serif text-balance">{active === 'Overview' ? 'Educator workspace' : active}</h1><p className="welcome-subtitle">{active === 'Overview' ? 'Manage your papers, class materials and assessments.' : sectionDescription(active)}</p></div>{active === 'Overview' && <button className="primary-button create-button" onClick={() => setModalOpen(true)}><Plus size={17} /> Create a paper</button>}</div>
         {active === 'AI settings' && <GeminiKeySettings />}
@@ -142,9 +104,9 @@ export function EducatorWorkspace({ email, papers, papersCount, paperLibrary, pa
           <div className="trust-strip"><ShieldCheck size={15} /><span>Questions are always reviewed by an educator before they can be shared with students.</span><span className="trust-divider" /> <span>AI generation is off until your model is configured.</span></div>
         </> : <SectionContent active={active} papers={papers} paperLibrary={paperLibrary} paperLibraryCount={paperLibraryCount} paperLibraryError={paperLibraryError} paperPage={paperPage} paperPageCount={paperPageCount} paperQuery={paperQuery} paperClass={paperClass} paperStatus={paperStatus} approvedPapers={approvedPapers} textbooks={textbooks} students={students} studentsCount={studentsCount} assessmentsCount={assessmentsCount} assessments={assessments} sharedResources={sharedResources} onCreate={() => setModalOpen(true)} />}
       </div>
-    </section>
+    </EducatorShell>
     {modalOpen && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setModalOpen(false) }}><section className="create-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="modal-header"><div><span className="eyebrow">NEW PAPER DRAFT</span><h2 id="modal-title">Create a paper draft</h2><p>Set the basics. You can refine the blueprint next.</p></div><button className="icon-button" aria-label="Close dialog" onClick={() => setModalOpen(false)}><X size={19} /></button></div><CreatePaperForm onClose={() => setModalOpen(false)} /></section></div>}
-  </main>
+  </>
 }
 
 function sectionDescription(active: string) {

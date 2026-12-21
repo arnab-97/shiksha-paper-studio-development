@@ -1,5 +1,6 @@
 'use client'
 
+import { movement, pickPerch, travelFrames, travelDuration, type BuddyJourney } from './pip-perches'
 import { ArrowUpRight, MessageCircle, NotebookPen, SlidersHorizontal, X } from 'lucide-react'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import useSWR from 'swr'
@@ -11,7 +12,7 @@ import { BuddyIllustration, MascotArt } from './pip-mascot-art'
 type Position = { x: number; y: number }
 type Preferences = { buddy: BuddyId; nickname: string; position: Position | null }
 type Gesture = { id: number; x: number; y: number; left: number; top: number; moved: boolean }
-type Panel = 'chat' | 'customize'
+type Panel = 'chat' | 'customize' | 'note'
 
 const defaults: Preferences = { buddy: 'fox', nickname: '', position: null }
 const clamp = (value: number) => Math.max(0, Math.min(1, value))
@@ -91,7 +92,7 @@ export function CharacterSays({ studentId }: { studentId: string }) {
   const openPanel = useCallback((next: Panel, source?: HTMLElement) => {
     if (!dialog.current?.open) opener.current = source ?? face.current
     if (next === 'chat') setChatOpened(true)
-    else {
+    if (next === 'customize') {
       returnToChat.current = dialog.current?.dataset.panel === 'chat'
       setChoice(preferences.current.buddy)
       setNickname(preferences.current.nickname)
@@ -145,6 +146,7 @@ export function CharacterSays({ studentId }: { studentId: string }) {
     const available = bounds.current?.getBoundingClientRect()
     const box = widget.current?.getBoundingClientRect()
     if (!available || !box) return
+    settleHome()
     const width = available.width - box.width
     const height = available.height - box.height
     updatePreferences({ position: {
@@ -205,7 +207,49 @@ export function CharacterSays({ studentId }: { studentId: string }) {
     place(box.left + delta.x * step, box.top + delta.y * step, true)
   }
 
+  const flight = useRef<Animation | null>(null)
+  const turns = useRef(0)
+  const [perch, setPerch] = useState<{ left: number; top: number; label: string } | null>(null)
+  const [journey, setJourney] = useState<BuddyJourney | null>(null)
+  const settleHome = useCallback(() => {
+    flight.current?.cancel()
+    flight.current = null
+    setJourney(null)
+    setPerch(null)
+  }, [])
+  const perched = perch !== null
+  useEffect(() => {
+    if (!perched) return
+    window.addEventListener('scroll', settleHome, true)
+    window.addEventListener('resize', settleHome)
+    window.visualViewport?.addEventListener('resize', settleHome)
+    return () => {
+      window.removeEventListener('scroll', settleHome, true)
+      window.removeEventListener('resize', settleHome)
+      window.visualViewport?.removeEventListener('resize', settleHome)
+      flight.current?.cancel()
+      flight.current = null
+    }
+  }, [perched, settleHome])
+
+  function explore() {
+    const el = widget.current, area = bounds.current?.getBoundingClientRect()
+    const root = el?.closest('.field-desk')?.querySelector('main')
+    if (!el || !area || !root || flight.current) return
+    const box = el.getBoundingClientRect()
+    const spot = pickPerch(root, area, box, turns.current++)
+    if (!spot) { settleHome(); return }
+    setPerch({ left: spot.left - area.left, top: spot.top - area.top, label: spot.label })
+    if (reducedMotion) return
+    const duration = travelDuration[prefs.buddy]
+    const animation = el.animate(travelFrames(prefs.buddy, box, spot, area), { duration })
+    flight.current = animation
+    setJourney({ direction: spot.left < box.left ? -1 : 1, progress: () => Number(animation.currentTime ?? 0) / duration })
+    animation.onfinish = () => { flight.current = null; setJourney(null) }
+  }
+
   const { position } = prefs
+  const peeking = !perch && !position
   return <div className="pip-stage" ref={stage}>
     <div className="pip-bounds">
       <div className="pip-drag-bounds" ref={bounds} />
@@ -215,27 +259,30 @@ export function CharacterSays({ studentId }: { studentId: string }) {
         data-ready={mounted}
         data-dragging={dragging}
         ref={widget}
-        style={position ? { left: `${position.x * 100}%`, top: `${position.y * 100}%`, transform: `translate(${-position.x * 100}%, ${-position.y * 100}%)`, right: 'auto', bottom: 'auto' } : undefined}
+        data-peeking={peeking}
+        data-moving={!!journey}
+        style={perch ? { left: perch.left, top: perch.top, right: 'auto', bottom: 'auto' } : position ? { left: `${position.x * 100}%`, top: `${position.y * 100}%`, transform: `translate(${-position.x * 100}%, ${-position.y * 100}%)`, right: 'auto', bottom: 'auto' } : undefined}
       >
         <div className="pip-dock">
-          <button type="button" className="pip-message" aria-haspopup="dialog" onClick={event => openPanel('chat', event.currentTarget)}>
-            <span className="pip-message-heading">{reply ? <MessageCircle size={15} aria-hidden="true" /> : <NotebookPen size={15} aria-hidden="true" />}{reply ? `From ${name}` : 'A study note'}<ArrowUpRight size={16} className="pip-note-arrow" aria-hidden="true" /></span>
-            <span className="pip-message-text" key={reply || tip}>{reply || tip}</span>
-            <span className="pip-message-footer">{reply ? 'Read in chat' : data?.ai ? 'AI study tip · Tap to chat' : 'Tap to chat'}</span>
-          </button>
+          {peeking && <button type="button" className="pip-message" data-reply={!!reply} aria-haspopup="dialog" onClick={event => openPanel('note', event.currentTarget)}>
+            <span className="pip-message-heading"><NotebookPen size={15} aria-hidden="true" />{reply ? 'A reply for you' : 'A study note'}<ArrowUpRight size={16} className="pip-note-arrow" aria-hidden="true" /></span>
+            <span className="pip-message-text">{reply || tip}</span>
+            <span className="pip-message-preview">{reply ? 'Read reply' : 'Read tip'}</span>
+          </button>}
           <button
-            type="button" ref={face} className="pip-face" aria-label={`Chat with ${name}`} aria-haspopup="dialog" aria-describedby={`${id}-gesture`}
+            type="button" ref={face} className="pip-face" title={`${movement[prefs.buddy]} with ${name}`} aria-label={`${movement[prefs.buddy]} with ${name}`} aria-describedby={`${id}-gesture`}
             onPointerDown={startGesture} onPointerMove={moveGesture} onPointerUp={endGesture} onLostPointerCapture={endGesture} onPointerCancel={endGesture}
             onKeyDown={handleFaceKey} onContextMenu={event => { event.preventDefault(); clearHold(); gesture.current = null; setDragging(false); suppressClick.current = true; openPanel('customize', event.currentTarget) }}
-            onClick={event => { if (event.detail > 0 && suppressClick.current) return; openPanel('chat', event.currentTarget) }}
+            onClick={event => { if (event.detail > 0 && suppressClick.current) return; explore() }}
           >
             <span className="pip-name-tag"><span className="pip-name-dot" aria-hidden="true" /><span className="truncate">{name}</span></span>
           </button>
-          <MascotArt id={prefs.buddy} reducedMotion={reducedMotion} />
-          <span id={`${id}-gesture`} className="sr-only">Press and hold to personalize. Drag or use the arrow keys to move. The chat also has a Personalize button.</span>
+          <MascotArt id={prefs.buddy} reducedMotion={reducedMotion} peeking={peeking} journey={journey} />
+          <span id={`${id}-gesture`} className="sr-only">Activate to explore the desk. Open Buddy chat for study tips. Press and hold to personalize. Drag or use the arrow keys to move. The chat also has a Personalize button.</span>
         </div>
-        <span className="sr-only" role="status">{reply ? `${name} has replied. Open chat to read the message.` : ''}</span>
+        <span className="sr-only" role="status">{perch && !journey ? `${name} landed by ${perch.label}.` : reply ? `${name} has replied. Open chat to read the message.` : ''}</span>
       </aside>
+      <button className="pip-chat-launch" type="button" aria-haspopup="dialog" aria-label={`Chat with ${name}`} onClick={event => openPanel('chat', event.currentTarget)}><MessageCircle size={17} aria-hidden="true" />{reply ? 'Read reply' : 'Buddy chat'}</button>
     </div>
 
     <dialog ref={dialog} className="pip-dialog" data-panel={panel} aria-labelledby={`${id}-title`}
@@ -244,10 +291,14 @@ export function CharacterSays({ studentId }: { studentId: string }) {
       <div className="pip-dialog-surface">
         <header className="pip-dialog-header">
           <span className="pip-dialog-avatar"><BuddyIllustration id={prefs.buddy} /></span>
-          <div className="pip-dialog-title"><p>{panel === 'customize' ? 'Make it yours' : 'Your study buddy'}</p><h2 id={`${id}-title`}>{panel === 'customize' ? 'Personalize your buddy' : `Chat with ${name}`}</h2></div>
+          <div className="pip-dialog-title"><p>{panel === 'customize' ? 'Make it yours' : 'Your study buddy'}</p><h2 id={`${id}-title`}>{panel === 'customize' ? 'Personalize your buddy' : panel === 'note' ? `A note from ${name}` : `Chat with ${name}`}</h2></div>
           {panel === 'chat' && <button type="button" className="pip-dialog-icon" aria-label="Personalize buddy" onClick={() => openPanel('customize')}><SlidersHorizontal size={18} aria-hidden="true" /></button>}
           <button ref={closeButton} type="button" className="pip-dialog-icon" aria-label="Close dialog" onClick={() => dialog.current?.close()}><X size={21} aria-hidden="true" /></button>
         </header>
+        {panel === 'note' && <div className="pip-note-detail">
+          <p>{reply || tip}</p>
+          <button type="button" className="pip-save" onClick={() => openPanel('chat')}>Chat with {name}</button>
+        </div>}
         {chatOpened && <div className="pip-chat-body" hidden={panel !== 'chat'}>
           <StudentChatClient name={name} buddy={prefs.buddy} active={panel === 'chat'} tip={tip} aiTip={data?.ai ?? false} onReply={setReply} />
         </div>}
@@ -270,7 +321,7 @@ export function CharacterSays({ studentId }: { studentId: string }) {
           <label className="pip-nickname" htmlFor={`${id}-name`}>Buddy nickname<input id={`${id}-name`} value={nickname} maxLength={nicknameLimit} placeholder={buddies[choice].name} onChange={event => setNickname(event.target.value)} /></label>
           <p className="pip-customize-hint">Leave it blank to use the character&apos;s name. Your choices are kept in this tab.</p>
           <footer className="pip-customize-footer">
-            <button type="button" className="pip-reset" onClick={() => updatePreferences({ position: null })} disabled={!position}>Reset position</button>
+            <button type="button" className="pip-reset" onClick={() => { settleHome(); updatePreferences({ position: null }) }} disabled={!position && !perch}>Reset position</button>
             <button type="submit" className="pip-save">Save buddy</button>
           </footer>
         </form>}

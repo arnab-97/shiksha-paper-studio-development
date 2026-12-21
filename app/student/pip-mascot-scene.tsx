@@ -4,6 +4,9 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Shape, SphereGeometry, type Group, type OrthographicCamera } from 'three'
 import { buddies, type BuddyId } from './pip-buddies'
+import { travelPose, unit, type BuddyJourney } from './pip-perches'
+
+type PoseProps = { id: BuddyId; reducedMotion: boolean; peeking: boolean; journey: BuddyJourney | null }
 
 type Vec3 = [number, number, number]
 const ink = '#2d2230'
@@ -36,34 +39,68 @@ function FoxEar({ side, coat, soft }: { side: number; coat: string; soft: string
   </group>
 }
 
-function Animal({ id, reducedMotion }: { id: BuddyId; reducedMotion: boolean }) {
-  const { coat, soft, accent } = buddies[id]
+function Animal({ id, reducedMotion, peeking, journey }: PoseProps) {
+  const body = useRef<Group>(null)
+  const feet = useRef<Group>(null)
+  const arms = useRef<Group>(null)
+  const wings = useRef<Group>(null)
+  const tail = useRef<Group>(null)
   const head = useRef<Group>(null)
   const ears = useRef<Group>(null)
   const eyes = useRef<Group>(null)
   const started = useRef<number | null>(null)
   const invalidate = useThree(state => state.invalidate)
+  const { coat, soft, accent } = buddies[id]
   const owl = id === 'owl'
   const rabbit = id === 'rabbit'
   const otter = id === 'otter'
 
-  useEffect(() => { started.current = null; invalidate() }, [invalidate, reducedMotion])
+  useEffect(() => { started.current = null; invalidate() }, [invalidate, reducedMotion, journey, peeking])
   useFrame(({ clock }) => {
-    if (!head.current || !ears.current || !eyes.current) return
+    if (!body.current || !head.current || !ears.current || !eyes.current) return
     started.current ??= clock.elapsedTime
-    const progress = reducedMotion ? 1 : Math.min(1, (clock.elapsedTime - started.current) / 0.86)
-    const bounce = Math.sin(progress * Math.PI) * (1 - progress)
-    head.current.position.y = -0.17 * (1 - progress) ** 2 + bounce * 0.22
-    head.current.rotation.z = -0.085 + bounce * (owl ? -0.40 : 0.29)
-    head.current.rotation.x = otter ? bounce * 0.57 : 0
-    ears.current.rotation.z = id === 'fox' ? Math.sin(progress * Math.PI * 4) * (1 - progress) * 0.105 : 0
-    ears.current.position.y = rabbit ? bounce * 0.28 : 0
-    eyes.current.scale.y = 1 - 0.95 * Math.max(0, 1 - Math.abs(progress - 0.63) * 11)
-    if (progress < 1) invalidate()
+    const peek = reducedMotion || !peeking ? 1 : unit((clock.elapsedTime - started.current) / 1.02)
+    const t = !reducedMotion && journey ? unit(journey.progress()) : 1
+    const { gait, beat, tuck, brace, step } = travelPose(id, t)
+    const direction = journey?.direction ?? 1
+    const glance = peeking ? Math.sin(peek * Math.PI) : 0
+    body.current.rotation.y = direction * gait * (owl ? .28 : .75)
+    body.current.scale.set(1 + .12 * brace + (otter ? .17 * gait : 0), 1 - .23 * brace + (otter ? -.32 * gait : .08 * tuck), 1)
+    body.current.position.y = -.25 * brace - (otter ? .28 * gait : 0)
+    head.current.rotation.set(-.24 * brace + (owl ? -.16 * gait : .20 * gait), peeking ? -.33 - glance * .22 : direction * .23 * gait, peeking ? .23 + glance * .14 : direction * (owl ? -.12 : .16) * gait)
+    ears.current.rotation.x = rabbit ? tuck * -.48 + beat * gait * .2 : -.12 * tuck
+    ears.current.rotation.z = id === 'fox' ? direction * gait * beat * .12 : 0
+    eyes.current.scale.y = 1 - .94 * unit(1 - Math.abs(peek - .71) * 15)
+    wings.current?.children.forEach((wing, i) => {
+      wing.rotation.z = sides[i] * (.10 + gait * (1.22 + beat * .78))
+      wing.rotation.y = sides[i] * gait * (.25 + beat * .20)
+    })
+    feet.current?.children.forEach((foot, i) => {
+      foot.position.y = -.93 - .12 * brace + tuck * (owl ? .40 : .19)
+      foot.rotation.x = (rabbit ? -.40 : -.60) * tuck + (owl ? .7 * Math.max(0, step - .68) * gait : beat * gait * (sides[i] * .45))
+    })
+    arms.current?.children.forEach((arm, i) => { arm.rotation.z = direction * gait * (otter ? .83 : beat * .55 * sides[i]) })
+    if (tail.current) {
+      tail.current.rotation.y = direction * gait * (.32 + beat * .15)
+      tail.current.rotation.z = (otter ? -1.1 : -.76) + gait * beat * .36
+    }
+    if (peek < 1 || (journey && !reducedMotion && t < 1)) invalidate()
   })
 
-  return <>
-    {id === 'fox' && <group position={[0.86, -0.59, -0.27]} rotation={[0, 0, -0.76]}>
+  return <group ref={body}>
+    <group ref={feet}>{sides.map(side => <group key={side} position={[.1 + side * .31, -.93, 0]}>
+      <Clay at={[0, -.28, .21]} size={[.21, .13, rabbit ? .32 : .26]} color={owl ? accent : soft} />
+      {owl && [-1, 0, 1].map(toe => <Clay key={toe} at={[toe * .105, -.30, .39]} size={[.052, .06, .10]} color={accent} />)}
+    </group>)}</group>
+    {otter && <group ref={tail} position={[.58, -1.05, -.28]} rotation={[0, 0, -1.1]}>
+      <Clay at={[0, .34, 0]} size={[.17, .53, .15]} color={coat} />
+    </group>}
+    {rabbit && <Clay at={[.56, -1.03, -.37]} size={[.25, .23, .21]} color={soft} />}
+    {owl && <group ref={wings}>{sides.map(side => <group key={side} position={[.1 + side * .5, -.44, .16]}>
+      <Clay at={[side * .11, -.28, 0]} size={[.22,.46,.16]} turn={[0,0,side * .22]} color={coat} />
+      {[0,1,2].map(n => <Clay key={n} at={[side * (.02 + .1*n), -.53 + n*.035, .07]} size={[.08,.23,.09]} color={n === 1 ? accent : coat} />)}
+    </group>)}</group>}
+    {id === 'fox' && <group ref={tail} position={[0.86, -0.59, -0.27]} rotation={[0, 0, -0.76]}>
       <Clay at={[0, 0, 0]} size={[0.33, 0.67, 0.28]} color={coat} />
       <Clay at={[0.02, 0.39, 0.055]} size={[0.24, 0.29, 0.23]} color={soft} />
     </group>}
@@ -113,10 +150,16 @@ function Animal({ id, reducedMotion }: { id: BuddyId; reducedMotion: boolean }) 
       </>}
     </group>
 
-    <Clay at={[-0.54, -0.54, 0.17]} size={[0.39, 0.15, 0.195]} color={coat} turn={[0, -0.40, 0.30]} />
-    <Clay at={[-0.872, -0.49, 0.51]} size={[0.213, 0.151, 0.136]} color={owl ? coat : soft} turn={[0, 0, -0.25]} />
-    {[0, 1].map(i => <Clay key={i} at={[-0.92 + i * 0.082, -0.51, 0.632]} size={[0.01, 0.041, 0.01]} color={accent} turn={[0, 0, 0.18]} />)}
-  </>
+    {!owl && !peeking && <group ref={arms}>{sides.map(side => <group key={side} position={[side * .43, -.51, .21]}>
+      <Clay at={[side * .13, -.21, .06]} size={[.20, .30, .17]} color={coat} turn={[.30, 0, side * .34]} />
+      <Clay at={[side * .22, -.34, .17]} size={[.15, .13, .14]} color={soft} />
+    </group>)}</group>}
+    {peeking && <group position={[-1.15, -.63, .49]}>
+      <Clay at={[.46, -.13, -.10]} size={[.51, .15, .17]} color={coat} turn={[0, 0, -.24]} />
+      <Clay at={[0, 0, .04]} size={[.22, .14, .15]} color={owl ? coat : soft} turn={[0, 0, -.20]} />
+      {[0, 1, 2].map(i => <Clay key={i} at={[-.13 + i * .094, -.04, .15]} size={[.04, .078, .055]} color={owl ? accent : soft} turn={[0, 0, .22]} />)}
+    </group>}
+  </group>
 }
 
 function SceneViewport({ onReady, onLost }: { onReady: () => void; onLost: () => void }) {
@@ -141,8 +184,8 @@ function SceneViewport({ onReady, onLost }: { onReady: () => void; onLost: () =>
   return null
 }
 
-export default function MascotScene({ id, reducedMotion, onReady, onLost }: {
-  id: BuddyId; reducedMotion: boolean; onReady: () => void; onLost: () => void
+export default function MascotScene({ id, reducedMotion, peeking, journey, onReady, onLost }: PoseProps & {
+  onReady: () => void; onLost: () => void
 }) {
   return <Canvas orthographic camera={{ position: [0, 0, 8], near: 0.1, far: 20 }} dpr={[1, 1.5]} frameloop="demand" gl={{ alpha: true, antialias: true, powerPreference: 'low-power' }}>
     <hemisphereLight args={['#fff2df', '#a2a1c8', 1.72]} />
@@ -150,6 +193,6 @@ export default function MascotScene({ id, reducedMotion, onReady, onLost }: {
     <directionalLight position={[4, 2, -4]} intensity={1.65} color="#dce4ff" />
     <directionalLight position={[2, -1, 5]} intensity={0.38} color="#fff4e9" />
     <SceneViewport onReady={onReady} onLost={onLost} />
-    <Animal key={id} id={id} reducedMotion={reducedMotion} />
+    <Animal key={id} id={id} reducedMotion={reducedMotion} peeking={peeking} journey={journey} />
   </Canvas>
 }

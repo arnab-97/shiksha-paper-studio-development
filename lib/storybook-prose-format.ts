@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { documentSchema, type StoryDocument, type StoryPage } from './storybook-schema'
+import { documentSchema, plainText, type StoryDocument, type StoryPage } from './storybook-schema'
+import { formatProseDocument, indexProse } from './storybook-prose-document'
 
 export const proseRanges = [[100, 150], [250, 350], [500, 650], [800, 900], [1200, 1500], [1800, 2000], [1, 99]] as const
 export const MAX_PROSE_CHARS = 30_000
@@ -40,7 +41,7 @@ export type ProseDraft = {
   state: 'writing' | 'paused' | 'ready' | 'added'
   reason: ProseReason | null
 }
-export type ProseEvent = { draft: ProseDraft } | { phase: 'preparing' | 'writing' | 'checking' } | { error: string }
+export type ProseEvent = { draft: ProseDraft } | { preview: string } | { phase: 'preparing' | 'writing' | 'checking' } | { error: string }
 
 export function countProseWords(text: string) {
   let count = 0
@@ -59,7 +60,7 @@ export function boundProse(text: string, max: number) {
 
 export function lastProseBreak(text: string, after: number, lineBased = false) {
   const pending = text.slice(after)
-  const breaks = pending.matchAll(lineBased ? /\n+/gu : /(?:[.!?।॥。！？][”’"'»）)]*\s+|\n{2,})/gu)
+  const breaks = pending.matchAll(lineBased ? /\n+/gu : /(?:[.!?](?:[”’"'»）)\]*_+]|<\/u>)*(?:\s+|$)|[।॥。！？](?:[”’"'»）)\]*_+]|<\/u>)*\s*|\n{2,})/giu)
   let end = after
   for (const match of breaks) end = after + match.index + match[0].length
   return end
@@ -85,45 +86,25 @@ export function isLineBasedProse(format: string) {
 }
 
 export function hasProseEnding(text: string, format: string) {
-  const ending = text.trimEnd()
+  const ending = plainText(formatProseDocument(text)).trimEnd()
   if (!ending || /(?:[,;:，、：]|\.{3}|…)$/u.test(ending)) return false
   return isLineBasedProse(format) || !/\b(?:prose|story|folktale|narrative)\b/i.test(format) || /[.!?।॥。！？][”’"'»）)\]]*$/u.test(ending)
 }
 
-function proseDocument(text: string, compact: boolean): StoryDocument {
-  type Inline = NonNullable<Extract<StoryDocument['content'][number], { type: 'paragraph' }>['content']>
-  const content: StoryDocument['content'] = []
-  const paragraph = (lines: string[]) => {
-    const inline = lines.flatMap<Inline[number]>((line, i) => [
-      ...(i ? [{ type: 'hardBreak' } as const] : []),
-      ...(line ? [{ type: 'text', text: line } as const] : []),
-    ])
-    content.push(inline.length ? { type: 'paragraph', content: inline } : { type: 'paragraph' })
-  }
-  if (compact) {
-    const lines = text.split('\n')
-    for (let i = 0; i < lines.length; i += 70) paragraph(lines.slice(i, i + 70))
-  } else {
-    for (const [index, block] of text.split('\n\n').entries()) {
-      if (index) content.push({ type: 'paragraph' })
-      paragraph(block.split('\n'))
-    }
-  }
-  return { type: 'doc', content }
-}
-
 export function storyProsePages(text: string, available: number, makeId: (index: number) => string): StoryPage[] {
-  const source = text.replace(/\r\n?/gu, '\n')
-  if (!source.trim() || available < 1 || source.length > MAX_PROSE_CHARS) return []
+  if (!text.trim() || available < 1 || text.length > MAX_PROSE_CHARS) return []
+  const formatted = indexProse(text)
+  const source = formatted.text
   const safeEnd = (value: string, end: number) => /[\uD800-\uDBFF]$/u.test(value.slice(0, end)) ? end - 1 : end
   const pack = (target: number, preferBreaks: boolean, compact = false) => {
     const documents: StoryDocument[] = []
     let rest = source
     while (rest && documents.length < available) {
+      const from = source.length - rest.length
       let low = 1, high = Math.min(target, rest.length), end = 0
       while (low <= high) {
         const mid = Math.floor((low + high) / 2)
-        if (documentSchema.safeParse(proseDocument(rest.slice(0, mid), compact)).success) { end = mid; low = mid + 1 }
+        if (documentSchema.safeParse(formatted.slice(from, from + mid, compact)).success) { end = mid; low = mid + 1 }
         else high = mid - 1
       }
       if (preferBreaks && end < rest.length) {
@@ -134,7 +115,7 @@ export function storyProsePages(text: string, available: number, makeId: (index:
       }
       end = safeEnd(rest, end)
       if (!end) return []
-      const doc = proseDocument(rest.slice(0, end), compact)
+      const doc = formatted.slice(from, from + end, compact)
       if (!documentSchema.safeParse(doc).success) return []
       documents.push(doc)
       rest = rest.slice(end)

@@ -11,11 +11,7 @@ export const metadata: Metadata = {
   description: 'Create and share school assessments, then give students one place to take them, find class resources and review results.',
   applicationName: 'Shiksha Paper Studio',
   icons: {
-    icon: [
-      { url: '/icon-light-32x32.png', media: '(prefers-color-scheme: light)' },
-      { url: '/icon-dark-32x32.png', media: '(prefers-color-scheme: dark)' },
-      { url: '/icon.svg', type: 'image/svg+xml' },
-    ],
+    icon: { url: '/icon.svg', type: 'image/svg+xml' },
     apple: '/apple-icon.png',
   },
 }

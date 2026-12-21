@@ -8,6 +8,7 @@ import { track } from '@vercel/analytics'
 import { LoaderCircle } from 'lucide-react'
 import { proseInput, proseRangeLabel, proseRanges, type ProseDraft, type ProseEvent, type ProseInput, type ProseReason } from '@/lib/storybook-prose-format'
 import { api, StoryComposer, StoryDialog, studioRequest, StudioRequestError } from './story-controls'
+import { ProseTranscript } from './prose-transcript'
 
 const defaultInput: ProseInput = { idea: '', language: '', tone: '', range: 0, lengthExplicit: false }
 const pauseMessages: Record<ProseReason, string> = {
@@ -55,8 +56,8 @@ async function readProse(endpoint: string, body: unknown, receive: (event: Exclu
   if (!terminal) throw new Error('The connection stopped. You can reopen your draft from its last saved part.')
 }
 
-function DraftReader({ draft, stage, adding, onContinue, onAdd, onPages, onEdit }: {
-  draft: ProseDraft | null | undefined; stage: Stage | null; adding: boolean; onContinue: () => void; onAdd: () => void; onPages?: () => void; onEdit?: () => void
+function DraftReader({ draft, preview, stage, adding, onContinue, onAdd, onPages, onEdit }: {
+  draft: ProseDraft | null | undefined; preview: string; stage: Stage | null; adding: boolean; onContinue: () => void; onAdd: () => void; onPages?: () => void; onEdit?: () => void
 }) {
   const writing = !!stage || draft?.state === 'writing'
   const ready = draft?.state === 'ready'
@@ -69,8 +70,8 @@ function DraftReader({ draft, stage, adding, onContinue, onAdd, onPages, onEdit 
         <strong role="status">{writing ? stage === 'preparing' ? 'Getting your idea ready…' : stage === 'checking' ? 'Checking your story…' : 'Writing your story…' : ready ? 'Saved · Story ready' : 'Saved · Story paused'}</strong>
         {range && !!draft?.count && <span>{draft.count} words · Target {proseRangeLabel(range)}</span>}
       </div>
-      {draft?.text && <div className="story-prose-transcript font-serif" role="region" aria-label="Saved story text" dir="auto">{draft.text}</div>}
-      {writing && <p>Only checked writing appears here. Stay here to see the next saved part.</p>}
+      <ProseTranscript saved={draft?.text ?? ''} preview={preview} writing={writing} />
+      {writing && !draft?.text && !preview && <p>New passages appear as soon as they pass the safety check.</p>}
     </div>}
     {!writing && draft?.reason && <p role="status" className="story-status">{pauseMessages[draft.reason]}</p>}
     {added && <p role="status" className="story-status">Your story is in the book.</p>}
@@ -85,6 +86,7 @@ function DraftReader({ draft, stage, adding, onContinue, onAdd, onPages, onEdit 
 
 function useProseFlow(endpoint: string | null, onCreditsChange: () => void) {
   const [stage, setStage] = useState<Stage | null>(null)
+  const [preview, setPreview] = useState('')
   const [adding, setAdding] = useState(false)
   const [error, setError] = useState('')
   const lock = useRef(false)
@@ -112,6 +114,7 @@ function useProseFlow(endpoint: string | null, onCreditsChange: () => void) {
     let firstSaveMs: number | null = null
     let outcome: string = 'interrupted'
     let path: string | undefined
+    let receivedFinalDraft = false
     const observe = (saved: ProseDraft | null, fromStream = false) => {
       if (!saved) return
       if (fromStream && body.action === 'start' && saved.count > 0 && firstSaveMs === null) firstSaveMs = Math.round(performance.now() - started)
@@ -123,12 +126,17 @@ function useProseFlow(endpoint: string | null, onCreditsChange: () => void) {
       triedPath.current = path
       await readProse(path, body, event => {
         if ('phase' in event) setStage(event.phase)
-        else { observe(event.draft, true); void cache.mutate(activePath, { draft: event.draft }, { revalidate: false }) }
+        else if ('preview' in event) setPreview(event.preview)
+        else {
+          observe(event.draft, true)
+          if (event.draft.state !== 'writing') receivedFinalDraft = true
+          void cache.mutate(activePath, { draft: event.draft }, { revalidate: false })
+        }
       })
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'The AI stopped. Try again later.')
     } finally {
-      if (path) {
+      if (path && !receivedFinalDraft) {
         try {
           const current = await studioRequest<DraftStatus>(path)
           observe(current.draft)
@@ -136,6 +144,7 @@ function useProseFlow(endpoint: string | null, onCreditsChange: () => void) {
         } catch { /* Keep the latest confirmed checkpoint visible when offline. */ }
       }
       lock.current = false
+      setPreview('')
       setStage(null)
       onCreditsChange()
       if (process.env.NODE_ENV === 'production') track('storybook_draft_attempt', { action, outcome, firstSaveMs, savedFirstText: firstSaveMs !== null })
@@ -151,7 +160,7 @@ function useProseFlow(endpoint: string | null, onCreditsChange: () => void) {
     finally { lock.current = false; setAdding(false) }
   }
 
-  return { draft, data, loadError, mutate, stage, adding, error, setError, generate, add, lock }
+  return { draft, data, loadError, mutate, stage, preview, adding, error, setError, generate, add, lock }
 }
 
 export function BookStarter({ credits, startingInput = defaultInput }: { credits: number | null; startingInput?: ProseInput }) {
@@ -192,7 +201,7 @@ export function BookStarter({ credits, startingInput = defaultInput }: { credits
   return <div className="story-home-composer">
     {!writing && !flow.draft?.text && <StoryComposer input={input} onChange={update => setInput(value => ({ ...value, ...update }))} onWrite={start} onManual={openManual} disabled={manual || flow.adding} credits={credits} />}
     {manual && <p role="status">Opening your book…</p>}
-    <DraftReader draft={flow.draft} stage={flow.stage} adding={flow.adding} onEdit={flow.draft?.state !== 'added' ? () => setVersion(true) : undefined} onContinue={() => { if (endpoint && flow.draft) void flow.generate(async () => endpoint, { action: 'continue', draft: flow.draft.id }) }} onAdd={() => { if (book && endpoint) void flow.add(async id => {
+    <DraftReader draft={flow.draft} preview={flow.preview} stage={flow.stage} adding={flow.adding} onEdit={flow.draft?.state !== 'added' ? () => setVersion(true) : undefined} onContinue={() => { if (endpoint && flow.draft) void flow.generate(async () => endpoint, { action: 'continue', draft: flow.draft.id }) }} onAdd={() => { if (book && endpoint) void flow.add(async id => {
       const { book: latest } = await studioRequest<{ book: { revision: number } }>(`${api}/${book}`)
       await studioRequest(endpoint, { action: 'add', draft: id, revision: latest.revision })
       router.push(`${bookLink(book)}?view=pages`)
@@ -225,7 +234,7 @@ export function ProseDraftPanel({ endpoint, idea, language = '', tone = '', cred
     {editable && <StoryComposer input={input} onChange={update => setEdits(value => ({ ...value, ...update }))} onWrite={() => { const parsed = proseInput.safeParse(input); if (parsed.success && credits !== 0) void flow.generate(async () => endpoint, { action: 'start', input: parsed.data }) }} onManual={onPages} credits={credits} />}
     {!flow.data && !flow.draft && !writing && <p role="status">{flow.loadError ? 'Could not load your draft.' : 'Checking for a saved story…'} {flow.loadError && <button className="portal-button portal-button-secondary" onClick={() => void flow.mutate()}>Retry</button>}</p>}
     {legacyActive && !flow.draft && <p role="status">An earlier page draft is still writing. Wait for it to stop before starting a new story.</p>}
-    <DraftReader draft={flow.draft} stage={flow.stage} adding={flow.adding} onContinue={() => { if (flow.draft) void flow.generate(async () => endpoint, { action: 'continue', draft: flow.draft.id }) }} onAdd={() => void flow.add(async id => { await onAdd(id); onPages() })} onPages={!editable ? onPages : undefined} onEdit={flow.draft?.state !== 'added' ? () => setVersion(true) : undefined} />
+    <DraftReader draft={flow.draft} preview={flow.preview} stage={flow.stage} adding={flow.adding} onContinue={() => { if (flow.draft) void flow.generate(async () => endpoint, { action: 'continue', draft: flow.draft.id }) }} onAdd={() => void flow.add(async id => { await onAdd(id); onPages() })} onPages={!editable ? onPages : undefined} onEdit={flow.draft?.state !== 'added' ? () => setVersion(true) : undefined} />
     {flow.error && <p className="story-error" role="alert">{flow.error}</p>}
     {version && <StoryDialog title={newVersion ? 'Edit your idea' : 'Start a new version?'} onClose={() => { setVersion(false); setNewVersion(false) }}>
       {newVersion ? <BookStarter credits={credits} startingInput={input} /> : <><p>The changed idea will start a separate book. This draft and any existing pages will stay as they are.</p><div className="story-actions"><button type="button" className="portal-button portal-button-secondary" onClick={() => setVersion(false)}>Keep this draft</button><button type="button" className="portal-button story-primary" onClick={() => setNewVersion(true)}>Edit a new version</button></div></>}

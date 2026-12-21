@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
-import { ArrowLeft, BookOpenCheck } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
+import { StudioMark } from '@/components/studio-mark'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { GradingWorkspace } from './grading-workspace'
@@ -78,7 +79,7 @@ export default async function AssessmentResultsPage({ params }: Props) {
   return (
     <main className="editor-page assessment-review font-sans">
       <header className="editor-topbar">
-        <Link className="editor-brand brand-lockup" href="/"><span className="brand-symbol"><BookOpenCheck size={18} aria-hidden="true" /></span><span>shiksha<span className="brand-muted">.studio</span></span></Link>
+        <Link className="editor-brand brand-lockup" href="/"><StudioMark /><span>shiksha<span className="brand-muted">.studio</span></span></Link>
         <Link className="back-link" href="/"><ArrowLeft size={16} aria-hidden="true" /> Back to workspace</Link>
       </header>
       <div className="editor-content">

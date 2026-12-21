@@ -109,6 +109,7 @@ export async function beginProse(book: StoryBook, student: StoryStudent, input: 
               write: (from, repair, append) => streamStoryProse(key, settings, brief, from, streamSignal, append, repair),
               review: (text, final) => reviewProse(key, settings, brief, text, final, streamSignal),
               checkpoint: text => persist(text, 'processing'),
+              preview: preview => emit({ preview }),
               phase: phase => emit({ phase }),
               classify: providerReason,
             })

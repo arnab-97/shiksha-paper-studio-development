@@ -1,5 +1,6 @@
 import Link from 'next/link'
-import { ArrowUpRight, BookOpenCheck } from 'lucide-react'
+import { ArrowUpRight } from 'lucide-react'
+import { StudioMark } from '@/components/studio-mark'
 import { StudentLoginForm } from './student-login-form'
 import { StudentInstallControl } from '../student-app-provider'
 
@@ -9,7 +10,7 @@ export default function StudentLoginPage() {
   return (
     <main className="field-login">
       <div className="field-login-header">
-        <Link href="/" className="field-brand" aria-label="Shiksha Studio home"><span className="field-logo"><BookOpenCheck size={20} aria-hidden="true" /></span><span className="field-brand-name">shiksha<span>.studio</span></span></Link>
+        <Link href="/" className="field-brand" aria-label="Shiksha Studio home"><StudioMark className="field-logo" /><span className="field-brand-name">shiksha<span>.studio</span></span></Link>
         <Link className="field-educator-link" href="/login">Educator sign in <ArrowUpRight size={15} aria-hidden="true" /></Link>
       </div>
       <section className="field-login-card" aria-labelledby="student-signin-heading">

@@ -1,5 +1,6 @@
 import Link from 'next/link'
-import { Bell, BookOpen, BookOpenCheck, ChartNoAxesColumnIncreasing, FolderOpen, Keyboard, LogOut, NotebookPen } from 'lucide-react'
+import { Bell, BookOpen, ChartNoAxesColumnIncreasing, FolderOpen, Keyboard, LogOut, NotebookPen } from 'lucide-react'
+import { StudioMark } from '@/components/studio-mark'
 import { StudentAvatarImage } from './student-avatar-image'
 import { isChristmasSeason } from './christmas-season'
 import { StudentCursor } from './student-cursor'
@@ -44,7 +45,7 @@ export function StudentPortalHeader({ studentName, current, avatarUpdatedAt }: {
         <a href="#student-main" className="portal-skip-link portal-button">Skip to content</a>
         <div className="field-masthead">
           <Link href="/student/assessments" className="field-brand" aria-label="Shiksha Studio — Study Desk">
-            <span className="field-logo"><BookOpenCheck size={20} aria-hidden="true" /></span>
+            <StudioMark className="field-logo" />
             <span className="field-brand-name">shiksha<span>.studio</span><small>Student portal</small></span>
           </Link>
         </div>

@@ -3,7 +3,8 @@
 import { useActionState, useState } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { BookOpen, BookOpenCheck, BrainCircuit, Check, ChevronDown, CircleHelp, Clock3, FileCheck2, FilePlus2, FileText, GraduationCap, LayoutDashboard, Library, LogOut, Menu, PencilRuler, Plus, Search, Settings2, Share2, ShieldCheck, Users, X } from 'lucide-react'
+import { BookOpen, BrainCircuit, Check, ChevronDown, CircleHelp, Clock3, FileCheck2, FilePlus2, FileText, GraduationCap, LayoutDashboard, Library, LogOut, Menu, PencilRuler, Plus, Search, Settings2, Share2, ShieldCheck, Users, X } from 'lucide-react'
+import { StudioMark } from '@/components/studio-mark'
 import { StudyDeskArt } from './study-desk-art'
 import { createPaper, createStudent, deleteStudent, resetStudentPassword, setStudentActive, signOut, updateStudent } from './actions'
 import { TextbookUpload } from './textbook-upload'
@@ -97,7 +98,7 @@ export function EducatorWorkspace({ email, papers, papersCount, paperLibrary, pa
   return <main className="app-shell">
     {sidebarOpen && <button aria-label="Close navigation" className="mobile-scrim" onClick={() => setSidebarOpen(false)} />}
     <aside className={`sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
-      <div className="brand-lockup"><span className="brand-symbol"><BookOpenCheck size={19} /></span><span>shiksha<span className="brand-muted">.studio</span></span></div>
+      <div className="brand-lockup"><StudioMark /><span>shiksha<span className="brand-muted">.studio</span></span></div>
       <div className="school-switcher"><div className="school-avatar">S</div><div className="school-meta"><strong>School workspace</strong><span>Educator account</span></div><ChevronDown size={15} /></div>
       {['WORKSPACE', 'SCHOOL'].map(group => <nav className="nav-group" aria-label={group.toLowerCase()} key={group}><span className="nav-caption">{group}</span>{navigation.filter(item => item.group === group).map(item => <Link key={item.label} href={sectionHref(item.label)} aria-current={active === item.label ? 'page' : undefined} className={`nav-item ${active === item.label ? 'nav-active' : ''}`} onClick={() => setSidebarOpen(false)}><item.icon size={17} strokeWidth={1.8} /><span>{item.label}</span>{item.label === 'AI settings' && <span className="nav-dot" />}</Link>)}</nav>)}
       <div className="sidebar-bottom"><div className="help-card"><span className="help-icon"><CircleHelp size={17} /></span><strong>Need a hand?</strong><p>Find your way around the workspace.</p><Link className="text-button" href={sectionHref('Textbook library')}>Explore textbooks <ArrowIcon /></Link></div><div className="profile-row"><div className="profile-avatar">{firstName.slice(0, 1).toUpperCase()}</div><div className="profile-meta"><strong>{firstName}</strong><span>School administrator</span></div></div></div>

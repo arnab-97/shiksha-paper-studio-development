@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import { appendProse, countProseWords, hasProseEnding, proseBrief, proseInput, storyProsePages } from './storybook-prose-format'
 import { writeCheckedProse } from './storybook-prose-generation'
 import { pagesSchema, plainText } from './storybook-schema'
+import { formatProseDocument } from './storybook-prose-document'
 
 const brief = proseBrief.parse({ language: 'English', format: 'funny mystery story', tone: 'playful', pointOfView: 'First person', readingLevel: 'Upper primary', range: 0, mustKeep: ['Cat named Mrrp', 'A singing moon'], exclusions: ['The moon is not the villain'], beats: ['Follow an echo', 'Find the hidden recorder'] })
 const prose = Array.from({ length: 11 }, () => 'The detective followed the moonlight and listened to its tune.').join(' ')
@@ -45,6 +46,51 @@ test('keeps the complete original when paginating or returns no import', () => {
   const longPages = storyProsePages(longLine, 2, () => randomUUID())
   assert.equal(longPages.map(page => plainText(page.doc)).join(''), longLine)
   assert.ok(longPages.every(page => !/[\uD800-\uDBFF]$/u.test(plainText(page.doc))))
+})
+
+test('renders supported emphasis and headings without treating raw HTML as markup', () => {
+  const source = '## The moon\n\n**Mrrp** found *a recorder* and <u>pressed its button</u>.\n++Listen!++ <img src=x> literal_name.'
+  const doc = formatProseDocument(source)
+  assert.equal(doc.content[0].type, 'heading')
+  assert.equal(plainText(doc), 'The moon\n\nMrrp found a recorder and pressed its button.\nListen! <img src=x> literal_name.')
+  const pages = storyProsePages(source, 4, () => randomUUID())
+  assert.deepEqual(pages[0].doc, doc)
+  assert.deepEqual(doc.content.flatMap(block => 'content' in block ? block.content ?? [] : []).flatMap(node => node.type === 'text' ? node.marks?.map(mark => mark.type) ?? [] : []), ['bold', 'italic', 'underline', 'underline'])
+  assert.ok(hasProseEnding('The moon said **good night.**', 'story'))
+})
+
+test('keeps emphasis across page boundaries', () => {
+  const passage = 'Moonlight shone. '.repeat(600).trimEnd()
+  const pages = storyProsePages(`**${passage}**`, 2, () => randomUUID())
+  assert.equal(pages.length, 2)
+  assert.equal(pages.map(page => plainText(page.doc)).join(''), passage)
+  assert.ok(pages.every(page => JSON.stringify(page.doc).includes('"type":"bold"')))
+})
+
+test('streams reviewed writing before the provider finishes without saving an unchecked preview', async () => {
+  let deliver!: (text: string) => void
+  const firstPreview = new Promise<string>(resolve => { deliver = resolve })
+  const opening = 'Mrrp wandered through the moonlit town looking for the strange singing sound. '
+  const result = await writeCheckedProse({ ...defaults, deadline: Date.now() + 65_000, preview: deliver,
+    checkpoint: async () => assert.fail('short drafts should not create a checkpoint'),
+    review: async (text, final) => { if (!final) assert.equal(text, opening); return checked },
+    write: async (_saved, _repair, append) => {
+      await append(opening)
+      assert.equal(await firstPreview, opening)
+      await append(prose)
+      return 'stop'
+    },
+  })
+  assert.deepEqual(result, { text: opening + prose, reason: null })
+})
+
+test('does not show a preview rejected by the student safety review', async () => {
+  const result = await writeCheckedProse({ ...defaults, deadline: Date.now() + 65_000,
+    preview: () => assert.fail('rejected passages must never reach the client'),
+    review: async () => ({ ...checked, allowed: false }),
+    write: async (_saved, _repair, append) => { await append(`${prose} `); return 'stop' },
+  })
+  assert.deepEqual(result, { text: '', reason: 'safety' })
 })
 
 test('appends against the last checkpoint without restarting the story', () => {

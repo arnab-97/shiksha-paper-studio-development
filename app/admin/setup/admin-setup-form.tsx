@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { ArrowRight, BookOpenCheck, ShieldCheck } from 'lucide-react'
+import { ArrowRight, ShieldCheck } from 'lucide-react'
+import { StudioMark } from '@/components/studio-mark'
 
 export function AdminSetupForm() {
   const [token, setToken] = useState('')
@@ -46,7 +47,7 @@ export function AdminSetupForm() {
   return (
     <main className="login-layout">
       <section className="login-story">
-        <div className="brand-lockup light-brand"><span className="brand-symbol"><BookOpenCheck size={20} /></span><span>shiksha<span className="brand-muted">.studio</span></span></div>
+        <div className="brand-lockup light-brand"><StudioMark /><span>shiksha<span className="brand-muted">.studio</span></span></div>
         <div className="story-copy">
           <span className="eyebrow light-eyebrow">SECURE ADMIN ACCESS</span>
           <h1>One school.<br /><em>One trusted admin.</em></h1>

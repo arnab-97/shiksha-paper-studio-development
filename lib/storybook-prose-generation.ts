@@ -12,6 +12,7 @@ type Writer = {
   write: (from: string, repair: boolean, append: (delta: string) => Promise<boolean>) => Promise<ProseFinish>
   review: (text: string, final: boolean) => Promise<Review>
   checkpoint: (text: string) => Promise<void>
+  preview?: (text: string) => void
   phase: (phase: 'writing' | 'checking') => void
   classify: (error: unknown) => ProseReason
 }
@@ -39,8 +40,31 @@ export async function writeCheckedProse(writer: Writer): Promise<Outcome> {
     let finish: ProseFinish = 'interrupted'
     let failure: ProseReason | null = null
     let refused = false
+    let previewAllowed = !repair && !!writer.preview
+    let previewChecks = 0
+    let checkedWords = countProseWords(base)
+    let pendingPreview: Promise<void> | undefined
+    function queuePreview(count: number) {
+      const stride = previewChecks ? Math.max(18, Math.ceil(max / 5)) : 10
+      if (!previewAllowed || pendingPreview || previewChecks >= 5 || count - checkedWords < stride || Date.now() >= writer.deadline - 12_000 || writer.signal.aborted) return
+      const boundary = lastProseBreak(candidate, base.length, lineBased)
+      const passage = candidate.slice(0, boundary)
+      const words = countProseWords(passage)
+      if (words - checkedWords < stride) return
+      checkedWords = words
+      previewChecks++
+      pendingPreview = (async () => {
+        try {
+          const verdict = await writer.review(passage, false)
+          if (!verdict.allowed) refused = true
+          else if (previewAllowed && !writer.signal.aborted) writer.preview?.(passage)
+        } catch { /* A preview is optional; failed checks never reveal text. */ }
+      })()
+      void pendingPreview.then(() => { pendingPreview = undefined })
+    }
     try {
       finish = await writer.write(base, repair, async delta => {
+        if (refused) return true
         raw += delta
         const next = boundProse(appendProse(base, raw), max)
         writer.protect(next.text)
@@ -50,16 +74,24 @@ export async function writeCheckedProse(writer: Writer): Promise<Outcome> {
         if (!repair && checkpoints < 2 && count >= (checkpoints === 0 ? 210 : 700) && Date.now() < writer.deadline - 25_000) {
           const text = partial(candidate)
           if (countProseWords(text) - countProseWords(committed) >= 100) {
+            await pendingPreview
+            if (refused) return true
             const verdict = await writer.review(text, false)
             if (!verdict.allowed) { refused = true; return true }
             await writer.checkpoint(text)
             committed = text
+            checkedWords = Math.max(checkedWords, countProseWords(text))
             checkpoints++
+            return false
           }
         }
+        queuePreview(count)
         return false
       })
     } catch (error) { failure = writer.classify(error) }
+    if (finish === 'safety' || failure === 'safety' || writer.signal.aborted) previewAllowed = false
+    if (previewAllowed) await pendingPreview
+    previewAllowed = false
     if (refused || finish === 'safety' || failure === 'safety') return { text: committed, reason: 'safety' }
     if (candidate === committed || writer.signal.aborted) return { text: committed, reason: failure ?? (committed ? 'paused' : 'empty') }
     writer.phase('checking')

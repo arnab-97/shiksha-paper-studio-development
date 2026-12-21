@@ -54,6 +54,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .sidebar { width: 248px; flex: 0 0 248px; position: fixed; inset: 0 auto 0 0; z-index: 20; display: flex; flex-direction: column; padding: 24px 15px 14px; background: #fff; border-right: 1px solid #e9edf1; }
 .brand-lockup { display: flex; align-items: center; gap: 9px; color: #192d44; font-weight: 750; font-size: 17px; letter-spacing: -0.55px; padding: 1px 9px 25px; }
 .brand-symbol { display: inline-grid; place-items: center; width: 31px; height: 31px; border-radius: 10px; color: #fff; background: #2f72d6; box-shadow: 0 4px 9px #2f72d62e; }
+.studio-mark-image { display: block; width: 100%; height: 100%; }
+:is(.brand-symbol, .field-logo):has(.studio-mark-image) { background: transparent; box-shadow: none; flex-shrink: 0; }
 .brand-muted { color: #8593a3; font-weight: 500; }
 .school-switcher { display: flex; align-items: center; gap: 10px; padding: 10px 9px; margin: 0 0 22px; background: #f8fafc; border: 1px solid #edf0f3; border-radius: 11px; }
 .school-avatar { display: grid; place-items: center; width: 32px; height: 32px; flex: 0 0 auto; border-radius: 9px; background: #e7eef9; color: #315e9e; font-weight: 700; }

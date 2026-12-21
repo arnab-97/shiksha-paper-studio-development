@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { ArrowRight, BookOpenCheck, ShieldCheck } from 'lucide-react'
+import { ArrowRight, ShieldCheck } from 'lucide-react'
+import { StudioMark } from '@/components/studio-mark'
 import { createClient } from '@/lib/supabase/client'
 
 export function ForgotPasswordForm() {
@@ -49,7 +50,7 @@ export function ForgotPasswordForm() {
   return (
     <main className="login-layout">
       <section className="login-story">
-        <div className="brand-lockup light-brand"><span className="brand-symbol"><BookOpenCheck size={20} /></span><span>shiksha<span className="brand-muted">.studio</span></span></div>
+        <div className="brand-lockup light-brand"><StudioMark /><span>shiksha<span className="brand-muted">.studio</span></span></div>
         <div className="story-copy">
           <span className="eyebrow light-eyebrow">SECURE ACCOUNT RECOVERY</span>
           <h1>Back to your<br /><em>school workspace.</em></h1>

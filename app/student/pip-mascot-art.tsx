@@ -46,7 +46,7 @@ export function BuddyIllustration({ id }: { id: BuddyId }) {
   </svg>
 }
 
-export const MascotArt = memo(function MascotArt({ id, reducedMotion }: { id: BuddyId; reducedMotion: boolean }) {
+export const MascotArt = memo(function MascotArt({ id, reducedMotion, moving }: { id: BuddyId; reducedMotion: boolean; moving: boolean }) {
   const [scene, setScene] = useState<'loading' | 'ready' | 'lost'>('loading')
   const ready = useCallback(() => setScene(value => value === 'lost' ? value : 'ready'), [])
   const lost = useCallback(() => setScene('lost'), [])
@@ -55,7 +55,7 @@ export const MascotArt = memo(function MascotArt({ id, reducedMotion }: { id: Bu
     {scene !== 'ready' && <BuddyIllustration id={id} />}
     {scene !== 'lost' && <span className="pip-canvas">
       <SceneBoundary onLost={lost}>
-        <MascotScene id={id} reducedMotion={reducedMotion} onReady={ready} onLost={lost} />
+        <MascotScene moving={moving} id={id} reducedMotion={reducedMotion} onReady={ready} onLost={lost} />
       </SceneBoundary>
     </span>}
   </span>

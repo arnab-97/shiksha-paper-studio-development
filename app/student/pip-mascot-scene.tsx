@@ -36,7 +36,9 @@ function FoxEar({ side, coat, soft }: { side: number; coat: string; soft: string
   </group>
 }
 
-function Animal({ id, reducedMotion }: { id: BuddyId; reducedMotion: boolean }) {
+function Animal({ id, reducedMotion, moving }: { id: BuddyId; reducedMotion: boolean; moving: boolean }) {
+  const wings = useRef<Group>(null)
+  const tail = useRef<Group>(null)
   const { coat, soft, accent } = buddies[id]
   const head = useRef<Group>(null)
   const ears = useRef<Group>(null)
@@ -47,7 +49,7 @@ function Animal({ id, reducedMotion }: { id: BuddyId; reducedMotion: boolean }) 
   const rabbit = id === 'rabbit'
   const otter = id === 'otter'
 
-  useEffect(() => { started.current = null; invalidate() }, [invalidate, reducedMotion])
+  useEffect(() => { started.current = null; invalidate() }, [invalidate, reducedMotion, moving])
   useFrame(({ clock }) => {
     if (!head.current || !ears.current || !eyes.current) return
     started.current ??= clock.elapsedTime
@@ -59,11 +61,21 @@ function Animal({ id, reducedMotion }: { id: BuddyId; reducedMotion: boolean }) 
     ears.current.rotation.z = id === 'fox' ? Math.sin(progress * Math.PI * 4) * (1 - progress) * 0.105 : 0
     ears.current.position.y = rabbit ? bounce * 0.28 : 0
     eyes.current.scale.y = 1 - 0.95 * Math.max(0, 1 - Math.abs(progress - 0.63) * 11)
-    if (progress < 1) invalidate()
+    const beat = moving && !reducedMotion ? Math.sin((clock.elapsedTime - started.current) * (owl ? 22 : 16)) : 0
+    if (wings.current) wings.current.children.forEach((wing, i) => { wing.rotation.z = sides[i] * (moving && !reducedMotion ? 1.05 + beat * .52 : .13) })
+    if (tail.current) tail.current.rotation.z = -.76 + beat * .23
+    if (rabbit) ears.current.rotation.x = beat * .34
+    if (otter) head.current.rotation.y = beat * .22
+    if (progress < 1 || (moving && !reducedMotion)) invalidate()
   })
 
   return <>
-    {id === 'fox' && <group position={[0.86, -0.59, -0.27]} rotation={[0, 0, -0.76]}>
+    {sides.map(side => <Clay key={side} at={[.1 + side * .31, -1.22, .21]} size={[.22, .13, .26]} color={owl ? accent : soft} />)}
+    {owl && <group ref={wings}>{sides.map(side => <group key={side} position={[.1 + side * .5, -.44, .16]}>
+      <Clay at={[side * .11, -.28, 0]} size={[.22,.46,.16]} turn={[0,0,side * .22]} color={coat} />
+      {[0,1,2].map(n => <Clay key={n} at={[side * (.02 + .1*n), -.53 + n*.035, .07]} size={[.08,.23,.09]} color={n === 1 ? accent : coat} />)}
+    </group>)}</group>}
+    {id === 'fox' && <group ref={tail} position={[0.86, -0.59, -0.27]} rotation={[0, 0, -0.76]}>
       <Clay at={[0, 0, 0]} size={[0.33, 0.67, 0.28]} color={coat} />
       <Clay at={[0.02, 0.39, 0.055]} size={[0.24, 0.29, 0.23]} color={soft} />
     </group>}
@@ -113,9 +125,9 @@ function Animal({ id, reducedMotion }: { id: BuddyId; reducedMotion: boolean }) 
       </>}
     </group>
 
-    <Clay at={[-0.54, -0.54, 0.17]} size={[0.39, 0.15, 0.195]} color={coat} turn={[0, -0.40, 0.30]} />
+    {!owl && <><Clay at={[-0.54, -0.54, 0.17]} size={[0.39, 0.15, 0.195]} color={coat} turn={[0, -0.40, 0.30]} />
     <Clay at={[-0.872, -0.49, 0.51]} size={[0.213, 0.151, 0.136]} color={owl ? coat : soft} turn={[0, 0, -0.25]} />
-    {[0, 1].map(i => <Clay key={i} at={[-0.92 + i * 0.082, -0.51, 0.632]} size={[0.01, 0.041, 0.01]} color={accent} turn={[0, 0, 0.18]} />)}
+    {[0, 1].map(i => <Clay key={i} at={[-0.92 + i * 0.082, -0.51, 0.632]} size={[0.01, 0.041, 0.01]} color={accent} turn={[0, 0, 0.18]} />)}</>}
   </>
 }
 
@@ -141,8 +153,8 @@ function SceneViewport({ onReady, onLost }: { onReady: () => void; onLost: () =>
   return null
 }
 
-export default function MascotScene({ id, reducedMotion, onReady, onLost }: {
-  id: BuddyId; reducedMotion: boolean; onReady: () => void; onLost: () => void
+export default function MascotScene({ id, reducedMotion, moving, onReady, onLost }: {
+  moving: boolean; id: BuddyId; reducedMotion: boolean; onReady: () => void; onLost: () => void
 }) {
   return <Canvas orthographic camera={{ position: [0, 0, 8], near: 0.1, far: 20 }} dpr={[1, 1.5]} frameloop="demand" gl={{ alpha: true, antialias: true, powerPreference: 'low-power' }}>
     <hemisphereLight args={['#fff2df', '#a2a1c8', 1.72]} />
@@ -150,6 +162,6 @@ export default function MascotScene({ id, reducedMotion, onReady, onLost }: {
     <directionalLight position={[4, 2, -4]} intensity={1.65} color="#dce4ff" />
     <directionalLight position={[2, -1, 5]} intensity={0.38} color="#fff4e9" />
     <SceneViewport onReady={onReady} onLost={onLost} />
-    <Animal key={id} id={id} reducedMotion={reducedMotion} />
+    <Animal moving={moving} key={id} id={id} reducedMotion={reducedMotion} />
   </Canvas>
 }

@@ -1,5 +1,6 @@
 const desk = '/student/assessments'
 const results = '/student/results'
+const inbox = '/student/notifications'
 const icon = '/student/app-icon-192.png'
 
 self.addEventListener('install', () => self.skipWaiting())
@@ -24,6 +25,7 @@ self.addEventListener('push', event => {
       body: isResult ? 'Open Study Desk to see your result.' : 'Open Study Desk to see your assigned exam.',
       icon,
       tag: data.id,
+      silent: false,
       data: { path: isResult ? results : desk },
     }),
     self.clients.matchAll({ type: 'window' }).then(windows => windows.forEach(client => client.postMessage({ type: 'student-release' }))),
@@ -32,7 +34,8 @@ self.addEventListener('push', event => {
 
 self.addEventListener('notificationclick', event => {
   event.notification.close()
-  const path = event.notification.data?.path === results ? results : desk
+  const destination = event.notification.data?.path
+  const path = destination === results || destination === inbox ? destination : desk
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     const exact = windows.find(client => new URL(client.url).pathname === path)

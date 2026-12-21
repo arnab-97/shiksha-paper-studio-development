@@ -29,6 +29,7 @@ export function NotificationCenter({ studentId }: { studentId: string }) {
   const { data, error, isLoading, mutate } = useSWR<Inbox>([endpoint, studentId], () => request(), { refreshInterval: 30_000, shouldRetryOnError: false })
   const [permission, setPermission] = useState<NotificationPermission | 'checking' | 'unsupported'>('checking')
   const [busy, setBusy] = useState(false)
+  const [testing, setTesting] = useState(false)
   const [marking, setMarking] = useState<string | null>(null)
   const [message, setMessage] = useState('')
   const [actionError, setActionError] = useState('')
@@ -81,6 +82,31 @@ export function NotificationCenter({ studentId }: { studentId: string }) {
     finally { setBusy(false); void mutate() }
   }
 
+  async function testAlertSound() {
+    if (!data?.deviceEnabled || busy || testing || permission !== 'granted') return
+    setActionError('')
+    setMessage('')
+    setTesting(true)
+    try {
+      const registration = await registerStudentWorker()
+      const worker = registration.active ? registration : await navigator.serviceWorker.ready
+      const options: NotificationOptions & { renotify: boolean } = {
+        body: 'This is a sound check, not an exam or result release.',
+        icon: '/student/app-icon-192.png',
+        tag: 'student-alert-sound-test',
+        renotify: true,
+        silent: false,
+        data: { path: '/student/notifications' },
+      }
+      await worker.showNotification('Study Desk test alert', options)
+      setMessage('Test alert sent. If you didn’t hear it, check your device’s notification sound and Do Not Disturb settings.')
+    } catch {
+      setActionError('Could not show a test alert. Open Study Desk directly in your browser or installed app and check that notifications are allowed.')
+    } finally {
+      setTesting(false)
+    }
+  }
+
   async function markRead(id: string) {
     setActionError('')
     setMarking(id)
@@ -93,10 +119,11 @@ export function NotificationCenter({ studentId }: { studentId: string }) {
     <section className="profile-card" aria-labelledby="device-alerts-heading">
       <div className="flex flex-col items-start gap-3 p-5 sm:p-6">
         <h2 id="device-alerts-heading" className="text-lg font-semibold">Device alerts</h2>
-        <p className="text-sm text-[color:var(--sp-muted)]">Get a browser alert when an exam or result is released, even when Study Desk is closed. Turn this on separately on each device.</p>
+        <p className="text-sm text-[color:var(--sp-muted)]">Get a browser alert when an exam or result is released, even when Study Desk is closed. Enable alerts on each device; sound follows that device&apos;s notification settings.</p>
         {permission === 'unsupported' && <p className="text-sm text-[color:var(--sp-muted)]">This browser does not support alerts here. On iPhone or iPad, install Study Desk from Safari first.</p>}
         {permission === 'denied' && <p className="text-sm text-[color:var(--sp-muted)]">Alerts are blocked. To enable them, allow notifications in your browser settings.</p>}
-        {(data?.deviceEnabled || permission === 'default' || permission === 'granted') && <button type="button" className="portal-button" disabled={!data || busy} onClick={() => void toggleDevice()}><Bell size={17} aria-hidden="true" /> {busy ? 'Updating device alerts…' : data?.deviceEnabled ? 'Turn off device alerts' : 'Enable device alerts'}</button>}
+        {(data?.deviceEnabled || permission === 'default' || permission === 'granted') && <button type="button" className="portal-button" disabled={!data || busy || testing} onClick={() => void toggleDevice()}><Bell size={17} aria-hidden="true" /> {busy ? 'Updating device alerts…' : data?.deviceEnabled ? 'Turn off device alerts' : 'Enable device alerts'}</button>}
+        {data?.deviceEnabled && permission === 'granted' && <button type="button" className="portal-button portal-button-secondary" disabled={busy || testing} onClick={() => void testAlertSound()}>{testing ? 'Sending test alert…' : 'Test alert sound'}</button>}
         <StudentInstallControl />
         <p role="status" className="text-sm text-[color:var(--sp-muted)]">{message}</p>
         {actionError && <p role="alert" className="form-error">{actionError}</p>}

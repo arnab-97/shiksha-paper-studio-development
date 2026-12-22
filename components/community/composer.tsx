@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { ImagePlus, LockKeyhole, Send, ShieldCheck, X } from 'lucide-react'
+import { ImagePlus, LockKeyhole, Send, Sparkles, X } from 'lucide-react'
 import useSWR from 'swr'
 import { Button } from '@/components/ui/button'
 import { communityImageLimit, postKinds, subjects, type Draft, type Member, type Submission } from '@/lib/community/types'
@@ -30,7 +30,7 @@ function encodeFile(file: File): Promise<string> {
 
 export function Composer({ member, retryAt, target, edit, onSubmitted, onClose }: {
   member: Member; retryAt: string | null; target?: { id: string; depth: number }; edit?: Submission;
-  onSubmitted: (retry: string) => void; onClose?: () => void;
+  onSubmitted: (retry: string, label: string) => void; onClose?: () => void;
 }) {
   const formId = useId()
   const contextId = edit?.id ?? target?.id
@@ -46,6 +46,9 @@ export function Composer({ member, retryAt, target, edit, onSubmitted, onClose }
   const [keepImage, setKeepImage] = useState(!!edit?.image)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [idea, setIdea] = useState<{ title: string; body: string } | null>(null)
+  const [generating, setGenerating] = useState(false)
+  const [ideaError, setIdeaError] = useState('')
   const [localRetry, setLocalRetry] = useState<string | null>(null)
   const [time, setTime] = useState(() => Date.now())
   const activeRetry = [localRetry, retryAt].filter((value): value is string => !!value).sort().at(-1)
@@ -107,10 +110,10 @@ export function Composer({ member, retryAt, target, edit, onSubmitted, onClose }
       void updateDraft({ draft: null }, { revalidate: false })
       resetEditor(emptyDraft)
       changeImage(null)
-      onSubmitted(result.retryAt)
+      onSubmitted(result.retryAt, description)
     } catch (cause) {
       if (cause instanceof RequestError && cause.retryAt) { setLocalRetry(cause.retryAt); setTime(Date.now()) }
-      setError(cause instanceof Error ? cause.message : 'Could not submit this item.')
+      setError(cause instanceof Error ? cause.message : 'Could not publish this item.')
     } finally { setState('idle') }
   }
 
@@ -124,18 +127,37 @@ export function Composer({ member, retryAt, target, edit, onSubmitted, onClose }
     finally { setState('idle') }
   }
 
+  async function generateIdea() {
+    setGenerating(true); setIdea(null); setIdeaError('')
+    try {
+      setIdea(await communityRequest<{ title: string; body: string }>(member.role, 'idea', { subject: values.subject, kind: values.kind }))
+    } catch (cause) { setIdeaError(cause instanceof Error ? cause.message : 'Could not generate an idea.') }
+    finally { setGenerating(false) }
+  }
+
   const existingImage = keepImage ? edit?.image : null
   const imgSource = file ? preview : existingImage ? imagePath(member.role, existingImage.revisionId) : ''
   const label = isPost ? 'Your question or idea' : description
   return <form onSubmit={submit} aria-labelledby={`${formId}-title`} className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-sm sm:p-6">
     <div className="flex items-start justify-between gap-3">
       <div className="flex min-w-0 flex-col gap-1">
-        <h2 id={`${formId}-title`} className="text-balance text-lg font-semibold">{edit ? 'Edit and resubmit' : isPost ? 'Start a study discussion' : `Write a ${description.toLowerCase()}`}</h2>
+        <h2 id={`${formId}-title`} className="text-balance text-lg font-semibold">{edit ? 'Edit draft' : isPost ? 'Start a study discussion' : `Write a ${description.toLowerCase()}`}</h2>
         <p className="text-sm text-muted-foreground">Posting as {member.alias}</p>
       </div>
       {onClose && <Button type="button" variant="ghost" size="icon-sm" aria-label="Close composer" disabled={state !== 'idle'} onClick={onClose}><X aria-hidden="true" /></Button>}
     </div>
-    <p id={`${formId}-rules`} className="flex items-start gap-2 rounded-xl bg-muted p-3 text-sm leading-relaxed text-muted-foreground"><ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden="true" /><span>{member.role === 'student' ? 'Student submissions go through AI screening when it’s enabled. Flagged items go to a teacher.' : 'Teacher submissions go straight to manual review.'} Share schoolwork only. Leave out faces, names, contact details, and external links.</span></p>
+    {member.role === 'teacher' && isPost && !edit && <details className="rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground">
+      <summary className="cursor-pointer font-medium"><Sparkles size={15} className="ms-1 me-2 inline" aria-hidden="true" />AI writing help</summary>
+      <div className="flex flex-col items-start gap-3 py-2">
+        <p className="text-muted-foreground">Get a starter idea for {values.subject}. Your draft isn&apos;t sent to AI.</p>
+        <Button variant="outline" size="sm" type="button" disabled={generating || state !== 'idle'} onClick={() => void generateIdea()}>{generating ? 'Generating…' : 'Generate an idea'}</Button>
+        {ideaError && <p role="alert" className="text-destructive">{ideaError}</p>}
+        {idea && <div className="flex min-w-0 flex-col items-start gap-2 rounded-lg border border-border bg-background p-3 text-foreground">
+          <strong className="wrap-break-word">{idea.title}</strong><p className="whitespace-pre-wrap wrap-break-word">{idea.body}</p>
+          {!values.title.trim() && !values.body.trim() && <Button variant="secondary" size="sm" type="button" disabled={state !== 'idle'} onClick={() => resetEditor({ ...values, ...idea, document: undefined })}>Use as draft</Button>}
+        </div>}
+      </div>
+    </details>}
     <fieldset disabled={state !== 'idle'} className="flex min-w-0 flex-col gap-4">
       {isPost && <>
         <label className="flex flex-col gap-1.5 text-sm font-medium">Title <input className={fieldStyle} placeholder="Give your discussion a title" required maxLength={140} value={values.title} onChange={event => change('title', event.target.value)} /></label>
@@ -145,8 +167,8 @@ export function Composer({ member, retryAt, target, edit, onSubmitted, onClose }
         </div>
       </>}
       <div className="flex flex-col gap-1.5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm"><span className="font-medium">{label}</span><span className={values.body.length > 2500 ? 'text-destructive' : 'text-muted-foreground'}>{values.body.length.toLocaleString()} / 2,500</span></div>
-        <CommunityEditor key={editorVersion} value={editorInitial} label={label} disabled={state !== 'idle'} description={`${formId}-rules`} onChange={(document, body) => { requestKey.current = null; setValues(draft => ({ ...draft, document, body })) }} />
+        <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm"><span className="font-medium">{label}</span><span id={`${formId}-characters`} className={values.body.length > 2500 ? 'text-destructive' : 'text-muted-foreground'}>{values.body.length.toLocaleString()} / 2,500 <span className="sr-only">characters</span></span></div>
+        <CommunityEditor key={editorVersion} value={editorInitial} label={label} disabled={state !== 'idle'} description={`${formId}-characters`} onChange={(document, body) => { requestKey.current = null; setValues(draft => ({ ...draft, document, body })) }} />
       </div>
       <div className="flex flex-col gap-2">
         <input ref={upload} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={event => { if (event.target.files?.[0]) changeImage(event.target.files[0]); event.target.value = '' }} />
@@ -159,11 +181,11 @@ export function Composer({ member, retryAt, target, edit, onSubmitted, onClose }
         </div> : <div className="flex flex-wrap items-center gap-2"><Button type="button" variant="outline" onClick={() => upload.current?.click()}><ImagePlus data-icon="inline-start" aria-hidden="true" /> Add image</Button><span className="text-sm text-muted-foreground">JPG, PNG or WebP · up to 2 MB</span></div>}
       </div>
     </fieldset>
-    {wait && activeRetry && <p role="status" className="text-sm text-muted-foreground">Next submission at <time dateTime={activeRetry}>{timeFormat.format(new Date(activeRetry))}</time>. You can keep editing or save a draft.</p>}
+    {wait && activeRetry && <p role="status" className="text-sm text-muted-foreground">You can post again at <time dateTime={activeRetry}>{timeFormat.format(new Date(activeRetry))}</time>. You can keep editing or save a draft.</p>}
     {notice && <p role="status" className="text-sm">{notice}</p>}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-      <Button type="submit" disabled={wait || state !== 'idle' || values.body.length > 2500}><Send data-icon="inline-start" aria-hidden="true" />{state === 'submitting' ? 'Submitting…' : 'Submit for review'}</Button>
+      <Button type="submit" disabled={wait || state !== 'idle' || values.body.length > 2500}><Send data-icon="inline-start" aria-hidden="true" />{state === 'submitting' ? 'Publishing…' : `Publish ${description.toLowerCase()}`}</Button>
       <Button type="button" variant="outline" disabled={state !== 'idle'} onClick={() => void save()}><LockKeyhole data-icon="inline-start" aria-hidden="true" /> Save draft</Button>
       {saved?.draft && <Button type="button" variant="ghost" disabled={state !== 'idle'} onClick={() => { if (saved.draft) { resetEditor(saved.draft); setNotice('Saved draft restored.') } }}>Restore draft</Button>}
     </div>

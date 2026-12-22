@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { BookOpen, ChevronDown, CircleHelp, FileCheck2, FileText, LayoutDashboard, Library, LogOut, Menu, MessagesSquare, Search, Settings2, Share2, ShieldCheck, Users } from 'lucide-react'
 import { StudioMark } from '@/components/studio-mark'
 import { CommunityBell } from '@/components/community/notices'
+import { communityName } from '@/lib/community/types'
 import { signOut } from './actions'
 
 export function sectionHref(section: string) { return `/?${new URLSearchParams({ section }).toString()}` }
@@ -25,13 +26,13 @@ export function EducatorShell({ email, active, community, children, modal }: { e
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const router = useRouter()
   const firstName = email.split('@')[0].split(/[._-]/)[0]
-  const nav = [...workspaceNavigation, { label: 'Community', icon: MessagesSquare, group: 'SCHOOL' }]
+  const nav = [...workspaceNavigation, { label: communityName, icon: MessagesSquare, group: 'SCHOOL' }]
   return <main className="app-shell">
     {sidebarOpen && <button aria-label="Close navigation" className="mobile-scrim" onClick={() => setSidebarOpen(false)} />}
     <aside className={`sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
       <div className="brand-lockup"><StudioMark /><span>shiksha<span className="brand-muted">.studio</span></span></div>
       <div className="school-switcher"><div className="school-avatar">S</div><div className="school-meta"><strong>School workspace</strong><span>Educator account</span></div><ChevronDown size={15} /></div>
-      {['WORKSPACE', 'SCHOOL'].map(group => <nav className="nav-group" aria-label={group.toLowerCase()} key={group}><span className="nav-caption">{group}</span>{nav.filter(item => item.group === group).map(item => <Link key={item.label} href={item.label === 'Community' ? '/community' : sectionHref(item.label)} aria-current={active === item.label ? 'page' : undefined} className={`nav-item ${active === item.label ? 'nav-active' : ''}`} onClick={() => setSidebarOpen(false)}><item.icon size={17} strokeWidth={1.8} aria-hidden="true" /><span>{item.label}</span>{item.label === 'AI settings' && <span className="nav-dot" />}</Link>)}</nav>)}
+      {['WORKSPACE', 'SCHOOL'].map(group => <nav className="nav-group" aria-label={group.toLowerCase()} key={group}><span className="nav-caption">{group}</span>{nav.filter(item => item.group === group).map(item => <Link key={item.label} href={item.label === communityName ? '/community' : sectionHref(item.label)} aria-current={active === item.label ? 'page' : undefined} className={`nav-item ${active === item.label ? 'nav-active' : ''}`} onClick={() => setSidebarOpen(false)}><item.icon size={17} strokeWidth={1.8} aria-hidden="true" /><span>{item.label}</span>{item.label === 'AI settings' && <span className="nav-dot" />}</Link>)}</nav>)}
       <div className="sidebar-bottom"><div className="help-card"><span className="help-icon"><CircleHelp size={17} /></span><strong>Need a hand?</strong><p>Find your way around the workspace.</p><Link className="text-button" href={sectionHref('Textbook library')}>Explore textbooks <span aria-hidden="true">→</span></Link></div><div className="profile-row"><div className="profile-avatar">{firstName.slice(0, 1).toUpperCase()}</div><div className="profile-meta"><strong>{firstName}</strong><span>School administrator</span></div></div></div>
     </aside>
     <section className="main-panel">

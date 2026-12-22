@@ -13,21 +13,25 @@ import { CommunityPager } from './moderation'
 
 const date = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' })
 
-export function Discussion({ member, thread, retryAt, onSubmitted }: { member: Member; thread?: string; retryAt: string | null; onSubmitted: (retry: string) => void }) {
+export function Discussion({ member, thread, retryAt, onSubmitted }: { member: Member; thread?: string; retryAt: string | null; onSubmitted: (retry: string, label: string) => void }) {
   const [page, setPage] = useState(0)
   const [composer, setComposer] = useState(false)
   const scope = thread ? `thread?id=${thread}&offset=${page * 20}` : `feed?offset=${page * 20}`
   const { data, error, isLoading, mutate } = useSWR([member.cacheKey, scope], () => communityRequest<Listing<Post>>(member.role, scope), { shouldRetryOnError: false })
   const limit = [retryAt, data?.retryAt].filter((value): value is string => !!value).sort().at(-1) ?? null
-  function submitted(retry: string) { setComposer(false); onSubmitted(retry) }
+  function submitted(retry: string, label: string) {
+    setComposer(false); onSubmitted(retry, label)
+    if (!thread && page !== 0) setPage(0)
+    else void mutate()
+  }
 
   return <section aria-label={thread ? 'Discussion thread' : 'Community feed'} className="flex flex-col gap-4">
     {thread ? <Link href={communityPath(member.role)} className="inline-flex items-center gap-2 self-start text-sm font-medium underline underline-offset-4"><ArrowLeft size={16} aria-hidden="true" /> Back to discussions</Link> : <div className="flex flex-wrap items-center justify-between gap-3 px-1">
-      <div className="flex flex-col gap-0.5"><h2 className="text-xl font-semibold">Discussions</h2><p className="text-sm text-muted-foreground">Newest posts first</p></div>
+      <div className="flex flex-col gap-0.5"><h2 className="text-xl font-semibold">Latest discussions</h2><p className="text-sm text-muted-foreground">Questions, ideas, and study tips</p></div>
       {!composer && <Button onClick={() => setComposer(true)}><Plus data-icon="inline-start" aria-hidden="true" /> New post</Button>}
     </div>}
     {!thread && composer && <Composer member={member} retryAt={limit} onSubmitted={submitted} onClose={() => setComposer(false)} />}
-    {error && <p role="alert" className="rounded-xl border border-border p-5 text-destructive">{error.message}</p>}
+    {error && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 text-card-foreground"><p role="alert" className="text-sm">{error.message}</p><Button variant="outline" size="sm" onClick={() => void mutate()}>Try again</Button></div>}
     {isLoading && <p role="status">Loading {thread ? 'discussion' : 'posts'}…</p>}
     {!error && data?.target && <>
       <PostCard post={data.target} member={member} changed={() => void mutate()} />
@@ -39,24 +43,24 @@ export function Discussion({ member, thread, retryAt, onSubmitted }: { member: M
       <h3 className="text-base font-semibold">{thread ? 'No comments yet' : 'No discussions yet'}</h3>
       <p className="max-w-xs text-pretty text-sm text-muted-foreground">{thread ? 'Add a helpful explanation or ask a follow-up question.' : 'Start with a question about something you’re learning.'}</p>
     </div>}
-    {!error && data?.rows.slice(0, 20).map(post => thread ? <Comment key={post.id} post={post} member={member} retryAt={limit} onSubmitted={onSubmitted} /> : <PostCard key={post.id} post={post} member={member} feed changed={() => void mutate()} />)}
+    {!error && data?.rows.slice(0, 20).map(post => thread ? <Comment key={post.id} post={post} member={member} retryAt={limit} onSubmitted={(retry, label) => { onSubmitted(retry, label); void mutate() }} /> : <PostCard key={post.id} post={post} member={member} feed changed={() => void mutate()} />)}
     {!error && <CommunityPager page={page} hasMore={(data?.rows.length ?? 0) > 20} setPage={setPage} />}
   </section>
 }
 
-function Comment({ post, member, retryAt, onSubmitted }: { post: Post; member: Member; retryAt: string | null; onSubmitted: (retry: string) => void }) {
+function Comment({ post, member, retryAt, onSubmitted }: { post: Post; member: Member; retryAt: string | null; onSubmitted: (retry: string, label: string) => void }) {
   const [open, setOpen] = useState(false)
   const [reply, setReply] = useState(false)
   const [page, setPage] = useState(0)
   const scope = `replies?id=${post.id}&offset=${page * 20}`
-  const { data, error, isLoading } = useSWR(open ? [member.cacheKey, scope] : null, () => communityRequest<Listing<Post>>(member.role, scope), { shouldRetryOnError: false })
+  const { data, error, isLoading, mutate } = useSWR(open ? [member.cacheKey, scope] : null, () => communityRequest<Listing<Post>>(member.role, scope), { shouldRetryOnError: false })
   return <div className="flex flex-col gap-3">
     <PostCard post={post} member={member}>
       <Button size="sm" variant="ghost" aria-expanded={reply} onClick={() => setReply(!reply)}>{reply ? 'Close reply' : 'Reply'}</Button>
       {post.responses > 0 && <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide replies' : `View replies (${post.responses})`}</Button>}
     </PostCard>
     {(reply || open) && <div className="flex flex-col gap-3 border-s-2 border-border ps-3 sm:ps-5">
-      {reply && <Composer member={member} target={post} retryAt={retryAt} onSubmitted={value => { setReply(false); onSubmitted(value) }} />}
+      {reply && <Composer member={member} target={post} retryAt={retryAt} onSubmitted={(value, label) => { setReply(false); setOpen(true); onSubmitted(value, label); void mutate() }} />}
       {open && isLoading && <p role="status">Loading replies…</p>}
       {open && error && <p role="alert" className="text-destructive">{error.message}</p>}
       {open && !error && data?.rows.slice(0, 20).map(item => <PostCard post={item} member={member} key={item.id} />)}

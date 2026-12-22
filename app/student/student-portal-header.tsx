@@ -12,7 +12,7 @@ const PORTAL_GROUPS = [
     { id: 'assessments', label: 'Study Desk', compact: 'Desk', href: '/student/assessments', icon: NotebookPen },
     { id: 'resources', label: 'Resources', compact: 'Resources', href: '/student/resources', icon: FolderOpen },
     { id: 'results', label: 'Results', compact: 'Results', href: '/student/results', icon: ChartNoAxesColumnIncreasing },
-    { id: 'community', label: 'Community', compact: 'Community', href: '/student/community', icon: MessagesSquare },
+    { id: 'community', label: 'Study Circle', compact: 'Study Circle', href: '/student/community', icon: MessagesSquare },
   ] },
   { label: 'Create', links: [
     { id: 'storybooks', label: 'Storybook Studio', href: '/student/storybooks', icon: BookOpen },

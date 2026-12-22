@@ -7,6 +7,8 @@ export const buddies = {
 
 export type BuddyId = keyof typeof buddies
 export const buddyIds = ['fox', 'owl', 'rabbit', 'otter'] as const
+export const buddyNicknameLimit = 28
+export type BuddyPreference = { buddy: BuddyId; nickname: string }
 
 export function isBuddyId(value: unknown): value is BuddyId {
   return buddyIds.some(id => id === value)

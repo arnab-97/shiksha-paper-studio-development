@@ -1,6 +1,6 @@
 import Link from 'next/link'
-import { BookOpen, ChartNoAxesColumnIncreasing, FolderOpen, Keyboard, LogOut, NotebookPen } from 'lucide-react'
-import { CommunityBell, StudentCommunityLink } from '@/components/community/notices'
+import { BookOpen, ChartNoAxesColumnIncreasing, FolderOpen, Keyboard, LogOut, MessagesSquare, NotebookPen } from 'lucide-react'
+import { CommunityBell } from '@/components/community/notices'
 import { StudioMark } from '@/components/studio-mark'
 import { StudentAvatarImage } from './student-avatar-image'
 import { isChristmasSeason } from './christmas-season'
@@ -12,6 +12,7 @@ const PORTAL_GROUPS = [
     { id: 'assessments', label: 'Study Desk', compact: 'Desk', href: '/student/assessments', icon: NotebookPen },
     { id: 'resources', label: 'Resources', compact: 'Resources', href: '/student/resources', icon: FolderOpen },
     { id: 'results', label: 'Results', compact: 'Results', href: '/student/results', icon: ChartNoAxesColumnIncreasing },
+    { id: 'community', label: 'Community', compact: 'Community', href: '/student/community', icon: MessagesSquare },
   ] },
   { label: 'Create', links: [
     { id: 'storybooks', label: 'Storybook Studio', href: '/student/storybooks', icon: BookOpen },
@@ -22,7 +23,7 @@ const PORTAL_GROUPS = [
 ] as const
 
 type PortalGroup = typeof PORTAL_GROUPS[number]
-type PortalSection = PortalGroup['links'][number]['id'] | 'profile' | 'notifications' | 'community'
+type PortalSection = PortalGroup['links'][number]['id'] | 'profile' | 'notifications'
 
 function PortalGroupLinks({ group, current }: { group: PortalGroup; current: PortalSection }) {
   return <div className="field-nav-group">
@@ -34,7 +35,6 @@ function PortalGroupLinks({ group, current }: { group: PortalGroup; current: Por
         </Link>
       </li>)}
     </ul>
-    {group.label === 'Study' && <StudentCommunityLink current={current === 'community'} />}
   </div>
 }
 
@@ -70,8 +70,7 @@ export function StudentPortalHeader({ studentName, current, avatarUpdatedAt }: {
           {study.links.map(({ id, compact, href, icon: Icon }) => <Link key={id} href={href} className="field-bottom-link" aria-current={id === current ? 'page' : undefined}>
             <Icon size={19} aria-hidden="true" /><span>{compact}</span>
           </Link>)}
-          <StudentMoreNav currentLabel={current === 'community' ? 'Community' : currentTool?.label}>
-            <StudentCommunityLink current={current === 'community'} />
+          <StudentMoreNav currentLabel={currentTool?.label}>
             {tools.map(group => <PortalGroupLinks key={group.label} group={group} current={current} />)}
             <form action="/api/student/logout" method="post" className="field-more-account">
               <button className="field-signout" type="submit"><LogOut size={17} aria-hidden="true" /> Sign out</button>

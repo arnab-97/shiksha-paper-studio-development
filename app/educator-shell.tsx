@@ -25,7 +25,7 @@ export function EducatorShell({ email, active, community, children, modal }: { e
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const router = useRouter()
   const firstName = email.split('@')[0].split(/[._-]/)[0]
-  const nav = community ? [...workspaceNavigation, { label: 'Community', icon: MessagesSquare, group: 'SCHOOL' }] : workspaceNavigation
+  const nav = [...workspaceNavigation, { label: 'Community', icon: MessagesSquare, group: 'SCHOOL' }]
   return <main className="app-shell">
     {sidebarOpen && <button aria-label="Close navigation" className="mobile-scrim" onClick={() => setSidebarOpen(false)} />}
     <aside className={`sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>

@@ -70,6 +70,17 @@ export async function communityMember(role: Role, knownAccount?: string) {
   }
 }
 
+export async function communityPageAccess(role: Role, account: string) {
+  if (!communityEnabled()) return { status: 'closed' } as const
+  try {
+    const member = await communityMember(role, account)
+    return member ? { status: 'ready', member } as const : { status: 'ineligible' } as const
+  } catch (error) {
+    if (!(error instanceof CommunityError) || error.status !== 503) throw error
+    return { status: 'unavailable' } as const
+  }
+}
+
 export async function communityNotices(identity: Identity, unreadOnly = false, offset = 0) {
   if (!communityEnabled()) return { unread: 0, rows: [] as Notice[] }
   try { return await readCommunity<{ unread: number; rows: Notice[] }>(identity, unreadOnly ? 'unread' : 'notices', undefined, offset) }

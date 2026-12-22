@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { Bell, MessagesSquare } from 'lucide-react'
+import { Bell } from 'lucide-react'
 import useSWR, { useSWRConfig } from 'swr'
 import { Button } from '@/components/ui/button'
 import type { Member, Notice, Role } from '@/lib/community/types'
@@ -12,12 +12,6 @@ import { communityPath, communityRequest } from './request'
 const poll = { refreshInterval: 30_000, shouldRetryOnError: false }
 const date = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' })
 const unreadKey = (role: Role) => ['community-unread', role] as const
-
-export function StudentCommunityLink({ current = false }: { current?: boolean }) {
-  const { data, error } = useSWR(['community-member', 'student'], () => communityRequest<Member>('student', 'member'), { shouldRetryOnError: false })
-  if (!data || error) return null
-  return <Link className="field-nav-link" href="/student/community" aria-current={current ? 'page' : undefined}><MessagesSquare size={18} aria-hidden="true" /> Community</Link>
-}
 
 export function CommunityBell({ role, current = false }: { role: Role; current?: boolean }) {
   const { data, error } = useSWR(unreadKey(role), async () => {

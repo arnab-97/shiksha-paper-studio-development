@@ -4,19 +4,32 @@ import { movement, pickPerch, travelFrames, travelDuration, type BuddyJourney } 
 import { ArrowUpRight, MessageCircle, NotebookPen, SlidersHorizontal, X } from 'lucide-react'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import useSWR from 'swr'
+import useSWRMutation from 'swr/mutation'
 import { generalPipTips, validPipTips } from '@/lib/student-pip'
 import { StudentChatClient } from './chat/student-chat-client'
-import { buddies, buddyIds, isBuddyId, type BuddyId } from './pip-buddies'
+import { buddies, buddyIds, buddyNicknameLimit, isBuddyId, type BuddyId, type BuddyPreference } from './pip-buddies'
 import { BuddyIllustration, MascotArt } from './pip-mascot-art'
 
 type Position = { x: number; y: number }
-type Preferences = { buddy: BuddyId; nickname: string; position: Position | null }
+type Preferences = BuddyPreference & { position: Position | null }
+type PreferenceResponse = { preferences: BuddyPreference | null }
+type PreferenceKey = readonly [string, string]
+
+async function requestPreferences([url]: PreferenceKey, options?: { arg: BuddyPreference }): Promise<PreferenceResponse> {
+  const response = await fetch(url, options ? {
+    method: 'PUT', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(options.arg),
+  } : { cache: 'no-store' }).catch(() => null)
+  const data = await response?.json().catch(() => null)
+  if (!response?.ok || !data || typeof data !== 'object' || !('preferences' in data)) {
+    throw new Error(data?.error || (options ? 'Could not save your buddy. Please try again.' : 'Could not load your saved buddy.'))
+  }
+  return data
+}
 type Gesture = { id: number; x: number; y: number; left: number; top: number; moved: boolean }
 type Panel = 'chat' | 'customize' | 'note'
 
 const defaults: Preferences = { buddy: 'fox', nickname: '', position: null }
 const clamp = (value: number) => Math.max(0, Math.min(1, value))
-const nicknameLimit = 28
 const holdDelay = 525
 const directions: Record<string, Position> = {
   ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 },
@@ -30,7 +43,7 @@ function readPreferences(key: string): Preferences {
     const position = saved.position
     return {
       buddy: saved.buddy,
-      nickname: typeof saved.nickname === 'string' ? saved.nickname.trim().slice(0, nicknameLimit) : '',
+      nickname: typeof saved.nickname === 'string' ? saved.nickname.trim().slice(0, buddyNicknameLimit) : '',
       position: Number.isFinite(position?.x) && Number.isFinite(position?.y) ? { x: clamp(position.x), y: clamp(position.y) } : null,
     }
   } catch { return defaults }
@@ -60,15 +73,25 @@ export function CharacterSays({ studentId }: { studentId: string }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const suppressClick = useRef(false)
   const preferences = useRef(defaults)
-  const [prefs, setPrefs] = useState(defaults)
+  const [tabPrefs, setTabPrefs] = useState(defaults)
   const [reducedMotion, setReducedMotion] = useState(true)
   const [mounted, setMounted] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [panel, setPanel] = useState<Panel | null>(null)
   const [chatOpened, setChatOpened] = useState(false)
-  const [choice, setChoice] = useState<BuddyId>('fox')
-  const [nickname, setNickname] = useState('')
+  const [draftBuddy, setDraftBuddy] = useState<BuddyId>()
+  const [draftNickname, setDraftNickname] = useState<string>()
+  const [saveError, setSaveError] = useState('')
   const [reply, setReply] = useState('')
+  const savePending = useRef(false)
+  const preferenceKey = ['/api/student/pip/preferences', studentId] as const
+  const { data: saved, isLoading: loadingPreferences, error: loadError } = useSWR(preferenceKey, requestPreferences, { shouldRetryOnError: false })
+  const { trigger: savePreferences, isMutating: saving } = useSWRMutation(preferenceKey, requestPreferences, {
+    populateCache: true, revalidate: false,
+  })
+  const prefs = { ...tabPrefs, ...saved?.preferences }
+  const choice = draftBuddy ?? prefs.buddy
+  const nickname = draftNickname ?? prefs.nickname
   const name = prefs.nickname || buddies[prefs.buddy].name
   const { data } = useSWR(mounted ? ['/api/student/pip', studentId] as const : null, fetchTips, {
     shouldRetryOnError: false, revalidateOnFocus: false, revalidateOnReconnect: false, revalidateIfStale: false,
@@ -80,10 +103,10 @@ export function CharacterSays({ studentId }: { studentId: string }) {
     timer.current = null
   }, [])
 
-  function updatePreferences(next: Partial<Preferences>, persist = true) {
-    const value = { ...preferences.current, ...next }
+  function updatePosition(position: Position | null, persist = true) {
+    const value = { ...preferences.current, position }
     preferences.current = value
-    setPrefs(value)
+    setTabPrefs(value)
     if (persist) {
       try { sessionStorage.setItem(storageKey, JSON.stringify(value)) } catch { /* The mounted widget still keeps the settings. */ }
     }
@@ -94,8 +117,9 @@ export function CharacterSays({ studentId }: { studentId: string }) {
     if (next === 'chat') setChatOpened(true)
     if (next === 'customize') {
       returnToChat.current = dialog.current?.dataset.panel === 'chat'
-      setChoice(preferences.current.buddy)
-      setNickname(preferences.current.nickname)
+      setDraftBuddy(undefined)
+      setDraftNickname(undefined)
+      setSaveError('')
     }
     setPanel(next)
   }, [])
@@ -103,7 +127,7 @@ export function CharacterSays({ studentId }: { studentId: string }) {
   useEffect(() => {
     const saved = readPreferences(storageKey)
     preferences.current = saved
-    setPrefs(saved)
+    setTabPrefs(saved)
     setMounted(true)
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
     const syncMotion = () => setReducedMotion(motion.matches)
@@ -149,10 +173,10 @@ export function CharacterSays({ studentId }: { studentId: string }) {
     settleHome()
     const width = available.width - box.width
     const height = available.height - box.height
-    updatePreferences({ position: {
+    updatePosition({
       x: width > 0 ? clamp((left - available.left) / width) : 1,
       y: height > 0 ? clamp((top - available.top) / height) : 1,
-    } }, persist)
+    }, persist)
   }
 
   function startGesture(event: PointerEvent<HTMLButtonElement>) {
@@ -189,7 +213,7 @@ export function CharacterSays({ studentId }: { studentId: string }) {
     if (active?.id !== event.pointerId) return
     clearHold()
     gesture.current = null
-    if (active.moved) updatePreferences({ position: preferences.current.position })
+    if (active.moved) updatePosition(preferences.current.position)
     setDragging(false)
   }
 
@@ -302,27 +326,41 @@ export function CharacterSays({ studentId }: { studentId: string }) {
         {chatOpened && <div className="pip-chat-body" hidden={panel !== 'chat'}>
           <StudentChatClient name={name} buddy={prefs.buddy} active={panel === 'chat'} tip={tip} aiTip={data?.ai ?? false} onReply={setReply} />
         </div>}
-        {panel === 'customize' && <form className="pip-customize" onSubmit={event => {
+        {panel === 'customize' && <form className="pip-customize" onSubmit={async event => {
           event.preventDefault()
-          updatePreferences({ buddy: choice, nickname: nickname.trim() })
-          if (returnToChat.current) openPanel('chat')
-          else dialog.current?.close()
+          if (savePending.current || loadingPreferences) return
+          const form = event.currentTarget
+          const goBackToChat = returnToChat.current
+          savePending.current = true
+          setSaveError('')
+          try {
+            await savePreferences({ buddy: choice, nickname: nickname.trim() })
+            if (!form.isConnected || !dialog.current?.open) return
+            if (goBackToChat) openPanel('chat')
+            else dialog.current.close()
+          } catch (error) {
+            if (form.isConnected) setSaveError(error instanceof Error ? error.message : 'Could not save your buddy. Please try again.')
+          } finally {
+            savePending.current = false
+          }
         }}>
-          <fieldset>
+          <fieldset disabled={saving || loadingPreferences}>
             <legend>Choose a character</legend>
             <div className="pip-characters">
               {buddyIds.map(buddy => <label key={buddy} className="pip-character-option">
-                <input className="sr-only" type="radio" name={`${id}-character`} value={buddy} checked={choice === buddy} onChange={() => setChoice(buddy)} />
+                <input className="sr-only" type="radio" name={`${id}-character`} value={buddy} checked={choice === buddy} onChange={() => setDraftBuddy(buddy)} />
                 <span className="pip-option-art"><BuddyIllustration id={buddy} /></span>
                 <strong>{buddies[buddy].animal}</strong><span>{buddies[buddy].name}</span>
               </label>)}
             </div>
           </fieldset>
-          <label className="pip-nickname" htmlFor={`${id}-name`}>Buddy nickname<input id={`${id}-name`} value={nickname} maxLength={nicknameLimit} placeholder={buddies[choice].name} onChange={event => setNickname(event.target.value)} /></label>
-          <p className="pip-customize-hint">Leave it blank to use the character&apos;s name. Your choices are kept in this tab.</p>
+          <label className="pip-nickname" htmlFor={`${id}-name`}>Buddy nickname<input id={`${id}-name`} value={nickname} maxLength={buddyNicknameLimit} placeholder={buddies[choice].name} disabled={saving || loadingPreferences} aria-describedby={`${id}-hint`} onChange={event => setDraftNickname(event.target.value)} /></label>
+          <p className="pip-customize-hint" id={`${id}-hint`}>Your character and nickname are saved to your student account. Leave the nickname blank to use the character&apos;s name.</p>
+          {loadError && !saved && <p className="pip-customize-hint" role="status">Could not load your saved buddy. You can choose and save it again.</p>}
+          {saveError && <p className="pip-customize-hint" role="alert">{saveError}</p>}
           <footer className="pip-customize-footer">
-            <button type="button" className="pip-reset" onClick={() => { settleHome(); updatePreferences({ position: null }) }} disabled={!position && !perch}>Reset position</button>
-            <button type="submit" className="pip-save">Save buddy</button>
+            <button type="button" className="pip-reset" onClick={() => { settleHome(); updatePosition(null) }} disabled={!position && !perch}>Reset position</button>
+            <button type="submit" className="pip-save" disabled={saving || loadingPreferences}>{saving ? 'Saving…' : loadingPreferences ? 'Loading…' : 'Save buddy'}</button>
           </footer>
         </form>}
       </div>

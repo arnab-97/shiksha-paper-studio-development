@@ -3,11 +3,12 @@ import { z } from 'zod'
 import { CommunityAvailability } from '@/components/community/availability'
 import { StudyCommunity } from '@/components/community/community'
 import { communityPageAccess } from '@/lib/community/server'
+import { communityName } from '@/lib/community/types'
 import { getStudentSession } from '@/lib/student-session'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { StudentPortalHeader } from '../student-portal-header'
 
-export const metadata = { title: 'Study community | shiksha.studio', description: 'Private study discussions for the school community.', robots: { index: false, follow: false } }
+export const metadata = { title: `${communityName} | shiksha.studio`, description: 'Private study discussions for the school community.', robots: { index: false, follow: false } }
 
 export default async function StudentCommunityPage({ searchParams }: { searchParams: Promise<{ thread?: string; view?: string }> }) {
   const session = await getStudentSession()

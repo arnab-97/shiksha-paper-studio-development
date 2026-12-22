@@ -4,7 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getStudentSession } from '@/lib/student-session'
 import type { Member, Notice, Role } from './types'
 
-export const communityEnabled = () => process.env.STUDY_COMMUNITY_ENABLED === 'true'
+export const communityEnabled = () => process.env.STUDY_COMMUNITY_ENABLED !== 'false'
 export type Identity = { role: Role; account: string }
 
 export async function getCommunityIdentity(role: Role): Promise<Identity | null> {
@@ -15,7 +15,7 @@ export async function getCommunityIdentity(role: Role): Promise<Identity | null>
   }
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  return user ? { role, account: user.id } : null
+  return user && !user.is_anonymous ? { role, account: user.id } : null
 }
 
 const messages: Record<string, [number, string]> = {
@@ -43,6 +43,7 @@ export function communityError(error: unknown) {
 
 export async function communityRpc<T>(name: string, args?: Record<string, unknown>): Promise<T> {
   const { data, error } = await createAdminClient().rpc(`study_community_${name}`, args)
+  if (error?.code === 'PT409') throw new CommunityError(...messages.stale)
   if (error) throw new CommunityError(503, 'Community is temporarily unavailable.')
   if (data?.error) {
     const [status, message] = messages[data.error] ?? [503, 'Community is temporarily unavailable.']
@@ -63,7 +64,7 @@ export async function communityMember(role: Role, knownAccount?: string) {
   if (!communityEnabled()) return null
   const identity = knownAccount ? { role, account: knownAccount } : await getCommunityIdentity(role)
   if (!identity) return null
-  try { return await readCommunity<Member>(identity, 'member') }
+  try { return await forMember<Member>('join', identity) }
   catch (error) {
     if (error instanceof CommunityError && error.status === 403) return null
     throw error

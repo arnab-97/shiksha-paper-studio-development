@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { Flag, Heart, MessageCircle } from 'lucide-react'
+import { ArrowLeft, Flag, GraduationCap, Heart, MessageCircle, MessagesSquare, Plus } from 'lucide-react'
+import { CommunityContent } from './content'
 import useSWR from 'swr'
 import { Button } from '@/components/ui/button'
 import { reportReasons, type Listing, type Member, type Post } from '@/lib/community/types'
@@ -21,10 +22,11 @@ export function Discussion({ member, thread, retryAt, onSubmitted }: { member: M
   function submitted(retry: string) { setComposer(false); onSubmitted(retry) }
 
   return <section aria-label={thread ? 'Discussion thread' : 'Community feed'} className="flex flex-col gap-4">
-    {thread ? <Link href={communityPath(member.role)} className="self-start text-sm font-medium underline underline-offset-4">Back to recent posts</Link> : <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="text-lg font-semibold">Recent posts</h2><Button onClick={() => setComposer(!composer)} aria-expanded={composer}>{composer ? 'Close composer' : 'New post'}</Button>
+    {thread ? <Link href={communityPath(member.role)} className="inline-flex items-center gap-2 self-start text-sm font-medium underline underline-offset-4"><ArrowLeft size={16} aria-hidden="true" /> Back to discussions</Link> : <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+      <div className="flex flex-col gap-0.5"><h2 className="text-xl font-semibold">Discussions</h2><p className="text-sm text-muted-foreground">Newest posts first</p></div>
+      {!composer && <Button onClick={() => setComposer(true)}><Plus data-icon="inline-start" aria-hidden="true" /> New post</Button>}
     </div>}
-    {!thread && composer && <Composer member={member} retryAt={limit} onSubmitted={submitted} />}
+    {!thread && composer && <Composer member={member} retryAt={limit} onSubmitted={submitted} onClose={() => setComposer(false)} />}
     {error && <p role="alert" className="rounded-xl border border-border p-5 text-destructive">{error.message}</p>}
     {isLoading && <p role="status">Loading {thread ? 'discussion' : 'posts'}…</p>}
     {!error && data?.target && <>
@@ -32,7 +34,11 @@ export function Discussion({ member, thread, retryAt, onSubmitted }: { member: M
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold">Comments</h2><Button onClick={() => setComposer(!composer)} aria-expanded={composer}>{composer ? 'Close composer' : 'Add a comment'}</Button></div>
       {composer && <Composer member={member} retryAt={limit} target={data.target} onSubmitted={submitted} />}
     </>}
-    {!error && data && !data.rows.length && <p className="rounded-xl border border-dashed border-border p-6 text-muted-foreground">{thread ? 'No published comments on this page.' : 'No published posts yet. Start with a question about what you’re learning.'}</p>}
+    {!error && data && !data.rows.length && <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border bg-card p-7 text-center text-card-foreground">
+      <span className="grid size-10 place-items-center rounded-xl bg-muted text-muted-foreground"><MessagesSquare size={18} aria-hidden="true" /></span>
+      <h3 className="text-base font-semibold">{thread ? 'No comments yet' : 'No discussions yet'}</h3>
+      <p className="max-w-xs text-pretty text-sm text-muted-foreground">{thread ? 'Add a helpful explanation or ask a follow-up question.' : 'Start with a question about something you’re learning.'}</p>
+    </div>}
     {!error && data?.rows.slice(0, 20).map(post => thread ? <Comment key={post.id} post={post} member={member} retryAt={limit} onSubmitted={onSubmitted} /> : <PostCard key={post.id} post={post} member={member} feed changed={() => void mutate()} />)}
     {!error && <CommunityPager page={page} hasMore={(data?.rows.length ?? 0) > 20} setPage={setPage} />}
   </section>
@@ -75,16 +81,17 @@ function PostCard({ post, member, feed, changed, children }: { post: Post; membe
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not update this item.') }
     finally { setBusy(false) }
   }
-  return <article className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-      <span className="font-medium text-card-foreground">{post.alias}</span><span className="rounded-md bg-muted px-2 py-0.5">{post.role === 'student' ? 'Student' : 'Teacher'}</span><time dateTime={post.publishedAt}>{date.format(new Date(post.publishedAt))}</time>
+  return <article className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-sm sm:p-5">
+    <div className="flex items-center gap-3 text-sm text-muted-foreground">
+      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground"><GraduationCap size={17} aria-hidden="true" /></span>
+      <div className="flex min-w-0 flex-col gap-0.5"><span className="wrap-break-word font-semibold text-card-foreground">{post.alias}</span><span>{post.role === 'student' ? 'Student' : 'Teacher'} · <time dateTime={post.publishedAt}>{date.format(new Date(post.publishedAt))}</time></span></div>
     </div>
     {post.depth === 0 && <>
       <div className="flex flex-wrap gap-2 text-sm font-medium"><span className="rounded-md bg-accent px-2 py-0.5 text-accent-foreground">{post.kind}</span><span className="rounded-md border border-border px-2 py-0.5 text-muted-foreground">{post.subject}</span></div>
       <h2 dir="auto" className="wrap-break-word text-pretty text-xl font-semibold">{feed ? <Link className="hover:underline" href={url}>{post.title}</Link> : post.title}</h2>
     </>}
-    <p dir="auto" className={`whitespace-pre-wrap wrap-break-word leading-relaxed${feed ? ' line-clamp-4' : ''}`}>{post.body}</p>
-    <div className="flex flex-wrap items-center gap-2">
+    <CommunityContent item={post} role={member.role} compact={feed} />
+    <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
       {!post.depth && <Button size="sm" variant={post.liked ? 'secondary' : 'outline'} aria-pressed={post.liked} disabled={busy} onClick={() => void action(post.liked ? 'unlike' : 'like')}><Heart data-icon="inline-start" aria-hidden="true" /> Like ({post.likes})</Button>}
       {feed && <Link href={url} className="inline-flex items-center gap-2 rounded-md px-2 py-2 text-sm font-medium underline-offset-4 hover:underline"><MessageCircle size={16} aria-hidden="true" /> Discussion ({post.responses})</Link>}
       {children}

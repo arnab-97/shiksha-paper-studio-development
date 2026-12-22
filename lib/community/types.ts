@@ -1,20 +1,25 @@
+import type { StoryDocument } from '@/lib/storybook-schema'
+
+export const communityImageLimit = 2 * 1024 * 1024
+export type Presentation = { document?: StoryDocument | null; image?: { revisionId: string; alt: string } | null }
+
 export const subjects = ['Math', 'Science', 'Languages', 'Social studies', 'Other'] as const
 export const postKinds = ['Question', 'Study idea', 'Study tip'] as const
 export type Subject = typeof subjects[number]
 export type PostKind = typeof postKinds[number]
 export type Role = 'student' | 'teacher'
 export type Member = { cacheKey: string; alias: string; role: Role; moderator: boolean; safeguarding: boolean; retryAt: string | null }
-export type Post = {
+export type Post = Presentation & {
   id: string; depth: 0 | 1 | 2; title: string | null; body: string; subject: Subject | null; kind: PostKind | null;
   alias: string; role: Role; publishedAt: string; likes: number; liked: boolean; responses: number
 }
-export type Submission = {
+export type Submission = Presentation & {
   id: string; depth: 0 | 1 | 2; title: string | null; body: string | null; subject: Subject | null; kind: PostKind | null;
   status: 'checking' | 'review' | 'changes' | 'published' | 'removed'; reason: string | null; editable: boolean; threadId: string | null; createdAt: string
 }
-export type Review = { id?: string; revisionId: string; title: string | null; body: string | null; parentBody?: string | null; reason: string; own: boolean; createdAt: string }
+export type Review = Presentation & { id?: string; revisionId: string; title: string | null; body: string | null; parentBody?: string | null; reason: string; own: boolean; createdAt: string }
 export type Notice = { id: string; thread_id: string; created_at: string; read_at: string | null; kind: 'community'; title: string }
-export type Draft = { title: string; body: string; subject: Subject; kind: PostKind }
+export type Draft = { title: string; body: string; subject: Subject; kind: PostKind; document?: StoryDocument }
 export type Listing<T> = { rows: T[]; target?: Post; retryAt?: string | null }
 export const reportReasons = { privacy: 'Personal details', bullying: 'Bullying or unkind language', unsafe: 'Safety concern', off_topic: 'Not about schoolwork', other: 'Something else' }
 export const feedback: Record<string, string> = {

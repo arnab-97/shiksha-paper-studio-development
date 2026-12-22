@@ -24,14 +24,16 @@ export function StudyCommunity({ member, thread, view }: { member: Member; threa
   function submitted(value: string) { setRetryAt(value); setMessage('Submission received. Check My submissions for private updates.') }
 
   return <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-5">
-    <header className="flex flex-col gap-3 rounded-2xl border border-border bg-muted px-5 py-6 text-foreground sm:px-7">
-      <p className="flex items-center gap-2 text-sm font-semibold text-muted-foreground"><MessagesSquare size={18} aria-hidden="true" /> Study community</p>
-      <h1 className="font-serif text-balance text-3xl font-semibold sm:text-4xl">Learn together.</h1>
-      <p className="max-w-xl text-pretty text-sm leading-relaxed text-muted-foreground">Ask a schoolwork question, share a study tip, or help someone understand a topic. Everyone posts under a community alias.</p>
-      <p className="text-sm font-medium">Your alias: {member.alias}</p>
+    <header className="flex flex-col gap-4 rounded-3xl border border-primary/20 bg-accent px-5 py-6 text-accent-foreground sm:px-8 sm:py-8">
+      <div className="flex items-center gap-2.5 text-sm font-semibold"><span className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground"><MessagesSquare size={18} aria-hidden="true" /></span> Study community</div>
+      <div className="flex flex-col gap-2">
+        <h1 className="font-serif text-balance text-3xl font-semibold tracking-tight sm:text-5xl">Learn together.</h1>
+        <p className="max-w-lg text-pretty text-sm leading-relaxed sm:text-base">Ask a schoolwork question, share a study tip, or help someone understand a topic.</p>
+      </div>
+      <p className="self-start rounded-full border border-primary/20 bg-background px-3 py-1.5 text-sm text-foreground"><span className="text-muted-foreground">Posting as</span> <span className="font-semibold">{member.alias}</span></p>
     </header>
-    <nav aria-label="Community" className="flex flex-wrap gap-1 rounded-xl border border-border bg-background p-1">
-      {nav.map(link => <Link key={link.view} href={link.view === 'feed' ? base : `${base}?view=${link.view}`} aria-current={active === link.view ? 'page' : undefined} className={active === link.view ? 'rounded-lg bg-secondary px-3 py-2 text-sm font-semibold text-secondary-foreground' : 'rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground'}>{link.name}</Link>)}
+    <nav aria-label="Community" className="flex flex-wrap gap-1 rounded-2xl border border-border bg-card p-1.5 text-card-foreground">
+      {nav.map(link => <Link key={link.view} href={link.view === 'feed' ? base : `${base}?view=${link.view}`} aria-current={active === link.view ? 'page' : undefined} className={active === link.view ? 'rounded-xl bg-secondary px-3 py-2 text-sm font-semibold text-secondary-foreground' : 'rounded-xl px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground'}>{link.name}</Link>)}
     </nav>
     {message && <p role="status" className="rounded-lg border border-border bg-accent px-4 py-3 text-sm text-accent-foreground">{message} <Link className="underline underline-offset-4" href={`${base}?view=mine`}>Open My submissions</Link></p>}
     {active === 'feed' && <Discussion key={thread ?? 'feed'} member={member} thread={thread} retryAt={retryAt} onSubmitted={submitted} />}

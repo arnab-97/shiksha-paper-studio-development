@@ -5,6 +5,7 @@ import useSWR from 'swr'
 import { Button } from '@/components/ui/button'
 import { feedback, reportReasons, type Listing, type Member, type Review } from '@/lib/community/types'
 import { communityRequest } from './request'
+import { CommunityContent } from './content'
 
 const declineReasons = { privacy: 'Personal information', bullying: 'Respectful language needed', unsafe: 'Safety concern', off_topic: 'Not about schoolwork', clarity: 'Needs more detail' }
 
@@ -68,11 +69,11 @@ function Decision({ item, member, scope, onDecided }: { item: Review; member: Me
   return <article className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
     <h3 dir="auto" className="wrap-break-word font-semibold">{item.title ?? 'Discussion response'}</h3>
     {item.parentBody && <details className="text-sm"><summary>Published context</summary><p dir="auto" className="whitespace-pre-wrap wrap-break-word text-muted-foreground">{item.parentBody}</p></details>}
-    <p dir="auto" className="whitespace-pre-wrap wrap-break-word">{item.body ?? 'The retained text has expired.'}</p>
+    <CommunityContent item={item} role={member.role} />
     <p className="text-sm text-muted-foreground">{scope === 'queue' ? feedback[item.reason] ?? 'Check this submission before making a decision.' : reportReasons[item.reason as keyof typeof reportReasons]}</p>
     {item.own && <p className="text-sm">Another authorized staff member must handle your own submission.</p>}
     {!item.own && !done && (scope === 'queue' ? <>
-      <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} /> I checked that this is schoolwork, is safe and respectful, and does not identify or give private details about anyone.</label>
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} /> I checked the text and any attached image. They are safe, respectful schoolwork and do not identify anyone.</label>
       <label className="flex flex-wrap items-center gap-2 text-sm">Reason to request changes <select value={reason} onChange={event => setReason(event.target.value)} className="max-w-full rounded border border-input bg-background px-2 py-1 text-foreground"><option value="">Choose a reason</option>{Object.entries(declineReasons).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <div className="flex flex-wrap gap-2"><Button disabled={busy || !confirmed || !item.body} onClick={() => void decide('approve')}>Approve and publish</Button><Button variant="outline" disabled={busy || !reason} onClick={() => void decide('decline')}>Request changes</Button><Button variant="outline" disabled={busy} onClick={() => void decide('escalate')}>Escalate privately</Button></div>
     </> : scope === 'reports' ? <div className="flex flex-wrap gap-2"><Button variant="destructive" disabled={busy} onClick={() => void decide('remove')}>Remove content</Button><Button variant="outline" disabled={busy} onClick={() => void decide('escalate')}>Hide and escalate</Button><Button variant="ghost" disabled={busy} onClick={() => void decide('dismiss')}>Dismiss report</Button></div> : <div><Button disabled={busy} onClick={() => void decide('acknowledge')}>Acknowledge escalation</Button></div>)}

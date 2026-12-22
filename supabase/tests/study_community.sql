@@ -77,7 +77,8 @@ begin
   perform pg_temp.require(public.study_community_read('student',peer,'thread',post_id)->'target'->>'author_id' is null,'public response omits owner metadata');
   notice := (public.study_community_read('student',peer,'notices')->'rows'->0->>'id')::uuid;
   perform pg_temp.require(notice is not null and (public.study_community_read('teacher',teacher,'notices')->>'unread')::int = 1, 'one shared notice for students and educators');
-  perform pg_temp.require(public.study_community_receipt('student',peer,notice)->>'ok' = 'true' and (public.study_community_read('student',peer,'unread')->>'unread')::int = 0, 'read receipt changes only own count');
+  perform pg_temp.require(public.study_community_receipt('student',peer,notice)->>'ok' = 'true', 'read receipt saved');
+ perform pg_temp.require((public.study_community_read('student',peer,'unread')->>'unread')::int = 0, 'read receipt changes only own count');
   update public.students set is_active = true where id = inactive;
   perform pg_temp.require((public.study_community_read('student',inactive,'unread')->>'unread')::int = 0 and public.study_community_receipt('student',inactive,notice)->>'error' = 'not_found', 'late active member does not receive earlier notices');
   perform pg_temp.require(public.study_community_submit('student',student,gen_random_uuid(),post_id,null,null,'A comment',null,null)->>'error' = 'cooldown', 'comment shares posting cooldown');

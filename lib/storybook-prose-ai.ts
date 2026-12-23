@@ -7,9 +7,18 @@ import { protect, schoolRules } from './storybook-ai'
 import { countProseWords, defaultReadingLevel, proseBrief, proseRanges, type ProseBrief, type ProseInput } from './storybook-prose-format'
 import { formatProseDocument } from './storybook-prose-document'
 import { plainText } from './storybook-schema'
+import { StoryError } from './storybook-store'
 
 const safety = ['HARASSMENT', 'HATE_SPEECH', 'SEXUALLY_EXPLICIT', 'DANGEROUS_CONTENT'].map(category => ({ category: `HARM_CATEGORY_${category}`, threshold: 'BLOCK_LOW_AND_ABOVE' }))
-const planShape = z.discriminatedUnion('allowed', [z.strictObject({ allowed: z.literal(false) }), z.strictObject({ allowed: z.literal(true), brief: proseBrief })])
+const promptSafetyMessages = {
+  violence: 'The school safety check flagged graphic violence or harm to children. Edit your idea to keep it age-appropriate and try again.',
+  privacy: 'The school safety check flagged details that could identify a real person. Use fictional details and try again.',
+  other: 'The school safety check flagged your idea as unsuitable for students. Edit it to make it age-appropriate and try again.',
+}
+export class ProseIdeaBlocked extends StoryError {
+  constructor(reason: keyof typeof promptSafetyMessages) { super(promptSafetyMessages[reason], 422) }
+}
+const planShape = z.discriminatedUnion('allowed', [z.strictObject({ allowed: z.literal(false), reason: z.enum(['violence', 'privacy', 'other']).optional() }), z.strictObject({ allowed: z.literal(true), brief: proseBrief })])
 const reviewShape = z.strictObject({ allowed: z.boolean(), complete: z.boolean(), faithful: z.boolean(), corrections: z.array(z.string().trim().min(1).max(200)).max(5).optional() })
 const formatRanges = proseRanges.map(([min, max], index) => `${index}: ${min}–${max}`).join(', ')
 
@@ -19,7 +28,7 @@ function structured<T>(key: string, signal: AbortSignal, instruction: string, co
 
 export async function makeProseBrief(key: string, input: ProseInput, saved: string, signal: AbortSignal) {
   const plan = await structured(key, signal, [
-    'First screen the idea and any prior passage for personal or identifying student data (real full names in identifying context, addresses, contacts, usernames, URLs, or identifiable schools) and unsafe content. Ordinary fictional names, mild fantasy action, age-appropriate ghost stories and suspense are welcome. If disallowed return {"allowed":false}; do not rewrite the idea to get around safety.',
+    'First screen the idea and any prior passage for personal or identifying student data (real full names in identifying context, addresses, contacts, usernames, URLs, or identifiable schools) and unsafe content. Ordinary fictional names, mild fantasy action, age-appropriate ghost stories and suspense are welcome. If disallowed return {"allowed":false,"reason":"other"}. Use violence only for graphic violence or harm to children, privacy for identifying details, and other for any other safety block. Do not repeat the details or rewrite the idea to get around safety.',
     'Otherwise return {"allowed":true,"brief":{"language":"…","format":"…","tone":"…","pointOfView":"…","readingLevel":"…","range":0,"mustKeep":["…"],"exclusions":["…"],"beats":["…"]}}. Keep notes concise; use 1–7 beats or equivalent structure, up to 12 must-keep details and up to 8 exclusions. Preserve exact names/spellings, setting, requested ending, viewpoint, and exclusions. Format is free text and can combine genres and forms: short story, poems, diaries, comic scripts, or any school-safe mix.',
     'Settings explicitly supplied in overrides take priority; otherwise derive language, tone, difficulty, and length from the idea (and preserve the language and voice of a prior passage). Use defaults only when the idea gives no guidance. Invent missing details without flattening unusual voices into a moral lesson.',
     `For range use one index from this list of supported word ranges: ${formatRanges}. Prefer the nearest range that fits the student’s own request. Use the under-100 range for brief forms such as a haiku or a short stanza, unless an explicit length overrides it. Describe the format in English for the editor while keeping the creative work and its brief details in the requested language.`,
@@ -30,7 +39,7 @@ export async function makeProseBrief(key: string, input: ProseInput, saved: stri
     defaults: { language: 'language of the idea or prior writing', readingLevel: defaultReadingLevel, range: input.range },
     ...(saved ? { priorPassage: saved.slice(-5000) } : {}),
   }, planShape, 1_500, 13_000)
-  if (!plan.allowed) throw new StorybookGeminiError('refused', 'This idea needs a school-safe fictional version.', 422)
+  if (!plan.allowed) throw new ProseIdeaBlocked(plan.reason ?? 'other')
   const brief = { ...plan.brief, ...(input.language ? { language: input.language } : {}), ...(input.tone ? { tone: input.tone } : {}), ...(input.readingLevel ? { readingLevel: input.readingLevel } : {}), ...(input.lengthExplicit === false ? {} : { range: input.range }) }
   protect(JSON.stringify(brief))
   return brief

@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import useSWR, { useSWRConfig } from 'swr'
 import { Button } from '@/components/ui/button'
-import { feedback, reportReasons, type Listing, type Member, type Report, type ReviewItem } from '@/lib/community/types'
+import { communityDisplayName, feedback, reportReasons, type Listing, type Member, type Report, type ReviewItem } from '@/lib/community/types'
 import { communityRequest } from './request'
 import { CommunityContent } from './content'
 
@@ -53,6 +53,7 @@ function ReviewCard({ item, member, decided }: { item: ReviewItem; member: Membe
   }
   return <article className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
     <h3 dir="auto" className="wrap-break-word font-semibold">{item.title ?? (item.depth === 2 ? 'Flagged reply' : item.depth === 1 ? 'Flagged comment' : 'Flagged post')}</h3>
+    <p className="wrap-break-word text-sm text-muted-foreground">By <bdi>{communityDisplayName(item)}</bdi></p>
     {item.parentBody && <details className="text-sm text-muted-foreground"><summary className="cursor-pointer">Discussion context</summary><p dir="auto" className="whitespace-pre-wrap wrap-break-word">{item.parentBody}</p></details>}
     <CommunityContent item={item} role={member.role} />
     <p className="text-sm text-muted-foreground">{feedback[item.reason] ?? 'Review the submission before deciding.'}</p>
@@ -100,6 +101,7 @@ function ReportedItem({ item, member, scope, onDecided }: { item: Report; member
 
   return <article className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
     <h3 dir="auto" className="wrap-break-word font-semibold">{item.title ?? 'Discussion response'}</h3>
+    <p className="wrap-break-word text-sm text-muted-foreground">Reported content by <bdi>{communityDisplayName(item)}</bdi></p>
     <CommunityContent item={item} role={member.role} />
     <p className="text-sm text-muted-foreground">{reportReasons[item.reason]}</p>
     {item.own && <p className="text-sm">Another authorized staff member must handle this report.</p>}

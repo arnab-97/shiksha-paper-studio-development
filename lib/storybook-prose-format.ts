@@ -29,7 +29,7 @@ export const proseBrief = z.strictObject({
   beats: z.array(briefLine).min(1).max(7),
 })
 export type ProseBrief = z.infer<typeof proseBrief>
-export const proseReasons = ['credits', 'provider-limit', 'paused', 'short', 'empty', 'safety', 'unavailable', 'unfinished'] as const
+export const proseReasons = ['credits', 'provider-limit', 'paused', 'short', 'empty', 'safety', 'timeout', 'unavailable', 'unfinished'] as const
 export type ProseInput = z.infer<typeof proseInput>
 export type ProseReason = typeof proseReasons[number]
 export type ProseDraft = {
@@ -41,7 +41,7 @@ export type ProseDraft = {
   state: 'writing' | 'paused' | 'ready' | 'added'
   reason: ProseReason | null
 }
-export type ProseEvent = { draft: ProseDraft } | { preview: string } | { phase: 'preparing' | 'writing' | 'checking' } | { error: string }
+export type ProseEvent = { draft: ProseDraft; feedback?: string } | { preview: string } | { phase: 'preparing' | 'writing' | 'checking' } | { error: string }
 
 export function countProseWords(text: string) {
   let count = 0

@@ -26,7 +26,7 @@ export async function verifyGeminiKey(apiKey: string) {
   throw new GeminiRequestError('Could not reach Gemini to verify this key. Please try again.', 502)
 }
 
-type StorybookFailure = 'unavailable' | 'model-capacity' | 'temporary-quota' | 'daily-quota' | 'truncated' | 'invalid' | 'refused' | 'configuration' | 'unknown'
+type StorybookFailure = 'unavailable' | 'model-capacity' | 'temporary-quota' | 'daily-quota' | 'truncated' | 'invalid' | 'refused' | 'configuration' | 'timeout' | 'unknown'
 export class StorybookGeminiError extends GeminiRequestError {
   constructor(readonly kind: StorybookFailure, message: string, status: number, readonly retryAfterMs?: number) {
     super(message, status, kind !== 'unknown')
@@ -106,6 +106,7 @@ export async function generateGeminiStructuredReply<T>(request: GeminiRequest, v
       throw new StorybookGeminiError('invalid', 'The AI reply did not match the requested format.', 502)
     } catch (error) {
       if (!(error instanceof StorybookGeminiError)) {
+        if (error instanceof Error && error.name === 'TimeoutError') throw new StorybookGeminiError('timeout', 'The AI service took too long to respond.', 504)
         if (error instanceof GeminiRequestError && error.unusable) throw new StorybookGeminiError('invalid', 'The AI service returned no usable text.', 502)
         throw new StorybookGeminiError('unknown', 'The AI service did not confirm the outcome. This request won’t be sent again automatically.', 502)
       }

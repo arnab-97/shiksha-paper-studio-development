@@ -1,7 +1,7 @@
 "use client"
 
-import { useEffect, useId, useRef, useState } from 'react'
-import { Feather, Sparkles, X } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Feather, LoaderCircle, Sparkles, X } from 'lucide-react'
 import { defaultReadingLevel, proseInput, proseRangeLabel, proseRanges, readingLevels, type ProseInput } from '@/lib/storybook-prose-format'
 
 export class StudioRequestError extends Error { constructor(message: string, readonly status: number) { super(message) } }
@@ -34,17 +34,20 @@ const ideaStarters = [
   { label: 'Surprise me', ideas: ['A cloud delivers a letter to the wrong mountain.', 'A quiet goalkeeper discovers the football can talk.', 'Write a poem from a library book that wants to be read.'] },
 ]
 
-export function StoryComposer({ input, onChange, onWrite, onManual, disabled, credits }: {
-  input: ProseInput; onChange: (input: Partial<ProseInput>) => void; onWrite: () => void; onManual?: () => void; disabled?: boolean; credits: number | null
+export function StoryComposer({ input, onChange, onWrite, onManual, disabled, pending = false, feedback, credits }: {
+  input: ProseInput; onChange: (input: Partial<ProseInput>) => void; onWrite: () => void; onManual?: () => void; disabled?: boolean; pending?: boolean; feedback?: ReactNode; credits: number | null
 }) {
+  const hint = useId()
   const ideaRef = useRef<HTMLTextAreaElement>(null)
   const [starter, setStarter] = useState('')
-  return <form className="story-composer story-fields" onSubmit={event => { event.preventDefault(); onWrite() }}>
+  const blocked = disabled || pending
+  return <form className="story-composer story-fields" onSubmit={event => { event.preventDefault(); if (!blocked) onWrite() }}>
     <label className="story-field story-composer-prompt"><span className="font-serif">What story do you want to tell?</span>
-      <textarea ref={ideaRef} dir="auto" rows={3} maxLength={1500} required disabled={disabled} value={input.idea} onChange={event => onChange({ idea: event.target.value })} placeholder="A word, a character, or a whole adventure…" />
+      <textarea ref={ideaRef} dir="auto" rows={3} maxLength={1500} required disabled={disabled} readOnly={pending} aria-describedby={hint} value={input.idea} onChange={event => onChange({ idea: event.target.value })} placeholder="A word, a character, or a whole adventure…" />
     </label>
+    <p id={hint} className="story-muted">AI checks stories for student safety. Keep your idea age-appropriate and leave out graphic violence, harm to children, and real personal details.</p>
     <div className="story-actions story-starters" role="group" aria-label="Idea starters">
-      {ideaStarters.map(({ label, ideas }) => <button className="portal-button portal-button-secondary" type="button" key={label} disabled={disabled} onClick={() => {
+      {ideaStarters.map(({ label, ideas }) => <button className="portal-button portal-button-secondary" type="button" key={label} disabled={blocked} onClick={() => {
         const choices = ideas.filter(idea => idea !== input.idea && ` ${idea}` !== starter)
         const idea = (choices.length ? choices : ideas)[Math.floor(Math.random() * (choices.length || ideas.length))]
         const current = input.idea.trimEnd()
@@ -56,19 +59,24 @@ export function StoryComposer({ input, onChange, onWrite, onManual, disabled, cr
     <details className="story-prose-options">
       <summary>Story settings</summary>
       <div className="story-field-grid">
-        <label className="story-field">Length<select disabled={disabled} value={input.lengthExplicit === false ? 'auto' : input.range} onChange={event => onChange(event.target.value === 'auto' ? { range: 0, lengthExplicit: false } : { range: Number(event.target.value), lengthExplicit: true })}>
+        <label className="story-field">Length<select disabled={blocked} value={input.lengthExplicit === false ? 'auto' : input.range} onChange={event => onChange(event.target.value === 'auto' ? { range: 0, lengthExplicit: false } : { range: Number(event.target.value), lengthExplicit: true })}>
           <option value="auto">From idea (default: short)</option>{proseRanges.map((range, index) => <option value={index} key={range[0]}>{proseRangeLabel(range)}</option>)}
         </select></label>
-        <label className="story-field">Reading level<select disabled={disabled} value={input.readingLevel ?? ''} onChange={event => onChange({ readingLevel: readingLevels.find(level => level === event.target.value) })}>
+        <label className="story-field">Reading level<select disabled={blocked} value={input.readingLevel ?? ''} onChange={event => onChange({ readingLevel: readingLevels.find(level => level === event.target.value) })}>
           <option value="">From idea (default: {defaultReadingLevel.toLowerCase()})</option>{readingLevels.map(level => <option key={level}>{level}</option>)}
         </select></label>
-        <label className="story-field">Language<input disabled={disabled} maxLength={55} value={input.language} placeholder="Same as your idea" onChange={event => onChange({ language: event.target.value })} /></label>
-        <label className="story-field">Tone<input disabled={disabled} maxLength={70} value={input.tone} placeholder="For example, funny and mysterious" onChange={event => onChange({ tone: event.target.value })} /></label>
+        <label className="story-field">Language<input disabled={blocked} maxLength={55} value={input.language} placeholder="Same as your idea" onChange={event => onChange({ language: event.target.value })} /></label>
+        <label className="story-field">Tone<input disabled={blocked} maxLength={70} value={input.tone} placeholder="For example, funny and mysterious" onChange={event => onChange({ tone: event.target.value })} /></label>
       </div>
     </details>
+    {feedback}
     <div className="story-actions story-composer-actions">
-      <button type="submit" className="portal-button story-primary" disabled={disabled || credits === 0 || !proseInput.safeParse(input).success}><Sparkles size={17} aria-hidden="true" /> Write my story</button>
-      {onManual && <button type="button" className="portal-button portal-button-secondary" disabled={disabled} onClick={onManual}><Feather size={17} aria-hidden="true" /> Write it myself</button>}
+      <button type="submit" className="portal-button story-primary" disabled={blocked || credits === 0 || !proseInput.safeParse(input).success}>
+        {pending ? <LoaderCircle size={17} aria-hidden="true" className="motion-safe:animate-spin" /> : <Sparkles size={17} aria-hidden="true" />}
+        {pending ? 'Writing your story…' : 'Write my story'}
+      </button>
+      <span role="status" className="sr-only">{pending ? 'Writing your story…' : ''}</span>
+      {onManual && <button type="button" className="portal-button portal-button-secondary" disabled={blocked} onClick={onManual}><Feather size={17} aria-hidden="true" /> Write it myself</button>}
     </div>
     <p className="story-cost">{credits === 0 ? 'No text credits left today. Credits reset at midnight India time.' : `1 text credit when story text is saved${credits === null ? '' : ` · ${credits} left`}`}</p>
   </form>

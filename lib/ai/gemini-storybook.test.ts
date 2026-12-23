@@ -23,7 +23,7 @@ for (const [kind, response] of [
 
 test('unconfirmed timeout does not resend', async context => {
   const fetch = context.mock.method(globalThis, 'fetch', async () => { throw new DOMException('Timed out', 'TimeoutError') })
-  await assert.rejects(run(), type('unknown'))
+  await assert.rejects(run(), error => type('timeout')(error) && (error as StorybookGeminiError).status === 504)
   assert.equal(fetch.mock.callCount(), 1)
 })
 

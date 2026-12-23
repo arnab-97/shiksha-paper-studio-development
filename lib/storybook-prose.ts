@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { StorybookGeminiError } from './ai/gemini'
 import { resolveStudentGeminiKey } from './ai/student-gemini'
 import { check, protect } from './storybook-ai'
-import { makeProseBrief, reviewProse, streamStoryProse } from './storybook-prose-ai'
+import { makeProseBrief, ProseIdeaBlocked, reviewProse, streamStoryProse } from './storybook-prose-ai'
 import { countProseWords, proseBrief, proseInput, proseReasons, storyProsePages, type ProseBrief, type ProseDraft, type ProseEvent, type ProseInput, type ProseReason } from './storybook-prose-format'
 import { writeCheckedProse } from './storybook-prose-generation'
 import { MAX_PAGES, pagesSchema, type StoryBook, uuid } from './storybook-schema'
@@ -52,19 +52,38 @@ export async function proseStatus(book: string, student: string) {
   return job ? asDraft(job) : null
 }
 
+export function logProseFailure(stage: string, error: unknown) {
+  const code = error && typeof error === 'object' && 'code' in error ? error.code : null
+  console.error('[storybook-prose] Unexpected failure', {
+    stage,
+    kind: error instanceof StorybookGeminiError ? error.kind : error instanceof TypeError ? 'TypeError' : 'unexpected',
+    code: typeof code === 'string' && /^(?:PGRST\d{3}|[0-9][A-Z0-9]{4})$/.test(code) ? code : undefined,
+  })
+}
+
 function providerReason(error: unknown): ProseReason {
   if (error instanceof StoryError && error.status === 422) return 'safety'
+  if (error instanceof Error && error.name === 'TimeoutError') return 'timeout'
   if (error instanceof StorybookGeminiError) {
     if (['temporary-quota', 'daily-quota', 'model-capacity'].includes(error.kind)) return 'provider-limit'
     if (['configuration', 'unavailable'].includes(error.kind)) return 'unavailable'
     if (error.kind === 'refused') return 'safety'
+    if (error.kind === 'timeout') return 'timeout'
   }
-  return 'paused'
+  if (error instanceof Error && error.name === 'AbortError') return 'paused'
+  logProseFailure('generation or review', error)
+  return 'unavailable'
 }
 
 export async function beginProse(book: StoryBook, student: StoryStudent, input: ProseInput | null, request: string | null, signal: AbortSignal) {
   if (book.mode !== 'guided') throw notFound()
-  if (input) protect([input.idea, input.language, input.tone, input.readingLevel].join('\n'))
+  if (input) {
+    try { protect([input.idea, input.language, input.tone, input.readingLevel].join('\n')) }
+    catch (error) {
+      if (error instanceof StoryError && error.status === 422) throw new StoryError('The school safety check flagged a link, contact detail, or another restricted character. Remove it and try again.', 422)
+      throw error
+    }
+  }
   const key = await resolveStudentGeminiKey(bookDb(), student.owner_id)
   if (!key) throw new StoryError('AI is not configured. No text credit was used. You can keep writing by hand.', 503)
   const run = crypto.randomUUID()
@@ -80,7 +99,8 @@ export async function beginProse(book: StoryBook, student: StoryStudent, input: 
 
   const cancel = new AbortController()
   const deadline = Date.now() + 105_000
-  const streamSignal = AbortSignal.any([signal, cancel.signal, AbortSignal.timeout(105_000)])
+  const timeLimit = AbortSignal.timeout(105_000)
+  const streamSignal = AbortSignal.any([signal, cancel.signal, timeLimit])
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const encoder = new TextEncoder()
@@ -90,11 +110,11 @@ export async function beginProse(book: StoryBook, student: StoryStudent, input: 
       }
       const active = job!
       let committed = active.result.text
-      async function persist(text: string, state: ProseJob['state'], reason: ProseReason | null = null) {
+      async function persist(text: string, state: ProseJob['state'], reason: ProseReason | null = null, feedback?: string) {
         const complete = state === 'done' && reason === null
         if (!(await saveProse(active, book.id, student.id, text, state, complete, reason))) throw new Error('The draft is no longer available.')
         committed = text
-        emit({ draft: asDraft({ ...active, state, result: { ...active.result, text, complete, reason } }) })
+        emit({ draft: asDraft({ ...active, state, result: { ...active.result, text, complete, reason } }), feedback })
       }
       const settings = active.payload.input
       try {
@@ -113,11 +133,16 @@ export async function beginProse(book: StoryBook, student: StoryStudent, input: 
               phase: phase => emit({ phase }),
               classify: providerReason,
             })
-          } catch (error) { return { text: committed, reason: providerReason(error) } }
+          } catch (error) {
+            return { text: committed, reason: providerReason(error), feedback: error instanceof ProseIdeaBlocked ? error.message : undefined }
+          }
         })()
-        await persist(result.text, result.text ? 'done' : 'failed', result.reason)
-      } catch {
-        emit({ error: 'The draft could not save its latest text. Reopen it to continue from the last saved part.' })
+        await persist(result.text, result.text ? 'done' : 'failed', result.reason && result.reason !== 'safety' && timeLimit.aborted ? 'timeout' : result.reason, 'feedback' in result ? result.feedback : undefined)
+      } catch (error) {
+        logProseFailure('save or stream', error)
+        try { await saveProse(active, book.id, student.id, committed, committed ? 'done' : 'failed', false, 'unavailable') }
+        catch (recoveryError) { logProseFailure('save recovery', recoveryError) }
+        emit({ error: 'The draft could not save its latest text. Your idea is still here. Try again or continue from the last saved part.' })
       } finally { if (!cancel.signal.aborted) controller.close() }
     },
     cancel() { cancel.abort() },

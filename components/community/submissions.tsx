@@ -4,7 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import useSWR from 'swr'
 import { Button } from '@/components/ui/button'
-import { feedback, type Listing, type Member, type OnSubmitted, type Submission } from '@/lib/community/types'
+import { communityDisplayName, feedback, type Listing, type Member, type OnSubmitted, type Submission } from '@/lib/community/types'
 import { DeleteCommunityPost } from './delete-post'
 import { Composer } from './composer'
 import { CommunityContent } from './content'
@@ -26,6 +26,7 @@ export function Submissions({ member, retryAt, onSubmitted }: { member: Member; 
     {data && !data.rows.length && <p className="rounded-xl border border-dashed border-border p-5 text-muted-foreground">Your published posts and replies will appear here.</p>}
     {!error && data?.rows.slice(0, 20).map(item => <article key={item.id} className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-2"><h3 dir="auto" className="min-w-0 wrap-break-word font-semibold">{item.title ?? (item.depth === 2 ? 'Reply' : item.depth === 1 ? 'Comment' : 'Post')}</h3><span className="rounded-md bg-muted px-2 py-1 text-sm text-muted-foreground">{statuses[item.status]}</span></div>
+      <p className="wrap-break-word text-sm text-muted-foreground">By <bdi>{communityDisplayName(item)}</bdi></p>
       {item.body && <CommunityContent item={item} role={member.role} />}
       {item.reason && <p className="text-sm text-muted-foreground">{feedback[item.reason]}</p>}
       {item.threadId && <Link href={`${communityPath(member.role)}?thread=${item.threadId}`} className="self-start text-sm font-medium underline underline-offset-4">Open published discussion</Link>}

@@ -4,7 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { Bell, ClipboardCheck, Flag, MessageCircle, MessagesSquare, NotebookPen, ShieldCheck } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { communityName, type Member, type OnSubmitted } from '@/lib/community/types'
+import { communityDisplayName, communityName, type Member, type OnSubmitted } from '@/lib/community/types'
 import { CommunityInbox } from './notices'
 import { CommunityModeration, TeacherReviewQueue } from './moderation'
 import { Discussion } from './discussion'
@@ -38,7 +38,8 @@ export function StudyCommunity({ member, thread, view }: { member: Member; threa
         <p className="max-w-md text-pretty text-base leading-relaxed">Ask a question, swap study tips, or help someone understand a topic.</p>
       </div>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-lg border border-primary/20 bg-background px-3 py-2 text-sm text-foreground sm:max-w-56">
-        <p className="min-w-0 wrap-break-word text-muted-foreground">Posting as <strong className="text-foreground">{member.alias}</strong></p>
+        <p className="min-w-0 wrap-break-word text-muted-foreground">Posting as <bdi className="font-semibold text-foreground">{communityDisplayName(member)}</bdi></p>
+        <span className="font-medium">{member.role === 'teacher' ? 'Teacher' : 'Student'}</span>
       </div>
     </header>
     <nav aria-label={communityName} className="flex flex-wrap gap-1 border-b border-border pb-2">

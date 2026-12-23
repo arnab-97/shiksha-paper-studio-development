@@ -7,7 +7,7 @@ import { ArrowLeft, Flag, Heart, MessageCircle, MessagesSquare, Plus, UserRound 
 import { CommunityContent } from './content'
 import useSWR from 'swr'
 import { Button } from '@/components/ui/button'
-import { reportReasons, type Listing, type Member, type OnSubmitted, type Post } from '@/lib/community/types'
+import { communityDisplayName, reportReasons, type Listing, type Member, type OnSubmitted, type Post } from '@/lib/community/types'
 import { DeleteCommunityPost } from './delete-post'
 import { communityPath, communityRequest } from './request'
 import { Composer } from './composer'
@@ -103,7 +103,7 @@ function PostCard({ post, member, feed, changed, deleted, children }: { post: Po
   return <article className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-sm sm:p-5">
     <div className="flex items-center gap-3 text-sm text-muted-foreground">
       <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground"><UserRound size={17} aria-hidden="true" /></span>
-      <div className="flex min-w-0 flex-col gap-0.5"><span className="wrap-break-word font-semibold text-card-foreground">{post.alias}</span><time dateTime={post.publishedAt}>{date.format(new Date(post.publishedAt))}</time></div>
+      <div className="flex min-w-0 flex-col gap-0.5"><bdi className="wrap-break-word font-semibold text-card-foreground">{communityDisplayName(post)}</bdi><time dateTime={post.publishedAt}>{date.format(new Date(post.publishedAt))}</time></div>
     </div>
     {post.depth === 0 && <>
       <div className="flex flex-wrap gap-2 text-sm font-medium"><span className="rounded-md bg-accent px-2 py-0.5 text-accent-foreground">{post.kind}</span><span className="rounded-md border border-border px-2 py-0.5 text-muted-foreground">{post.subject}</span></div>

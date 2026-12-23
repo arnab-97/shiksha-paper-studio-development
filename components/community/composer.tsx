@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { ImagePlus, LockKeyhole, Send, Sparkles, X } from 'lucide-react'
 import useSWR from 'swr'
 import { Button } from '@/components/ui/button'
-import { communityImageLimit, postKinds, subjects, type Draft, type Member, type Submission } from '@/lib/community/types'
+import { communityImageLimit, postKinds, subjects, type Draft, type Member, type OnSubmitted, type Submission, type SubmissionResult } from '@/lib/community/types'
 import type { StoryDocument } from '@/lib/storybook-schema'
 import { communityRequest, RequestError } from './request'
 import { CommunityEditor } from './rich-editor'
@@ -30,7 +30,7 @@ function encodeFile(file: File): Promise<string> {
 
 export function Composer({ member, retryAt, target, edit, onSubmitted, onClose }: {
   member: Member; retryAt: string | null; target?: { id: string; depth: number }; edit?: Submission;
-  onSubmitted: (retry: string, label: string) => void; onClose?: () => void;
+  onSubmitted: OnSubmitted; onClose?: () => void;
 }) {
   const formId = useId()
   const contextId = edit?.id ?? target?.id
@@ -101,7 +101,7 @@ export function Composer({ member, retryAt, target, edit, onSubmitted, onClose }
     setState('submitting'); setError(''); setNotice('')
     const requestId = requestKey.current ??= crypto.randomUUID()
     try {
-      const result = await communityRequest<{ retryAt: string }>(member.role, 'submit', {
+      const result = await communityRequest<SubmissionResult>(member.role, 'submit', {
         requestId, body: values.body, document: values.document,
         ...(isPost ? { title: values.title, kind: values.kind, subject: values.subject } : {}),
         ...(edit ? { edit: edit.id } : target ? { target: target.id } : {}),
@@ -110,7 +110,7 @@ export function Composer({ member, retryAt, target, edit, onSubmitted, onClose }
       void updateDraft({ draft: null }, { revalidate: false })
       resetEditor(emptyDraft)
       changeImage(null)
-      onSubmitted(result.retryAt, description)
+      onSubmitted(result, description)
     } catch (cause) {
       if (cause instanceof RequestError && cause.retryAt) { setLocalRetry(cause.retryAt); setTime(Date.now()) }
       setError(cause instanceof Error ? cause.message : 'Could not publish this item.')
@@ -185,7 +185,7 @@ export function Composer({ member, retryAt, target, edit, onSubmitted, onClose }
     {notice && <p role="status" className="text-sm">{notice}</p>}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-      <Button type="submit" disabled={wait || state !== 'idle' || values.body.length > 2500}><Send data-icon="inline-start" aria-hidden="true" />{state === 'submitting' ? 'Publishing…' : `Publish ${description.toLowerCase()}`}</Button>
+      <Button type="submit" disabled={wait || state !== 'idle' || values.body.length > 2500}><Send data-icon="inline-start" aria-hidden="true" />{state === 'submitting' ? 'Submitting…' : `Submit ${description.toLowerCase()}`}</Button>
       <Button type="button" variant="outline" disabled={state !== 'idle'} onClick={() => void save()}><LockKeyhole data-icon="inline-start" aria-hidden="true" /> Save draft</Button>
       {saved?.draft && <Button type="button" variant="ghost" disabled={state !== 'idle'} onClick={() => { if (saved.draft) { resetEditor(saved.draft); setNotice('Saved draft restored.') } }}>Restore draft</Button>}
     </div>

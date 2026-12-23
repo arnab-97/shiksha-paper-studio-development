@@ -2,11 +2,11 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { Bell, Flag, MessageCircle, MessagesSquare, NotebookPen, ShieldCheck } from 'lucide-react'
+import { Bell, ClipboardCheck, Flag, MessageCircle, MessagesSquare, NotebookPen, ShieldCheck } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { communityName, type Member } from '@/lib/community/types'
+import { communityName, type Member, type OnSubmitted } from '@/lib/community/types'
 import { CommunityInbox } from './notices'
-import { CommunityModeration } from './moderation'
+import { CommunityModeration, TeacherReviewQueue } from './moderation'
 import { Discussion } from './discussion'
 import { Submissions } from './submissions'
 import { communityPath } from './request'
@@ -18,12 +18,17 @@ export function StudyCommunity({ member, thread, view }: { member: Member; threa
     { name: 'Discussions', view: 'feed', icon: MessageCircle },
     { name: 'My activity', view: 'mine', icon: NotebookPen },
     ...(member.role === 'teacher' ? [{ name: 'Inbox', view: 'inbox', icon: Bell }] : []),
-    ...(member.moderator ? [{ name: 'Reports', view: 'reports', icon: Flag }] : []),
+    ...(member.moderator ? [{ name: 'Review queue', view: 'queue', icon: ClipboardCheck }, { name: 'Reports', view: 'reports', icon: Flag }] : []),
     ...(member.safeguarding ? [{ name: 'Safeguarding', view: 'safeguarding', icon: ShieldCheck }] : []),
   ]
   const active = thread ? 'feed' : nav.find(link => link.view === view)?.view ?? 'feed'
   const base = communityPath(member.role)
-  function submitted(value: string, label: string) { setRetryAt(value); setMessage(`${label} published.`) }
+  const submitted: OnSubmitted = (result, label) => {
+    setRetryAt(result.retryAt)
+    setMessage(result.status === 'published' ? `${label} published.` : result.status === 'checking'
+      ? `${label} submitted for AI review. Check My activity for updates.`
+      : `${label} is private. Check My activity for its current status.`)
+  }
 
   return <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-4 sm:gap-6">
     <header className="flex flex-col gap-4 rounded-2xl border border-primary/25 bg-accent px-4 py-5 text-accent-foreground sm:flex-row sm:items-end sm:justify-between sm:gap-6 sm:p-8">
@@ -33,7 +38,7 @@ export function StudyCommunity({ member, thread, view }: { member: Member; threa
         <p className="max-w-md text-pretty text-base leading-relaxed">Ask a question, swap study tips, or help someone understand a topic.</p>
       </div>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-lg border border-primary/20 bg-background px-3 py-2 text-sm text-foreground sm:max-w-56">
-        <span className="text-muted-foreground">Posting as</span><span className="min-w-0 wrap-break-word font-semibold">{member.alias}</span>
+        <p className="min-w-0 wrap-break-word text-muted-foreground">Posting as <strong className="text-foreground">{member.alias}</strong></p>
       </div>
     </header>
     <nav aria-label={communityName} className="flex flex-wrap gap-1 border-b border-border pb-2">
@@ -43,6 +48,7 @@ export function StudyCommunity({ member, thread, view }: { member: Member; threa
     {active === 'feed' && <Discussion key={thread ?? 'feed'} member={member} thread={thread} retryAt={retryAt} onSubmitted={submitted} />}
     {active === 'mine' && <Submissions member={member} retryAt={retryAt} onSubmitted={submitted} />}
     {active === 'inbox' && <CommunityInbox member={member} />}
+    {active === 'queue' && <TeacherReviewQueue member={member} />}
     {(active === 'reports' || active === 'safeguarding') && <CommunityModeration key={active} member={member} scope={active} />}
   </div>
 }

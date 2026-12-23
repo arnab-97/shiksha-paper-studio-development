@@ -12,8 +12,11 @@ export type Role = 'student' | 'teacher'
 export type Member = { cacheKey: string; alias: string; role: Role; moderator: boolean; safeguarding: boolean; retryAt: string | null }
 export type Post = Presentation & {
   id: string; depth: 0 | 1 | 2; title: string | null; body: string; subject: Subject | null; kind: PostKind | null;
-  alias: string; role: Role; publishedAt: string; likes: number; liked: boolean; responses: number
+  alias: string; role: Role; own: boolean; publishedAt: string; likes: number; liked: boolean; responses: number
 }
+export type SubmissionResult = { itemId: string; retryAt: string; status: Submission['status'] }
+export type OnSubmitted = (result: SubmissionResult, label: string) => void
+export type ReviewItem = Presentation & { revisionId: string; title: string | null; body: string; reason: string; own: boolean; depth: 0 | 1 | 2; parentBody: string | null }
 export type Submission = Presentation & {
   id: string; depth: 0 | 1 | 2; title: string | null; body: string | null; subject: Subject | null; kind: PostKind | null;
   status: 'checking' | 'review' | 'changes' | 'published' | 'removed'; reason: string | null; editable: boolean; threadId: string | null; createdAt: string
@@ -32,8 +35,8 @@ export const feedback: Record<string, string> = {
   unsafe: 'A safety concern was identified. Ask a trusted adult if you need help.',
   off_topic: 'Keep your submission about schoolwork or how to study.',
   clarity: 'Add enough detail for others to understand the study question or idea.',
-  uncertain: 'Edit this draft before publishing.',
-  ai_unavailable: 'Edit this draft before publishing.',
+  uncertain: 'The AI could not confidently assess this submission.',
+  ai_unavailable: 'The AI check could not finish. Nothing was published. Try submitting again later.',
   unavailable: 'The author or the discussion is no longer available.',
   review_expired: 'The review window ended and the original text was removed.',
   removed: 'This was taken out of the community.',

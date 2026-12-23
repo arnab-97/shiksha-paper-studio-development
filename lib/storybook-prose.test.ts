@@ -123,6 +123,21 @@ test('tries one repair for a short response without marking the first attempt re
   assert.deepEqual(result, { text: prose, reason: null })
 })
 
+test('passes specific, checked corrections to the story repair', async () => {
+  const correction = 'Have Mrrp return the recorder before leaving.'
+  const draft = 'Mrrp listened but kept the recorder.'
+  const result = await writeCheckedProse({ ...defaults, deadline: Date.now() + 100_000,
+    protect: text => { if (text === 'blocked note') throw new Error('unsafe') },
+    review: async text => text === draft ? { ...checked, faithful: false, corrections: ['blocked note', correction] } : checked,
+    write: async (_saved, repair, append, corrections) => {
+      assert.deepEqual(corrections, repair ? [correction] : [])
+      await append(repair ? prose : draft)
+      return 'stop'
+    },
+  })
+  assert.deepEqual(result, { text: prose, reason: null })
+})
+
 test('keeps only reviewed checkpoints when a connection drops or safety filters trigger', async () => {
   const story = Array.from({ length: 27 }, () => 'Mrrp followed the echo and stopped to listen for it.').join(' ')
   const events: string[] = []

@@ -12,6 +12,7 @@ import { ParseTextbookButton } from './parse-textbook-button'
 import { RecordDeleteButton } from './record-delete-button'
 import { AiConnectionCheck } from './ai-connection-check'
 import { GeminiKeySettings } from './gemini-key-settings'
+import { CommunityReviewSettings } from '@/components/community/review-settings'
 import { AssessmentManagement } from './assessment-management'
 import { SharedResourcesManager, type SharedResource } from './shared-resources-manager'
 import { StorybookModeration } from './storybook-moderation'
@@ -80,7 +81,7 @@ export function EducatorWorkspace({ community, email, papers, papersCount, paper
   return <><EducatorShell email={email} active={active} community={community}>
       <div className="page-content">
         <div className="welcome-row"><div><div className="eyebrow">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: workspaceTimeZone }).toUpperCase()}</div><h1 className="font-serif text-balance">{active === 'Overview' ? 'Educator workspace' : active}</h1><p className="welcome-subtitle">{active === 'Overview' ? 'Manage your papers, class materials and assessments.' : sectionDescription(active)}</p></div>{active === 'Overview' && <button className="primary-button create-button" onClick={() => setModalOpen(true)}><Plus size={17} /> Create a paper</button>}</div>
-        {active === 'AI settings' && <GeminiKeySettings />}
+        {active === 'AI settings' && <>{community && <CommunityReviewSettings />}<GeminiKeySettings /></>}
         {active === 'Overview' ? <>
           <div className="stat-grid">{counts.map(item => <article className="stat-card" key={item.label}><div className={`stat-icon ${item.tone}`}><item.icon size={18} strokeWidth={1.8} /></div><p>{item.label}</p><div className="stat-bottom"><strong>{item.value}</strong><span>{item.detail}</span></div></article>)}</div>
           <section className="paper-section"><div className="section-heading"><div><h2>Recent papers</h2><p>Your latest drafts and assessments</p></div><Link className="text-button" href={sectionHref('Question papers')}>View all papers <ArrowIcon /></Link></div>

@@ -1,0 +1,41 @@
+'use client'
+
+import { useState } from 'react'
+import Link from 'next/link'
+import useSWR from 'swr'
+import { ShieldCheck } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { communityRequest, RequestError } from './request'
+
+export function CommunityReviewSettings() {
+  const { data, error, mutate } = useSWR('educator/community/review-settings', () => communityRequest<{ enabled: boolean }>('teacher', 'review-settings'), { shouldRetryOnError: false })
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const readOnly = error instanceof RequestError && error.status === 403
+
+  async function toggle() {
+    if (!data || error || saving) return
+    if (!data.enabled && !window.confirm('Enable AI review for Study Circle? Confirm that your school has approved AI screening of student submissions.')) return
+    setSaving(true)
+    setSaveError('')
+    try {
+      const saved = await communityRequest<{ enabled: boolean }>('teacher', 'review-settings', { enabled: !data.enabled })
+      await mutate(saved, { revalidate: false })
+    } catch (cause) {
+      setSaveError(cause instanceof Error ? cause.message : 'Could not save the review setting.')
+    } finally { setSaving(false) }
+  }
+
+  return <section aria-labelledby="community-review-heading" className="paper-section rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-6">
+    <div className="flex flex-col gap-3">
+      <h2 id="community-review-heading" className="flex items-center gap-2 text-xl font-semibold"><ShieldCheck size={20} aria-hidden="true" /> Study Circle AI Review System</h2>
+      <p id="community-review-description" className="max-w-prose text-sm text-muted-foreground">When enabled, AI screens new posts, comments, and replies before they appear. Only flagged items go to the teacher queue. When disabled, new submissions publish directly after basic privacy checks.</p>
+      {readOnly ? <p className="text-sm text-muted-foreground">Only verified teacher moderators can change this setting or access the queue.</p> : error ? <p role="alert" className="text-sm text-destructive">{error.message}</p> : !data ? <p role="status" className="text-sm text-muted-foreground">Loading review setting…</p> : <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" variant={data.enabled ? 'default' : 'outline'} aria-describedby="community-review-description" disabled={saving} onClick={() => void toggle()}>{saving ? 'Saving…' : data.enabled ? 'Disable AI review' : 'Enable AI review'}</Button>
+        <span role="status" className="rounded-md bg-muted px-2 py-1 text-sm font-medium text-muted-foreground">{data.enabled ? 'Enabled' : 'Disabled'}</span>
+        <Link href="/community?view=queue" className="text-sm font-medium underline underline-offset-4">Open teacher review queue</Link>
+      </div>}
+      {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
+    </div>
+  </section>
+}

@@ -4,15 +4,16 @@ import { useState } from 'react'
 import Link from 'next/link'
 import useSWR from 'swr'
 import { Button } from '@/components/ui/button'
-import { feedback, type Listing, type Member, type Submission } from '@/lib/community/types'
+import { feedback, type Listing, type Member, type OnSubmitted, type Submission } from '@/lib/community/types'
+import { DeleteCommunityPost } from './delete-post'
 import { Composer } from './composer'
 import { CommunityContent } from './content'
 import { CommunityPager } from './moderation'
 import { communityPath, communityRequest } from './request'
 
-const statuses = { checking: 'Private draft', review: 'Private draft', changes: 'Private draft', published: 'Published', removed: 'Removed' }
+const statuses = { checking: 'Checking', review: 'Awaiting teacher review', changes: 'Needs changes', published: 'Published', removed: 'Removed' }
 
-export function Submissions({ member, retryAt, onSubmitted }: { member: Member; retryAt: string | null; onSubmitted: (retry: string, label: string) => void }) {
+export function Submissions({ member, retryAt, onSubmitted }: { member: Member; retryAt: string | null; onSubmitted: OnSubmitted }) {
   const [page, setPage] = useState(0)
   const [editId, setEditId] = useState<string | null>(null)
   const scope = `mine?offset=${20 * page}`
@@ -28,8 +29,11 @@ export function Submissions({ member, retryAt, onSubmitted }: { member: Member; 
       {item.body && <CommunityContent item={item} role={member.role} />}
       {item.reason && <p className="text-sm text-muted-foreground">{feedback[item.reason]}</p>}
       {item.threadId && <Link href={`${communityPath(member.role)}?thread=${item.threadId}`} className="self-start text-sm font-medium underline underline-offset-4">Open published discussion</Link>}
-      {item.editable && editId !== item.id && <Button variant="outline" className="self-start" onClick={() => setEditId(item.id)}>Edit draft</Button>}
-      {item.editable && editId === item.id && <Composer member={member} retryAt={limit} edit={item} onClose={() => setEditId(null)} onSubmitted={(value, label) => { setEditId(null); onSubmitted(value, label); void mutate() }} />}
+      {item.editable && editId !== item.id && <Button variant="outline" className="self-start" onClick={() => setEditId(item.id)}>Edit and resubmit</Button>}
+      {item.editable && editId === item.id && <Composer member={member} retryAt={limit} edit={item} onClose={() => setEditId(null)} onSubmitted={(result, label) => { setEditId(null); onSubmitted(result, label); void mutate() }} />}
+      {item.depth === 0 && <DeleteCommunityPost role={member.role} id={item.id} onDeleted={() => {
+        void mutate(current => current && { ...current, rows: current.rows.filter(row => row.id !== item.id && row.threadId !== item.id) })
+      }} />}
     </article>)}
     <CommunityPager page={page} hasMore={(data?.rows.length ?? 0) > 20} setPage={setPage} />
   </section>

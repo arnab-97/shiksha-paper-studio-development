@@ -2,7 +2,8 @@ import { z } from 'zod'
 import { generateText, Output } from 'ai'
 import { communityEnabled, communityError, communityJson, communityMember, forMember, getCommunityIdentity, readCommunity } from '@/lib/community/server'
 import { localPrivacyVerdict } from '@/lib/community/privacy'
-import { communityImageLimit, postKinds, subjects } from '@/lib/community/types'
+import { communityImageLimit, postKinds, subjects, type SubmissionResult } from '@/lib/community/types'
+import { dispatchCommunityRevision } from '@/lib/community/dispatch'
 import { normalizeCommunityImage } from '@/lib/community/image'
 import { documentSchema, plainText } from '@/lib/storybook-schema'
 import { storyNode } from '@/lib/storybook-editor'
@@ -29,8 +30,8 @@ const interaction = z.discriminatedUnion('action', [
 const reportAction = z.strictObject({ revisionId: uuid, reportId: uuid, action: z.enum(['remove','dismiss','escalate','acknowledge']) })
 const ideaInput = z.strictObject({ subject: z.enum(subjects), kind: z.enum(postKinds) })
 const ideaOutput = z.object({ title: z.string().max(140), body: z.string().max(550) })
-const reading = new Set(['member','feed','thread','replies','mine','reports','safeguarding','unread','notices','draft','image'])
-const writing = new Set(['submit','interact','report-action','notices','draft','idea'])
+const reading = new Set(['member','feed','thread','replies','mine','queue','review-settings','reports','safeguarding','unread','notices','draft','image'])
+const writing = new Set(['submit','delete-post','review-action','review-settings','interact','report-action','notices','draft','idea'])
 type Context = { params: Promise<{ role: string; scope: string }> }
 
 async function parseBody(request: Request, maxBytes: number): Promise<unknown> {
@@ -60,6 +61,8 @@ export async function GET(request: Request, context: Context) {
       const access = await communityMember(member.role, member.account)
       return access ? communityJson(access) : communityJson({ error: 'This account cannot join Study Circle.' }, 403)
     }
+    if (scope === 'review-settings') return communityJson(await forMember<object>('ai_review_settings', member))
+    if (scope === 'queue' && member.role !== 'teacher') return communityJson({ error: 'Teacher review access is required.' }, 403)
     const query = new URL(request.url).searchParams, id = query.get('id'), rawOffset = query.get('offset') ?? '0'
     const offset = Number(rawOffset)
     if (!/^\d{1,5}$/.test(rawOffset) || offset > 50000 || (id && !uuid.safeParse(id).success)) return invalid()
@@ -73,7 +76,7 @@ export async function GET(request: Request, context: Context) {
     }
     const result = scope === 'draft'
       ? await forMember<object>('draft', member, { p_context: id ?? null, p_payload: null })
-      : ['feed','thread','replies','mine','reports','safeguarding'].includes(scope)
+      : ['feed','thread','replies','mine','queue','reports','safeguarding'].includes(scope)
         ? await forMember<object>('read_rich', member, { p_scope: scope, p_target: id ?? null, p_offset: offset })
         : await readCommunity<object>(member, scope, id ?? undefined, offset)
     return communityJson(result)
@@ -101,12 +104,28 @@ export async function POST(request: Request, context: Context) {
       const verdict = localPrivacyVerdict(data.title ?? null, `${text}\n${data.image?.alt ?? ''}`)
       if (verdict) return communityJson({ error: verdict === 'link' ? 'Remove external links before posting.' : 'Remove personal contact details before posting.' }, 400)
       const image = data.image ? await normalizeCommunityImage(data.image.data) : null
-      const recorded = await forMember<{ itemId: string; retryAt: string }>('post', member, {
+      const recorded = await forMember<SubmissionResult & { revisionId: string }>('post', member, {
         p_request: data.requestId, p_target: data.target ?? null, p_edit: data.edit ?? null, p_title: data.title ?? null,
         p_body: text, p_subject: data.subject ?? null, p_kind: data.kind ?? null, p_document: data.document ?? null,
         p_image: image, p_alt: data.image?.alt ?? null, p_keep_image: !!data.keepImage,
       })
-      return communityJson({ itemId: recorded.itemId, retryAt: recorded.retryAt }, 201)
+      if (recorded.status === 'checking') await dispatchCommunityRevision(recorded.revisionId)
+      return communityJson({ itemId: recorded.itemId, retryAt: recorded.retryAt, status: recorded.status }, recorded.status === 'checking' ? 202 : 201)
+    }
+    if (scope === 'review-settings') {
+      const result = z.strictObject({ enabled: z.boolean() }).safeParse(payload)
+      if (!result.success) return invalid()
+      return communityJson(await forMember<object>('ai_review_settings', member, { p_enabled: result.data.enabled }))
+    }
+    if (scope === 'review-action') {
+      const result = z.strictObject({ revisionId: uuid, action: z.enum(['approve', 'decline']) }).safeParse(payload)
+      if (!result.success) return invalid()
+      return communityJson(await forMember<object>('decide_review', member, { p_revision: result.data.revisionId, p_action: result.data.action }))
+    }
+    if (scope === 'delete-post') {
+      const result = z.strictObject({ id: uuid }).safeParse(payload)
+      if (!result.success) return invalid()
+      return communityJson(await forMember<object>('delete_post', member, { p_item: result.data.id }))
     }
     if (scope === 'interact') {
       const result = interaction.safeParse(payload)

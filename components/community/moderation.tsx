@@ -19,9 +19,20 @@ export function CommunityPager({ page, hasMore, setPage }: { page: number; hasMo
 export function TeacherReviewQueue({ member }: { member: Member }) {
   const [page, setPage] = useState(0)
   const [notice, setNotice] = useState('')
+  const [recovering, setRecovering] = useState(false)
   const scope = `queue?offset=${page * 20}`
   const { data, error, isLoading, mutate } = useSWR([member.cacheKey, scope], () => communityRequest<Listing<ReviewItem>>(member.role, scope), { refreshInterval: 10000, shouldRetryOnError: false })
   const { mutate: refresh } = useSWRConfig()
+  async function recover() {
+    if (recovering) return
+    setRecovering(true); setNotice('')
+    try {
+      const result = await communityRequest<{ recovered: number }>(member.role, 'recover-reviews', { queue: true })
+      setNotice(result.recovered ? `${result.recovered} waiting ${result.recovered === 1 ? 'submission was' : 'submissions were'} moved here for review.` : 'No waiting submissions were found.')
+      await mutate()
+    } catch (cause) { setNotice(cause instanceof Error ? cause.message : 'Could not check for waiting submissions.') }
+    finally { setRecovering(false) }
+  }
   async function decided(revisionId: string, action: 'approve' | 'decline') {
     await mutate(current => current && { ...current, rows: current.rows.filter(item => item.revisionId !== revisionId) }, { revalidate: false })
     setNotice(action === 'approve' ? 'Submission approved and published.' : 'Submission stays private and was returned to the author.')
@@ -29,7 +40,7 @@ export function TeacherReviewQueue({ member }: { member: Member }) {
     void refresh(key => Array.isArray(key) && key[0] === member.cacheKey && typeof key[1] === 'string' && /^(feed|thread|replies|mine)\?/.test(key[1]))
   }
   return <section aria-labelledby="teacher-review-heading" className="flex flex-col gap-4">
-    <div><h2 id="teacher-review-heading" className="text-xl font-semibold">Teacher review queue</h2><p className="text-sm text-muted-foreground">Only submissions flagged by AI appear here. Check that each item is safe and study-related before publishing.</p></div>
+    <div className="flex flex-col items-start gap-3"><h2 id="teacher-review-heading" className="text-xl font-semibold">Teacher review queue</h2><p className="text-sm text-muted-foreground">Only submissions flagged by AI appear here. Check that each item is safe and study-related before publishing.</p><Button type="button" size="sm" variant="outline" disabled={recovering} onClick={() => void recover()}>{recovering ? 'Checking…' : 'Check AI review status'}</Button></div>
     <p role="status" className={notice ? 'text-sm font-medium text-foreground' : 'sr-only'}>{notice}</p>
     {isLoading && <p role="status">Loading flagged submissions…</p>}
     {error && <p role="alert" className="text-destructive">{error.message}</p>}

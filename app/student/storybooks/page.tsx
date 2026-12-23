@@ -5,6 +5,7 @@ import { ArrowRight, BookOpen, Feather, LibraryBig, LockKeyhole } from 'lucide-r
 import { bookDb, creditBalance, getActiveStoryStudent } from '@/lib/storybook-store'
 import type { Art } from '@/lib/storybook-schema'
 import { BookStarter } from './prose-draft'
+import { DeleteBookButton } from './delete-book'
 import { Cover } from './story-reader'
 import { StudentPortalHeader } from '../student-portal-header'
 
@@ -40,10 +41,13 @@ export default async function StorybookShelf({ searchParams }: { searchParams: P
         const details = book as typeof book & { byline?: string; storybook_likes?: { count: number }[]; hidden?: boolean; mode?: string }
         const publication = library ? book.published_id : undefined
         const pages = Array.isArray(book.pages) ? book.pages.length : 0
-        return <Link key={book.id} className="story-shelf-book" href={library ? `/student/storybooks/read/${book.id}` : `/student/storybooks/${book.id}`}>
-          <Cover bookId={book.id} title={book.title} cover={book.cover as Art | null} publication={publication} variant={index % 3} thumbnail />
-          <span className="story-book-meta"><strong>{book.title}</strong><span>{library ? `${details.byline ?? 'Student author'} · ${details.storybook_likes?.[0]?.count ?? 0} likes` : details.hidden ? 'Hidden by an educator' : book.published_id ? 'Published' : 'Draft'} · {pages} {pages === 1 ? 'page' : 'pages'}</span><span className="story-shelf-action">{!library && details.mode === 'guided' && !pages ? 'Continue draft' : 'Open book'}</span><ArrowRight size={17} aria-hidden="true" /></span>
-        </Link>
+        return <div key={book.id} className="story-shelf-item">
+          <Link className="story-shelf-book" href={library ? `/student/storybooks/read/${book.id}` : `/student/storybooks/${book.id}`}>
+            <Cover bookId={book.id} title={book.title} cover={book.cover as Art | null} publication={publication} variant={index % 3} thumbnail />
+            <span className="story-book-meta"><strong>{book.title}</strong><span>{library ? `${details.byline ?? 'Student author'} · ${details.storybook_likes?.[0]?.count ?? 0} likes` : details.hidden ? 'Hidden by an educator' : book.published_id ? 'Published' : 'Draft'} · {pages} {pages === 1 ? 'page' : 'pages'}</span><span className="story-shelf-action">{!library && details.mode === 'guided' && !pages ? 'Continue draft' : 'Open book'}</span><ArrowRight size={17} aria-hidden="true" /></span>
+          </Link>
+          {!library && <DeleteBookButton id={book.id} title={book.title ?? ''} />}
+        </div>
       })}</div> : <div className="story-empty"><span><BookOpen size={24} aria-hidden="true" /></span><h3 className="font-serif">{library ? 'No shared stories yet' : 'Your shelf is waiting'}</h3><p>{library ? 'Stories will appear here when students publish them.' : 'Start a book and it will appear here, even before you finish it.'}</p></div>}
       {!books.error && (page > 1 || books.data.length > size) && <nav className="story-actions" aria-label="Shelf pages">{page > 1 && <Link className="portal-button portal-button-secondary" href={shelfLink(page - 1)}>Previous</Link>}{books.data.length > size && <Link className="portal-button portal-button-secondary" href={shelfLink(page + 1)}>More books</Link>}</nav>}
     </section>

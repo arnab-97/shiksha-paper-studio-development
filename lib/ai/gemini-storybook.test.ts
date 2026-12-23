@@ -38,6 +38,15 @@ test('confirmed unavailable model and model-specific capacity allow approved fal
   assert.equal(fetch.mock.callCount(), 4)
 })
 
+test('a busy model falls back to the next approved model', async context => {
+  let calls = 0
+  const fetch = context.mock.method(globalThis, 'fetch', async () => ++calls === 1
+    ? failure(503, { error: { status: 'UNAVAILABLE', message: 'This model is currently experiencing high demand.' } })
+    : candidate('STOP'))
+  assert.equal(await run(), true)
+  assert.equal(fetch.mock.callCount(), 2)
+})
+
 test('student chat keeps its existing defaults', async context => {
   const mocked = context.mock.method(globalThis, 'fetch', async (_url: string, _opts: RequestInit) => candidate('STOP', 'hello'))
   assert.equal(await generateGeminiReply(input), 'hello')

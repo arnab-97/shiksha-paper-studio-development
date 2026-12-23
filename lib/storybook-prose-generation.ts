@@ -30,6 +30,7 @@ export async function writeCheckedProse(writer: Writer): Promise<Outcome> {
   const reserve = Math.max(12, Math.min(45, Math.floor(max / 10)))
   const partial = (text: string) => safePartial(text, committed, max - reserve, lineBased)
   let committed = writer.saved
+  let safePreview = writer.saved
   let checkpoints = 0
   let corrections: string[] = []
 
@@ -58,7 +59,10 @@ export async function writeCheckedProse(writer: Writer): Promise<Outcome> {
         try {
           const verdict = await writer.review(passage, false)
           if (!verdict.allowed) refused = true
-          else if (previewAllowed && !writer.signal.aborted) writer.preview?.(passage)
+          else if (previewAllowed && !writer.signal.aborted) {
+            safePreview = passage
+            writer.preview?.(passage)
+          }
         } catch { /* A preview is optional; failed checks never reveal text. */ }
       })()
       void pendingPreview.then(() => { pendingPreview = undefined })
@@ -79,6 +83,7 @@ export async function writeCheckedProse(writer: Writer): Promise<Outcome> {
             if (refused) return true
             const verdict = await writer.review(text, false)
             if (!verdict.allowed) { refused = true; return true }
+            safePreview = text
             await writer.checkpoint(text)
             committed = text
             checkedWords = Math.max(checkedWords, countProseWords(text))
@@ -107,7 +112,10 @@ export async function writeCheckedProse(writer: Writer): Promise<Outcome> {
       if (finished && count >= min && count <= max && hasProseEnding(candidate, writer.brief.format) && verdict.complete && verdict.faithful) return { text: candidate, reason: null }
       const usable = finished && count <= max - reserve && candidate.length < MAX_PROSE_CHARS - 512 ? candidate : partial(candidate)
       return { text: usable, reason: failure ?? (finished ? count < min ? 'short' : 'unfinished' : finish === 'limit' ? 'unfinished' : 'paused') }
-    } catch (error) { return { text: committed, reason: writer.classify(error) } }
+    } catch (error) {
+      const reason = writer.classify(error)
+      return { text: reason === 'safety' ? committed : safePreview.length > committed.length ? safePreview : committed, reason }
+    }
   }
 
   const result = await generate()

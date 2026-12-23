@@ -62,6 +62,7 @@ export function logProseFailure(stage: string, error: unknown) {
 }
 
 function providerReason(error: unknown): ProseReason {
+  if (error instanceof Error && error.name === 'AbortError') return 'paused'
   if (error instanceof StoryError && error.status === 422) return 'safety'
   if (error instanceof Error && error.name === 'TimeoutError') return 'timeout'
   if (error instanceof StorybookGeminiError) {
@@ -69,8 +70,9 @@ function providerReason(error: unknown): ProseReason {
     if (['configuration', 'unavailable'].includes(error.kind)) return 'unavailable'
     if (error.kind === 'refused') return 'safety'
     if (error.kind === 'timeout') return 'timeout'
+    logProseFailure('generation or review', error)
+    return 'unavailable'
   }
-  if (error instanceof Error && error.name === 'AbortError') return 'paused'
   logProseFailure('generation or review', error)
   return 'unavailable'
 }

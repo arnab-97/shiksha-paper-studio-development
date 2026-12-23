@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { generateText, Output } from 'ai'
-import { communityEnabled, communityError, communityJson, communityMember, forMember, getCommunityIdentity, readCommunity } from '@/lib/community/server'
+import { communityEnabled, communityError, communityJson, communityMember, communityRpc, forMember, getCommunityIdentity, readCommunity } from '@/lib/community/server'
 import { localPrivacyVerdict } from '@/lib/community/privacy'
 import { communityImageLimit, postKinds, subjects, type SubmissionResult } from '@/lib/community/types'
 import { dispatchCommunityRevision } from '@/lib/community/dispatch'
@@ -31,7 +31,7 @@ const reportAction = z.strictObject({ revisionId: uuid, reportId: uuid, action: 
 const ideaInput = z.strictObject({ subject: z.enum(subjects), kind: z.enum(postKinds) })
 const ideaOutput = z.object({ title: z.string().max(140), body: z.string().max(550) })
 const reading = new Set(['member','feed','thread','replies','mine','queue','review-settings','reports','safeguarding','unread','notices','draft','image'])
-const writing = new Set(['submit','delete-post','review-action','review-settings','interact','report-action','notices','draft','idea'])
+const writing = new Set(['submit','delete-post','review-action','review-settings','recover-reviews','interact','report-action','notices','draft','idea'])
 type Context = { params: Promise<{ role: string; scope: string }> }
 
 async function parseBody(request: Request, maxBytes: number): Promise<unknown> {
@@ -63,6 +63,9 @@ export async function GET(request: Request, context: Context) {
     }
     if (scope === 'review-settings') return communityJson(await forMember<object>('ai_review_settings', member))
     if (scope === 'queue' && member.role !== 'teacher') return communityJson({ error: 'Teacher review access is required.' }, 403)
+    if (scope === 'mine' || scope === 'queue') {
+      await communityRpc<number>('recover_reviews', { p_role: member.role, p_account: member.account, p_queue: scope === 'queue' }).catch(() => 0)
+    }
     const query = new URL(request.url).searchParams, id = query.get('id'), rawOffset = query.get('offset') ?? '0'
     const offset = Number(rawOffset)
     if (!/^\d{1,5}$/.test(rawOffset) || offset > 50000 || (id && !uuid.safeParse(id).success)) return invalid()
@@ -116,6 +119,12 @@ export async function POST(request: Request, context: Context) {
       const result = z.strictObject({ enabled: z.boolean() }).safeParse(payload)
       if (!result.success) return invalid()
       return communityJson(await forMember<object>('ai_review_settings', member, { p_enabled: result.data.enabled }))
+    }
+    if (scope === 'recover-reviews') {
+      const result = z.strictObject({ queue: z.boolean().optional() }).safeParse(payload)
+      if (!result.success) return invalid()
+      const recovered = await communityRpc<number>('recover_reviews', { p_role: member.role, p_account: member.account, p_queue: result.data.queue === true && member.role === 'teacher' })
+      return communityJson({ recovered })
     }
     if (scope === 'review-action') {
       const result = z.strictObject({ revisionId: uuid, action: z.enum(['approve', 'decline']) }).safeParse(payload)

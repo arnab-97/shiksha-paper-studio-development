@@ -138,6 +138,19 @@ test('passes specific, checked corrections to the story repair', async () => {
   assert.deepEqual(result, { text: prose, reason: null })
 })
 
+test('keeps the safety-reviewed preview when the final review is unavailable', async () => {
+  let previewed = false
+  const result = await writeCheckedProse({ ...defaults, deadline: Date.now() + 65_000, classify: () => 'unavailable',
+    preview: () => { previewed = true },
+    review: async (_text, final) => { if (final) throw new Error('The AI service is unavailable.'); return checked },
+    write: async (_saved, _repair, append) => { await append(prose); return 'stop' },
+  })
+  assert.ok(previewed)
+  assert.equal(result.reason, 'unavailable')
+  assert.ok(result.text.length > 0)
+  assert.ok(prose.startsWith(result.text.trimEnd()))
+})
+
 test('keeps only reviewed checkpoints when a connection drops or safety filters trigger', async () => {
   const story = Array.from({ length: 27 }, () => 'Mrrp followed the echo and stopped to listen for it.').join(' ')
   const events: string[] = []

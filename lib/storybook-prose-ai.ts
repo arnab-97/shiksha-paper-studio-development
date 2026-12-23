@@ -19,7 +19,8 @@ export class ProseIdeaBlocked extends StoryError {
   constructor(reason: keyof typeof promptSafetyMessages) { super(promptSafetyMessages[reason], 422) }
 }
 const planShape = z.discriminatedUnion('allowed', [z.strictObject({ allowed: z.literal(false), reason: z.enum(['violence', 'privacy', 'other']).optional() }), z.strictObject({ allowed: z.literal(true), brief: proseBrief })])
-const reviewShape = z.strictObject({ allowed: z.boolean(), complete: z.boolean(), faithful: z.boolean(), corrections: z.array(z.string().trim().min(1).max(200)).max(5).optional() })
+const reviewShape = z.strictObject({ allowed: z.boolean(), complete: z.boolean(), faithful: z.boolean(), corrections: z.array(z.string()).optional() })
+  .transform(value => ({ allowed: value.allowed, complete: value.complete, faithful: value.faithful, corrections: (value.corrections ?? []).map(note => note.trim()).filter(Boolean).slice(0, 5).map(note => note.slice(0, 200)) }))
 const formatRanges = proseRanges.map(([min, max], index) => `${index}: ${min}–${max}`).join(', ')
 
 function structured<T>(key: string, signal: AbortSignal, instruction: string, content: unknown, schema: z.ZodType<T>, tokens: number, timeoutMs: number) {
@@ -84,6 +85,7 @@ export async function streamStoryProse(key: string, input: ProseInput, brief: Pr
         providerOptions: { google: { safetySettings: safety, ...(/^gemini-3[.-]/.test(model) ? { thinkingConfig: { thinkingLevel: 'minimal' } } : {}) } },
         onError: () => {},
       })
+      void Promise.resolve(result.text).catch(() => undefined)
       for await (const part of result.fullStream) {
         if (part.type === 'text-delta') {
           hasText ||= !!part.text.trim()
@@ -96,11 +98,24 @@ export async function streamStoryProse(key: string, input: ProseInput, brief: Pr
       }
       return 'interrupted'
     } catch (error) {
-      if (!APICallError.isInstance(error) || !error.statusCode || error.statusCode < 400 || error.statusCode > 599) throw error
-      const classified = await storybookHttpError(new Response(error.responseBody, { status: error.statusCode, headers: error.responseHeaders }))
-      if (hasText || signal.aborted || !['unavailable', 'model-capacity'].includes(classified.kind)) throw classified
+      if (signal.aborted) throw error
+      const classified = await streamFailure(error)
+      if (!(classified instanceof StorybookGeminiError)) throw classified
+      if (hasText || !['unavailable', 'model-capacity'].includes(classified.kind)) throw classified
       previousError = classified
     }
   }
   throw previousError ?? new StorybookGeminiError('unavailable', 'The AI service is unavailable.', 503)
+}
+
+async function streamFailure(error: unknown) {
+  if (error instanceof StoryError || error instanceof StorybookGeminiError) return error
+  if (APICallError.isInstance(error) && error.statusCode && error.statusCode >= 400 && error.statusCode <= 599) {
+    return await storybookHttpError(new Response(error.responseBody, { status: error.statusCode, headers: error.responseHeaders }))
+  }
+  if (error instanceof Error) {
+    if (error.name === 'TimeoutError') return new StorybookGeminiError('timeout', 'The AI service took too long to respond.', 504)
+    if (/(?:high demand|overload|capacity|try again later|unavailable|no output generated)/i.test(error.message)) return new StorybookGeminiError('model-capacity', 'The AI service is at capacity. Your saved pages are safe.', 503)
+  }
+  return new StorybookGeminiError('unavailable', 'The AI service is unavailable.', 503)
 }

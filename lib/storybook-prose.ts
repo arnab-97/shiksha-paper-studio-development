@@ -106,7 +106,7 @@ export async function beginProse(book: StoryBook, student: StoryStudent, input: 
             if (!active.payload.brief) await saveBrief(active, book.id, student.id, brief)
             return await writeCheckedProse({
               brief, saved: committed, deadline, signal: streamSignal, protect,
-              write: (from, repair, append) => streamStoryProse(key, settings, brief, from, streamSignal, append, repair),
+              write: (from, repair, append, corrections) => streamStoryProse(key, settings, brief, from, streamSignal, append, repair, corrections),
               review: (text, final) => reviewProse(key, settings, brief, text, final, streamSignal),
               checkpoint: text => persist(text, 'processing'),
               preview: preview => emit({ preview }),

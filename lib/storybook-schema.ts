@@ -41,10 +41,20 @@ export type StoryBook = { id: string; title: string; mode: StoryMode; pages: Sto
 export function blankPage(id: string): StoryPage { return { id, doc: { type: 'doc', content: [{ type: 'paragraph' }] }, art: null } }
 export function illustrationPrompt(book: StoryBook, { target, direction, scene }: { target: string; direction: string; scene?: number }) {
   const pageIndex = book.pages.findIndex(page => page.id === target)
-  const guide = target === 'preview' || book.brief_id === book.approved_brief_id ? book.storyboard : null
-  const sceneIndex = pageIndex >= 0 ? pageIndex : scene
-  const guideArt = sceneIndex === undefined ? guide?.cover : guide?.scenes[sceneIndex]?.art
-  return [direction.trim(), guide?.style, guide?.characters.join('; '), guideArt, pageIndex >= 0 ? plainText(book.pages[pageIndex].doc).trim().slice(0, 650) : ''].filter(Boolean).join('\n').slice(0, 2600)
+  const guide = target === 'preview' || (book.brief_id && book.brief_id === book.approved_brief_id) ? book.storyboard : null
+  const sceneIndex = target === 'cover' ? undefined : pageIndex >= 0 ? pageIndex : scene
+  const beat = sceneIndex === undefined ? undefined : guide?.scenes[sceneIndex]
+  const pageText = pageIndex >= 0 ? plainText(book.pages[pageIndex].doc).trim() : ''
+  const excerpt = pageText.length > 360 ? `${pageText.slice(0, 175).replace(/[\uD800-\uDBFF]$/u, '')}\n[…]\n${pageText.slice(-175).replace(/^[\uDC00-\uDFFF]/u, '')}` : pageText
+  const clip = (text: string, max: number) => text.trim().slice(0, max).replace(/[\uD800-\uDBFF]$/u, '').trimEnd()
+  const field = (label: string, value: string | undefined, max: number) => value?.trim() ? `${label}: ${clip(value, max)}` : ''
+  const coverExcerpt = target === 'cover' && !guide ? plainText(book.pages.find(page => plainText(page.doc).trim())?.doc ?? {}) : ''
+  const characters = guide?.characters.map(character => clip(character, Math.floor(260 / guide.characters.length))).join('; ')
+  return [field('Student direction', direction, 450), field('Page excerpt', excerpt, 360), field('Scene action', beat?.beat, 130),
+    field('Visual style', guide?.style, 90), field('Recurring character designs', characters, 270),
+    field('Storyboard art', beat?.art ?? (sceneIndex === undefined ? guide?.cover : undefined), 130),
+    field('Story opening', coverExcerpt, 500), field('Setting', guide?.setting, 70),
+  ].filter(Boolean).join('\n')
 }
 export function appendedDraftPages(base: StoryBook, latest: StoryBook) {
   if (latest.revision <= base.revision || !latest.approved_brief_id || latest.brief_id !== base.brief_id || latest.approved_brief_id !== latest.brief_id || latest.title !== base.title || latest.typography !== base.typography || latest.published_id !== base.published_id || latest.hidden !== base.hidden || JSON.stringify(latest.cover) !== JSON.stringify(base.cover)) return []

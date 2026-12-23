@@ -26,7 +26,7 @@ export async function verifyGeminiKey(apiKey: string) {
   throw new GeminiRequestError('Could not reach Gemini to verify this key. Please try again.', 502)
 }
 
-type StorybookFailure = 'unavailable' | 'model-capacity' | 'temporary-quota' | 'daily-quota' | 'truncated' | 'invalid' | 'refused' | 'configuration' | 'unknown'
+type StorybookFailure = 'unavailable' | 'model-capacity' | 'temporary-quota' | 'daily-quota' | 'truncated' | 'invalid' | 'refused' | 'configuration' | 'timeout' | 'unknown'
 export class StorybookGeminiError extends GeminiRequestError {
   constructor(readonly kind: StorybookFailure, message: string, status: number, readonly retryAfterMs?: number) {
     super(message, status, kind !== 'unknown')
@@ -49,6 +49,8 @@ export async function storybookHttpError(response: Response) {
     const perModel = quota.length > 0 && quota.every((item: { quotaDimensions?: { model?: string } }) => !!item.quotaDimensions?.model && item.quotaDimensions.model !== 'global')
     return new StorybookGeminiError(perModel ? 'model-capacity' : 'temporary-quota', 'The AI service is at capacity. Your saved pages are safe.', 429, retryAfterMs)
   }
+  if (status === 503 || status === 529) return new StorybookGeminiError('model-capacity', 'The AI service is at capacity. Your saved pages are safe.', 503, retryAfterMs)
+  if (status === 408 || (status >= 500 && status <= 599)) return new StorybookGeminiError('unavailable', 'The AI service did not confirm the outcome. This request won’t be sent again automatically.', 502, retryAfterMs)
   if (status === 404 && body?.error?.status === 'NOT_FOUND') return new StorybookGeminiError('unavailable', 'The configured AI model is unavailable.', 503)
   if ([400, 401, 403, 404].includes(status)) return new StorybookGeminiError('configuration', 'The AI service is not configured correctly. You can keep writing by hand.', 503)
   return new StorybookGeminiError('unknown', 'The AI service did not confirm the outcome. This request won’t be sent again automatically.', 502)
@@ -89,11 +91,25 @@ export async function generateGeminiReply({ apiKey, systemInstruction, turns, si
   return text
 }
 
-export const storyModels = [...new Set([GEMINI_CHAT_MODEL, 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'])]
+export const storyModels = [...new Set([GEMINI_CHAT_MODEL, 'gemini-3.5-flash-lite', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview'])]
+
+const retryable = new Set(['unavailable', 'model-capacity'])
+
+function structuredFailure(error: unknown): StorybookGeminiError {
+  if (error instanceof StorybookGeminiError) return error
+  if (error instanceof Error && error.name === 'TimeoutError') return new StorybookGeminiError('timeout', 'The AI service took too long to respond.', 504)
+  if (error instanceof GeminiRequestError) {
+    if (error.status === 422) return new StorybookGeminiError('refused', 'The AI service declined this content.', 422)
+    if (error.status === 429) return new StorybookGeminiError('temporary-quota', error.message, 429)
+    if ([400, 401, 403].includes(error.status)) return new StorybookGeminiError('configuration', error.message, 503)
+    if (error.unusable) return new StorybookGeminiError('invalid', 'The AI service returned no usable text.', 502)
+  }
+  return new StorybookGeminiError('unavailable', 'The AI service did not confirm the outcome.', 502)
+}
 
 export async function generateGeminiStructuredReply<T>(request: GeminiRequest, validate: (value: unknown) => T | undefined): Promise<T> {
   const deadline = Date.now() + (request.options?.timeoutMs ?? 22_000)
-  let last: StorybookGeminiError | undefined
+  let last = new StorybookGeminiError('unavailable', 'The approved AI models are unavailable.', 503)
   for (const model of storyModels) {
     const remaining = deadline - Date.now()
     if (remaining <= 0) break
@@ -105,13 +121,11 @@ export async function generateGeminiStructuredReply<T>(request: GeminiRequest, v
       if (value !== undefined) return value
       throw new StorybookGeminiError('invalid', 'The AI reply did not match the requested format.', 502)
     } catch (error) {
-      if (!(error instanceof StorybookGeminiError)) {
-        if (error instanceof GeminiRequestError && error.unusable) throw new StorybookGeminiError('invalid', 'The AI service returned no usable text.', 502)
-        throw new StorybookGeminiError('unknown', 'The AI service did not confirm the outcome. This request won’t be sent again automatically.', 502)
-      }
-      if (error.kind !== 'unavailable' && error.kind !== 'model-capacity') throw error
-      if (error.kind === 'model-capacity' && (last?.kind !== 'model-capacity' || (error.retryAfterMs ?? 0) > (last.retryAfterMs ?? 0)) || !last) last = error
+      if (request.signal?.aborted) throw error
+      const failure = structuredFailure(error)
+      if (!retryable.has(failure.kind)) throw failure
+      last = failure
     }
   }
-  throw last ?? new StorybookGeminiError('unavailable', 'The approved AI models are unavailable.', 503)
+  throw last
 }

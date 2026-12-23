@@ -84,6 +84,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Pag
   const community = await communityMember('teacher', user.id).catch(() => null)
   return <EducatorWorkspace
     community={!!community}
+    communityMemberKey={community?.cacheKey ?? null}
     email={user.email ?? 'Educator'}
     papers={papers.data ?? []}
     papersCount={papers.count ?? 0}

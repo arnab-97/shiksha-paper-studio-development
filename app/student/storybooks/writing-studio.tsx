@@ -41,6 +41,11 @@ export function WritingStudio({ initial, initialView, credits, byline }: { initi
   const [preview, setPreview] = useState<(StorySnapshot & { revision: number }) | null>(null)
   const [shareBusy, setShareBusy] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleteBookOpen, setDeleteBookOpen] = useState(false)
+  const [deleteBookBusy, setDeleteBookBusy] = useState(false)
+  const [deleteBookError, setDeleteBookError] = useState('')
+  const [deleteArt, setDeleteArt] = useState<Job | null>(null)
+  const [artDeleteBusy, setArtDeleteBusy] = useState(false)
   const [assetOpen, setAssetOpen] = useState(false)
   const [assetPreview, setAssetPreview] = useState(false)
   const [selectedArt, setSelectedArt] = useState('')
@@ -234,8 +239,40 @@ export function WritingStudio({ initial, initialView, credits, byline }: { initi
   function erase() {
     change(value => ({ ...value, pages: value.pages.filter(item => item.id !== page.id) })); setActive(book.pages[index + 1]?.id ?? book.pages[index - 1]?.id ?? ''); setDeleteOpen(false)
   }
+  async function removeBook() {
+    if (deleteBookBusy) return
+    setDeleteBookBusy(true); setDeleteBookError('')
+    try {
+      await flush().catch(() => undefined)
+      await studioRequest(`${endpoint}/delete`, {})
+      dirty.current = false
+      setDeleteBookOpen(false)
+      router.push('/student/storybooks')
+      router.refresh()
+    } catch (err) { setDeleteBookError((err as Error).message) }
+    finally { setDeleteBookBusy(false) }
+  }
+  async function removeArt(job: Job) {
+    const asset = job.result?.asset
+    if (!asset || artDeleteBusy) return
+    setArtDeleteBusy(true); setArtError('')
+    try {
+      await flush()
+      const result = await studioRequest<{ book: StoryBook; asset: string }>(`${endpoint}/delete`, { asset })
+      replace(result.book, true)
+      setSelectedArt(current => current === asset ? '' : current)
+      setActiveJob(current => current === job.id ? '' : current)
+      setDeleteArt(null)
+      setAlt('')
+      setNotice('Illustration deleted.')
+      await jobFeed.mutate()
+    } catch (err) {
+      setDeleteArt(null)
+      setArtError((err as Error).message)
+    } finally { setArtDeleteBusy(false) }
+  }
   function openArt(isPreview = false) {
-    setArtError(''); setAssetPreview(isPreview); setArtTarget(isPreview || !page ? 'cover' : page.id); setArtScene(''); setArtNotes(''); setSelectedArt(''); setActiveJob(''); setAlt(''); setAssetOpen(true)
+    setArtError(''); setDeleteArt(null); setArtDeleteBusy(false); setAssetPreview(isPreview); setArtTarget(isPreview || !page ? 'cover' : page.id); setArtScene(''); setArtNotes(''); setSelectedArt(''); setActiveJob(''); setAlt(''); setAssetOpen(true)
   }
   async function generateArt() {
     setArtBusy(true); setArtError(''); setActiveJob('')
@@ -288,6 +325,7 @@ export function WritingStudio({ initial, initialView, credits, byline }: { initi
     <div className="story-actions" aria-label="Draft save status">
       <span className="story-status" role="status">{saveState === 'saved' ? 'Draft saved' : saveState === 'pending' ? 'Saving draft…' : 'Draft not saved'}</span>
       {saveState === 'error' && <button type="button" className="portal-button portal-button-secondary" onClick={() => void flush().catch(() => {})}>Retry save</button>}
+      <button type="button" className="portal-button portal-button-secondary" onClick={() => { setDeleteBookError(''); setDeleteBookOpen(true) }}><Trash2 size={16} aria-hidden="true" /> Delete book</button>
     </div>
     {saveError && <p role="alert" className="story-error">{saveError}</p>}{error && <p role="alert" className="story-error">{error}</p>}{notice && <p role="status" className="story-status">{notice}</p>}
     <div className="story-work-pane" hidden={view !== 'draft'}>
@@ -337,6 +375,11 @@ export function WritingStudio({ initial, initialView, credits, byline }: { initi
       {book.published_id && <section className="story-panel"><h2 className="font-serif">{book.hidden ? 'Hidden by an educator' : 'In the School Library'}</h2><p className="story-muted">Edits in this studio stay private until you publish again.</p><div className="story-actions">{!book.hidden && <Link className="story-back" href={`/student/storybooks/read/${book.id}`}>Open published book</Link>}<button className="portal-button portal-button-secondary" disabled={shareBusy} onClick={() => share('unpublish')}>Unpublish</button></div></section>}
     </aside></div></div>
     {deleteOpen && <StoryDialog title="Delete this page?" onClose={() => setDeleteOpen(false)}><p>This removes page {index + 1} from your draft, not from any published copy.</p><div className="story-actions"><button className="portal-button portal-button-secondary" onClick={() => setDeleteOpen(false)}>Keep page</button><button className="portal-button story-primary" onClick={erase}>Delete page</button></div></StoryDialog>}
+    {deleteBookOpen && <StoryDialog title="Delete this book?" onClose={() => { if (!deleteBookBusy) setDeleteBookOpen(false) }}>
+      <p>This permanently deletes “{book.title || 'Untitled story'}” from your shelf, along with its pages, illustrations, and generated drafts.{book.published_id ? ' It will also be removed from the School Library.' : ''} Credits already used today stay counted.</p>
+      {deleteBookError && <p role="alert" className="story-error">{deleteBookError}</p>}
+      <div className="story-actions"><button type="button" className="portal-button portal-button-secondary" autoFocus disabled={deleteBookBusy} onClick={() => setDeleteBookOpen(false)}>Keep book</button><button type="button" className="portal-button story-primary" disabled={deleteBookBusy} onClick={() => void removeBook()}><Trash2 size={16} aria-hidden="true" />{deleteBookBusy ? 'Deleting…' : 'Delete book'}</button></div>
+    </StoryDialog>}
     {view === 'preview' && preview && <section ref={previewRegion} tabIndex={-1} className="story-panel story-saved-preview" aria-label="Book preview and sharing"><StoryReader key={preview.revision} bookId={book.id} snapshot={preview} initialPage={index} /><p className="story-muted">Publishing shares this exact preview with active students on your educator&apos;s roster. Your byline is <strong>{byline}</strong>.</p><div className="story-actions"><button className="portal-button story-primary" disabled={shareBusy || !preview.pages.length || book.hidden} onClick={() => share('publish')}>{shareBusy ? 'Checking and publishing…' : 'Publish to School Library'}</button></div></section>}
     {assetOpen && <StoryDialog title={assetPreview ? 'Storyboard art preview' : 'Illustration tools'} onClose={() => setAssetOpen(false)}>
       {assetPreview && <p className="story-muted">Preview the art direction for one credit. You can use the resulting image in your book later.</p>}
@@ -349,8 +392,15 @@ export function WritingStudio({ initial, initialView, credits, byline }: { initi
       <button className="portal-button story-primary" disabled={artBusy || !!image || !balance?.images || !artPrompt} onClick={generateArt}>{artBusy || image ? 'Making an illustration…' : 'Generate illustration · 1 image credit'}</button>
       {image?.canStart && <button className="portal-button portal-button-secondary" disabled={artBusy} onClick={() => resume(image, true)}>Retry starting this illustration</button>}
       {failedArt && <p className="story-error" role="status">{failedArt.result?.message ?? 'AI couldn’t confirm a usable illustration. Any previous artwork is unchanged.'}</p>}
-      {images.length > 0 && <div className="story-art-list" role="group" aria-label="Saved illustrations">{images.map((job, number) => <button type="button" key={job.id} aria-label={`Preview artwork ${number + 1}`} aria-pressed={pickedArt === job.result?.asset} onClick={() => setSelectedArt(job.result?.asset ?? '')}><img src={artSrc(book.id, job.result!.asset!, undefined, true)} alt="" loading="lazy" /></button>)}</div>}
-      {pickedArt && <><img className="story-page-art" src={artSrc(book.id, pickedArt)} alt={alt || 'Generated art preview'} />{!assetPreview && <><label className="story-field">Describe this image for readers<textarea maxLength={240} value={alt} onChange={event => setAlt(event.target.value)} /></label><button className="portal-button story-primary" disabled={!alt.trim()} onClick={placeArt}><Check size={17} aria-hidden="true" /> Place in book</button></>}</>}
+      {images.length > 0 && <div className="story-art-list" role="group" aria-label="Saved illustrations">{images.map((job, number) => <div className="story-art-item" key={job.id}>
+        <button type="button" aria-label={`Preview artwork ${number + 1}`} aria-pressed={pickedArt === job.result?.asset} onClick={() => { setSelectedArt(job.result?.asset ?? ''); setDeleteArt(null); setArtError('') }}><img src={artSrc(book.id, job.result!.asset!, undefined, true)} alt="" loading="lazy" /></button>
+        <button type="button" className="story-art-delete" aria-label={`Delete artwork ${number + 1}`} title="Delete illustration" disabled={artDeleteBusy} onClick={() => { setArtError(''); setDeleteArt(job) }}><Trash2 size={14} aria-hidden="true" /></button>
+      </div>)}</div>}
+      {deleteArt && <div className="story-delete-confirm" role="group" aria-label="Confirm illustration deletion">
+        <p className="story-muted">Delete this illustration? It will be removed from your saved illustrations and from any page or cover that uses it. Image credits already used today stay counted.</p>
+        <div className="story-actions"><button type="button" className="portal-button portal-button-secondary" autoFocus disabled={artDeleteBusy} onClick={() => setDeleteArt(null)}>Keep illustration</button><button type="button" className="portal-button story-primary" disabled={artDeleteBusy} onClick={() => void removeArt(deleteArt)}><Trash2 size={16} aria-hidden="true" />{artDeleteBusy ? 'Deleting…' : 'Delete illustration'}</button></div>
+      </div>}
+      {pickedArt && <><img className="story-page-art" src={artSrc(book.id, pickedArt)} alt={alt || 'Generated art preview'} />{!assetPreview && <><label className="story-field">Describe this image for readers<textarea maxLength={240} value={alt} onChange={event => setAlt(event.target.value)} /></label><div className="story-actions"><button className="portal-button story-primary" disabled={!alt.trim() || artDeleteBusy} onClick={placeArt}><Check size={17} aria-hidden="true" /> Place in book</button><button type="button" className="portal-button portal-button-secondary" disabled={artDeleteBusy} onClick={() => { const job = images.find(item => item.result?.asset === pickedArt); if (job) { setArtError(''); setDeleteArt(job) } }}><Trash2 size={16} aria-hidden="true" /> Delete illustration</button></div></>}</>}
       {!assetPreview && artTarget === 'cover' && book.cover && <button className="portal-button portal-button-secondary" onClick={() => { change(value => ({ ...value, cover: null })); setAssetOpen(false) }}>Remove current cover art</button>}
       {artError && <p role="alert" className="story-error">{artError}</p>}
     </StoryDialog>}

@@ -15,47 +15,20 @@ self.addEventListener('fetch', event => {
   )))
 })
 
-function requestForegroundChime(client) {
-  return new Promise(resolve => {
-    const { port1, port2 } = new MessageChannel()
-    const replyWindowMs = 350
-    const timer = setTimeout(() => finish(false), replyWindowMs)
-    function finish(played) {
-      clearTimeout(timer)
-      port1.close()
-      resolve(played)
-    }
-    port1.onmessage = event => finish(event.data === true)
-    try {
-      client.postMessage({ type: 'student-release-chime', expiresAt: Date.now() + replyWindowMs }, [port2])
-    } catch {
-      port2.close()
-      finish(false)
-    }
-  })
-}
-
 self.addEventListener('push', event => {
   let data
   try { data = event.data?.json() } catch { return }
   if (!data || !['exam', 'result'].includes(data.kind) || !/^[a-f0-9-]{36}$/.test(data.id)) return
   const isResult = data.kind === 'result'
-  event.waitUntil((async () => {
-    const windows = await self.clients.matchAll({ type: 'window' }).catch(() => [])
-    const foreground = windows.find(client => client.focused && client.visibilityState === 'visible' && new URL(client.url).pathname !== '/student/login')
-    // Only silence the native alert after the active tab has scheduled the chime.
-    const playedChime = foreground ? await requestForegroundChime(foreground).catch(() => false) : false
-    await Promise.all([
-      self.registration.showNotification(isResult ? 'Exam result released' : 'New exam released', {
-        body: isResult ? 'Open Study Desk to see your result.' : 'Open Study Desk to see your assigned exam.',
-        icon,
-        tag: data.id,
-        silent: playedChime,
-        data: { path: isResult ? results : desk },
-      }),
-      Promise.resolve().then(() => windows.forEach(client => client.postMessage({ type: 'student-release' }))),
-    ])
-  })())
+  event.waitUntil(Promise.all([
+    self.registration.showNotification(isResult ? 'Exam result released' : 'New exam released', {
+      body: isResult ? 'Open Study Desk to see your result.' : 'Open Study Desk to see your assigned exam.',
+      icon,
+      tag: data.id,
+      data: { path: isResult ? results : desk },
+    }),
+    self.clients.matchAll({ type: 'window' }).then(windows => windows.forEach(client => client.postMessage({ type: 'student-release' }))).catch(() => {}),
+  ]))
 })
 
 self.addEventListener('notificationclick', event => {

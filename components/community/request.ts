@@ -6,9 +6,9 @@ export class RequestError extends Error {
 
 export function communityPath(role: Role) { return role === 'student' ? '/student/community' : '/community' }
 
-export async function communityRequest<T>(role: Role, scope: string, payload?: object): Promise<T> {
+export async function communityRequest<T>(role: Role, scope: string, payload?: object, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`/api/community/${role}/${scope}`, {
-    cache: 'no-store',
+    cache: 'no-store', signal,
     ...(payload ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) } : {}),
   })
   const data = await response.json().catch(() => null)

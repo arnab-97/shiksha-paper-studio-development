@@ -153,6 +153,30 @@ export async function POST(request: Request, context: Context) {
       const result = await executeShortJob(job.id, id, student.id)
       return reply({ id: job.id, state: result.state, result: result.result })
     }
+    if (section === 'delete') {
+      const book = await ownBook(id, student.id)
+      if (!book) throw missing()
+      const input = z.union([z.strictObject({}), z.strictObject({ asset: uuid })]).safeParse(await readStoryBody(request, 500))
+      if (!input.success) throw new StoryError('Choose the illustration you want to delete.')
+      const asset = 'asset' in input.data ? input.data.asset : null
+      const { data, error } = await db.rpc('storybook_delete_content', { p_book: id, p_student: student.id, p_asset: asset })
+      if (error) throw error
+      const result = z.object({ status: z.enum(['deleted', 'missing', 'published']), images: z.array(uuid).optional() }).safeParse(data)
+      if (!result.success) throw new Error('Unexpected delete response')
+      if (result.data.status === 'published') throw new StoryError('This illustration is in your published book. Unpublish it or replace the picture before deleting.', 409)
+      if (result.data.status !== 'deleted') throw missing()
+      const images = result.data.images ?? []
+      if (images.length) {
+        const { error: storageError } = await db.storage.from(artBucket).remove(images.flatMap(assetId => [imagePath(id, assetId), imagePath(id, assetId, true)]))
+        if (storageError) console.error('[storybook] Illustration cleanup incomplete', { name: storageError.name })
+      }
+      if (asset) {
+        const latest = await ownBook(id, student.id)
+        if (!latest) throw missing()
+        return reply({ book: latest, asset })
+      }
+      return reply({ ok: true })
+    }
     if (section) throw missing()
     const parsed = mutations.safeParse(await readStoryBody(request))
     if (!parsed.success) throw new StoryError('Check the page length, formatting, or fields and try again.')

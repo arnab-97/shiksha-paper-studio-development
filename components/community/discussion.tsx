@@ -2,28 +2,43 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Flag, GraduationCap, Heart, MessageCircle, MessagesSquare, Plus } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import { ArrowLeft, Flag, Heart, MessageCircle, MessagesSquare, Plus, UserRound } from 'lucide-react'
 import { CommunityContent } from './content'
 import useSWR from 'swr'
 import { Button } from '@/components/ui/button'
-import { reportReasons, type Listing, type Member, type Post } from '@/lib/community/types'
+import { communityDisplayName, reportReasons, type Listing, type Member, type OnSubmitted, type Post } from '@/lib/community/types'
+import { DeleteCommunityPost } from './delete-post'
 import { communityPath, communityRequest } from './request'
 import { Composer } from './composer'
 import { CommunityPager } from './moderation'
 
 const date = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' })
 
-export function Discussion({ member, thread, retryAt, onSubmitted }: { member: Member; thread?: string; retryAt: string | null; onSubmitted: (retry: string, label: string) => void }) {
+export function Discussion({ member, thread, retryAt, onSubmitted }: { member: Member; thread?: string; retryAt: string | null; onSubmitted: OnSubmitted }) {
+  const router = useRouter()
+  const [removed, setRemoved] = useState(false)
   const [page, setPage] = useState(0)
   const [composer, setComposer] = useState(false)
   const scope = thread ? `thread?id=${thread}&offset=${page * 20}` : `feed?offset=${page * 20}`
   const { data, error, isLoading, mutate } = useSWR([member.cacheKey, scope], () => communityRequest<Listing<Post>>(member.role, scope), { shouldRetryOnError: false })
   const limit = [retryAt, data?.retryAt].filter((value): value is string => !!value).sort().at(-1) ?? null
-  function submitted(retry: string, label: string) {
-    setComposer(false); onSubmitted(retry, label)
+  const submitted: OnSubmitted = (result, label) => {
+    setComposer(false); onSubmitted(result, label)
+    if (result.status !== 'published') return
     if (!thread && page !== 0) setPage(0)
     else void mutate()
   }
+  async function deleted(id: string) {
+    if (thread) {
+      setRemoved(true)
+      router.replace(communityPath(member.role))
+      return
+    }
+    await mutate(current => current && { ...current, rows: current.rows.filter(post => post.id !== id) }, { revalidate: false })
+    void mutate()
+  }
+  if (removed) return <p role="status" className="text-sm">Post deleted. Returning to discussions…</p>
 
   return <section aria-label={thread ? 'Discussion thread' : 'Community feed'} className="flex flex-col gap-4">
     {thread ? <Link href={communityPath(member.role)} className="inline-flex items-center gap-2 self-start text-sm font-medium underline underline-offset-4"><ArrowLeft size={16} aria-hidden="true" /> Back to discussions</Link> : <div className="flex flex-wrap items-center justify-between gap-3 px-1">
@@ -34,7 +49,7 @@ export function Discussion({ member, thread, retryAt, onSubmitted }: { member: M
     {error && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 text-card-foreground"><p role="alert" className="text-sm">{error.message}</p><Button variant="outline" size="sm" onClick={() => void mutate()}>Try again</Button></div>}
     {isLoading && <p role="status">Loading {thread ? 'discussion' : 'posts'}…</p>}
     {!error && data?.target && <>
-      <PostCard post={data.target} member={member} changed={() => void mutate()} />
+      <PostCard post={data.target} member={member} changed={() => void mutate()} deleted={id => void deleted(id)} />
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold">Comments</h2><Button onClick={() => setComposer(!composer)} aria-expanded={composer}>{composer ? 'Close composer' : 'Add a comment'}</Button></div>
       {composer && <Composer member={member} retryAt={limit} target={data.target} onSubmitted={submitted} />}
     </>}
@@ -43,12 +58,12 @@ export function Discussion({ member, thread, retryAt, onSubmitted }: { member: M
       <h3 className="text-base font-semibold">{thread ? 'No comments yet' : 'No discussions yet'}</h3>
       <p className="max-w-xs text-pretty text-sm text-muted-foreground">{thread ? 'Add a helpful explanation or ask a follow-up question.' : 'Start with a question about something you’re learning.'}</p>
     </div>}
-    {!error && data?.rows.slice(0, 20).map(post => thread ? <Comment key={post.id} post={post} member={member} retryAt={limit} onSubmitted={(retry, label) => { onSubmitted(retry, label); void mutate() }} /> : <PostCard key={post.id} post={post} member={member} feed changed={() => void mutate()} />)}
+    {!error && data?.rows.slice(0, 20).map(post => thread ? <Comment key={post.id} post={post} member={member} retryAt={limit} onSubmitted={(retry, label) => { onSubmitted(retry, label); void mutate() }} /> : <PostCard key={post.id} post={post} member={member} feed changed={() => void mutate()} deleted={id => void deleted(id)} />)}
     {!error && <CommunityPager page={page} hasMore={(data?.rows.length ?? 0) > 20} setPage={setPage} />}
   </section>
 }
 
-function Comment({ post, member, retryAt, onSubmitted }: { post: Post; member: Member; retryAt: string | null; onSubmitted: (retry: string, label: string) => void }) {
+function Comment({ post, member, retryAt, onSubmitted }: { post: Post; member: Member; retryAt: string | null; onSubmitted: OnSubmitted }) {
   const [open, setOpen] = useState(false)
   const [reply, setReply] = useState(false)
   const [page, setPage] = useState(0)
@@ -60,7 +75,7 @@ function Comment({ post, member, retryAt, onSubmitted }: { post: Post; member: M
       {post.responses > 0 && <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide replies' : `View replies (${post.responses})`}</Button>}
     </PostCard>
     {(reply || open) && <div className="flex flex-col gap-3 border-s-2 border-border ps-3 sm:ps-5">
-      {reply && <Composer member={member} target={post} retryAt={retryAt} onSubmitted={(value, label) => { setReply(false); setOpen(true); onSubmitted(value, label); void mutate() }} />}
+      {reply && <Composer member={member} target={post} retryAt={retryAt} onSubmitted={(result, label) => { setReply(false); onSubmitted(result, label); if (result.status === 'published') { setOpen(true); void mutate() } }} />}
       {open && isLoading && <p role="status">Loading replies…</p>}
       {open && error && <p role="alert" className="text-destructive">{error.message}</p>}
       {open && !error && data?.rows.slice(0, 20).map(item => <PostCard post={item} member={member} key={item.id} />)}
@@ -69,7 +84,7 @@ function Comment({ post, member, retryAt, onSubmitted }: { post: Post; member: M
   </div>
 }
 
-function PostCard({ post, member, feed, changed, children }: { post: Post; member: Member; feed?: boolean; changed?: () => void; children?: React.ReactNode }) {
+function PostCard({ post, member, feed, changed, deleted, children }: { post: Post; member: Member; feed?: boolean; changed?: () => void; deleted?: (id: string) => void; children?: React.ReactNode }) {
   const [report, setReport] = useState(false)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
@@ -87,8 +102,8 @@ function PostCard({ post, member, feed, changed, children }: { post: Post; membe
   }
   return <article className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-sm sm:p-5">
     <div className="flex items-center gap-3 text-sm text-muted-foreground">
-      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground"><GraduationCap size={17} aria-hidden="true" /></span>
-      <div className="flex min-w-0 flex-col gap-0.5"><span className="wrap-break-word font-semibold text-card-foreground">{post.alias}</span><span>{post.role === 'student' ? 'Student' : 'Teacher'} · <time dateTime={post.publishedAt}>{date.format(new Date(post.publishedAt))}</time></span></div>
+      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground"><UserRound size={17} aria-hidden="true" /></span>
+      <div className="flex min-w-0 flex-col gap-0.5"><bdi className="wrap-break-word font-semibold text-card-foreground">{communityDisplayName(post)}</bdi><time dateTime={post.publishedAt}>{date.format(new Date(post.publishedAt))}</time></div>
     </div>
     {post.depth === 0 && <>
       <div className="flex flex-wrap gap-2 text-sm font-medium"><span className="rounded-md bg-accent px-2 py-0.5 text-accent-foreground">{post.kind}</span><span className="rounded-md border border-border px-2 py-0.5 text-muted-foreground">{post.subject}</span></div>
@@ -100,6 +115,7 @@ function PostCard({ post, member, feed, changed, children }: { post: Post; membe
       {feed && <Link href={url} className="inline-flex items-center gap-2 rounded-md px-2 py-2 text-sm font-medium underline-offset-4 hover:underline"><MessageCircle size={16} aria-hidden="true" /> Discussion ({post.responses})</Link>}
       {children}
       <Button type="button" size="sm" variant="ghost" aria-expanded={report} onClick={() => setReport(!report)}><Flag data-icon="inline-start" aria-hidden="true" /> Report</Button>
+      {deleted && post.depth === 0 && (post.own || member.role === 'teacher') && <DeleteCommunityPost role={member.role} id={post.id} onDeleted={() => deleted(post.id)} />}
     </div>
     {report && <div className="flex flex-wrap items-end gap-3">
       <label className="flex flex-col gap-1 text-sm">Reason for report<select value={reason} onChange={event => setReason(event.target.value)} className="max-w-full rounded border border-input bg-background px-2 py-1 text-foreground"><option value="">Choose a reason</option>{Object.entries(reportReasons).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>

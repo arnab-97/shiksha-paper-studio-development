@@ -1,7 +1,7 @@
 import { appendProse, boundProse, countProseWords, hasProseEnding, isLineBasedProse, lastProseBreak, MAX_PROSE_CHARS, proseRanges, type ProseBrief, type ProseReason } from './storybook-prose-format'
 
 type ProseFinish = 'stop' | 'limit' | 'interrupted' | 'safety'
-type Review = { allowed: boolean; complete: boolean; faithful: boolean }
+type Review = { allowed: boolean; complete: boolean; faithful: boolean; corrections?: string[] }
 type Outcome = { text: string; reason: ProseReason | null }
 type Writer = {
   brief: ProseBrief
@@ -9,7 +9,7 @@ type Writer = {
   deadline: number
   signal: AbortSignal
   protect: (text: string) => void
-  write: (from: string, repair: boolean, append: (delta: string) => Promise<boolean>) => Promise<ProseFinish>
+  write: (from: string, repair: boolean, append: (delta: string) => Promise<boolean>, corrections: string[]) => Promise<ProseFinish>
   review: (text: string, final: boolean) => Promise<Review>
   checkpoint: (text: string) => Promise<void>
   preview?: (text: string) => void
@@ -30,7 +30,9 @@ export async function writeCheckedProse(writer: Writer): Promise<Outcome> {
   const reserve = Math.max(12, Math.min(45, Math.floor(max / 10)))
   const partial = (text: string) => safePartial(text, committed, max - reserve, lineBased)
   let committed = writer.saved
+  let safePreview = writer.saved
   let checkpoints = 0
+  let corrections: string[] = []
 
   async function generate(repair = false): Promise<Outcome> {
     writer.phase('writing')
@@ -57,7 +59,10 @@ export async function writeCheckedProse(writer: Writer): Promise<Outcome> {
         try {
           const verdict = await writer.review(passage, false)
           if (!verdict.allowed) refused = true
-          else if (previewAllowed && !writer.signal.aborted) writer.preview?.(passage)
+          else if (previewAllowed && !writer.signal.aborted) {
+            safePreview = passage
+            writer.preview?.(passage)
+          }
         } catch { /* A preview is optional; failed checks never reveal text. */ }
       })()
       void pendingPreview.then(() => { pendingPreview = undefined })
@@ -78,6 +83,7 @@ export async function writeCheckedProse(writer: Writer): Promise<Outcome> {
             if (refused) return true
             const verdict = await writer.review(text, false)
             if (!verdict.allowed) { refused = true; return true }
+            safePreview = text
             await writer.checkpoint(text)
             committed = text
             checkedWords = Math.max(checkedWords, countProseWords(text))
@@ -87,7 +93,7 @@ export async function writeCheckedProse(writer: Writer): Promise<Outcome> {
         }
         queuePreview(count)
         return false
-      })
+      }, corrections)
     } catch (error) { failure = writer.classify(error) }
     if (finish === 'safety' || failure === 'safety' || writer.signal.aborted) previewAllowed = false
     if (previewAllowed) await pendingPreview
@@ -100,10 +106,16 @@ export async function writeCheckedProse(writer: Writer): Promise<Outcome> {
       const finished = finish === 'stop' && !failure
       const verdict = await writer.review(candidate, finished)
       if (!verdict.allowed) return { text: committed, reason: 'safety' }
+      corrections = finished ? (verdict.corrections ?? []).filter(note => {
+        try { writer.protect(note); return true } catch { return false }
+      }) : []
       if (finished && count >= min && count <= max && hasProseEnding(candidate, writer.brief.format) && verdict.complete && verdict.faithful) return { text: candidate, reason: null }
       const usable = finished && count <= max - reserve && candidate.length < MAX_PROSE_CHARS - 512 ? candidate : partial(candidate)
       return { text: usable, reason: failure ?? (finished ? count < min ? 'short' : 'unfinished' : finish === 'limit' ? 'unfinished' : 'paused') }
-    } catch (error) { return { text: committed, reason: writer.classify(error) } }
+    } catch (error) {
+      const reason = writer.classify(error)
+      return { text: reason === 'safety' ? committed : safePreview.length > committed.length ? safePreview : committed, reason }
+    }
   }
 
   const result = await generate()

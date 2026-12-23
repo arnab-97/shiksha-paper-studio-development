@@ -5,8 +5,8 @@ import { Feather, Sparkles, X } from 'lucide-react'
 import { defaultReadingLevel, proseInput, proseRangeLabel, proseRanges, readingLevels, type ProseInput } from '@/lib/storybook-prose-format'
 
 export class StudioRequestError extends Error { constructor(message: string, readonly status: number) { super(message) } }
-export async function studioRequest<T>(path: string, input?: unknown): Promise<T> {
-  const response = await fetch(path, input === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) })
+export async function studioRequest<T>(path: string, input?: unknown, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(path, input === undefined ? { cache: 'no-store', signal } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input), signal })
   const body = await response.json().catch(() => null)
   if (!response.ok) throw new StudioRequestError(body?.error || 'This action could not finish. Try again.', response.status)
   return body as T

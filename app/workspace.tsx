@@ -65,7 +65,7 @@ function CreatePaperForm({ onClose }: { onClose: () => void }) {
 
 function ArrowIcon() { return <span aria-hidden="true">→</span> }
 
-export function EducatorWorkspace({ community, email, papers, papersCount, paperLibrary, paperLibraryCount, paperLibraryError, paperPage, paperPageCount, paperQuery, paperClass, paperStatus, approvedPapers, textbooks, students, studentsCount, assessmentsCount, assessments, sharedResources }: Props & { community: boolean }) {
+export function EducatorWorkspace({ community, communityMemberKey, email, papers, papersCount, paperLibrary, paperLibraryCount, paperLibraryError, paperPage, paperPageCount, paperQuery, paperClass, paperStatus, approvedPapers, textbooks, students, studentsCount, assessmentsCount, assessments, sharedResources }: Props & { community: boolean; communityMemberKey: string | null }) {
   const searchParams = useSearchParams()
   const requestedSection = searchParams.get('section')
   const active = workspaceNavigation.find(item => item.label === requestedSection)?.label ?? 'Overview'
@@ -81,7 +81,7 @@ export function EducatorWorkspace({ community, email, papers, papersCount, paper
   return <><EducatorShell email={email} active={active} community={community}>
       <div className="page-content">
         <div className="welcome-row"><div><div className="eyebrow">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: workspaceTimeZone }).toUpperCase()}</div><h1 className="font-serif text-balance">{active === 'Overview' ? 'Educator workspace' : active}</h1><p className="welcome-subtitle">{active === 'Overview' ? 'Manage your papers, class materials and assessments.' : sectionDescription(active)}</p></div>{active === 'Overview' && <button className="primary-button create-button" onClick={() => setModalOpen(true)}><Plus size={17} /> Create a paper</button>}</div>
-        {active === 'AI settings' && <>{community && <CommunityReviewSettings />}<GeminiKeySettings /></>}
+        {active === 'AI settings' && <>{communityMemberKey && <CommunityReviewSettings key={communityMemberKey} memberKey={communityMemberKey} />}<GeminiKeySettings /></>}
         {active === 'Overview' ? <>
           <div className="stat-grid">{counts.map(item => <article className="stat-card" key={item.label}><div className={`stat-icon ${item.tone}`}><item.icon size={18} strokeWidth={1.8} /></div><p>{item.label}</p><div className="stat-bottom"><strong>{item.value}</strong><span>{item.detail}</span></div></article>)}</div>
           <section className="paper-section"><div className="section-heading"><div><h2>Recent papers</h2><p>Your latest drafts and assessments</p></div><Link className="text-button" href={sectionHref('Question papers')}>View all papers <ArrowIcon /></Link></div>

@@ -2,17 +2,19 @@
 
 import { useState } from 'react'
 import useSWR, { useSWRConfig } from 'swr'
-import { Button } from '@/components/ui/button'
+import { Check, Flag, RefreshCw, ShieldAlert } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { communityDisplayName, feedback, reportReasons, type Listing, type Member, type Report, type ReviewItem } from '@/lib/community/types'
 import { communityRequest } from './request'
 import { CommunityContent } from './content'
+import { CommunityAvatar } from './avatar'
 
 export function CommunityPager({ page, hasMore, setPage }: { page: number; hasMore: boolean; setPage: (value: number) => void }) {
   if (!page && !hasMore) return null
-  return <nav aria-label="Pagination" className="flex flex-wrap items-center justify-between gap-2">
-    <Button variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous page</Button>
-    <span className="text-sm text-muted-foreground">Page {page + 1}</span>
-    <Button variant="outline" disabled={!hasMore || page >= 2500} onClick={() => setPage(page + 1)}>Next page</Button>
+  return <nav aria-label="Pagination" className="sc-pager">
+    <button type="button" className="sc-btn sc-btn-outline sc-btn-sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous page</button>
+    <span className="sc-muted">Page {page + 1}</span>
+    <button type="button" className="sc-btn sc-btn-outline sc-btn-sm" disabled={!hasMore || page >= 2500} onClick={() => setPage(page + 1)}>Next page</button>
   </nav>
 }
 
@@ -39,12 +41,20 @@ export function TeacherReviewQueue({ member }: { member: Member }) {
     void mutate()
     void refresh(key => Array.isArray(key) && key[0] === member.cacheKey && typeof key[1] === 'string' && /^(feed|thread|replies|mine)\?/.test(key[1]))
   }
-  return <section aria-labelledby="teacher-review-heading" className="flex flex-col gap-4">
-    <div className="flex flex-col items-start gap-3"><h2 id="teacher-review-heading" className="text-xl font-semibold">Teacher review queue</h2><p className="text-sm text-muted-foreground">Only submissions flagged by AI appear here. Check that each item is safe and study-related before publishing.</p><Button type="button" size="sm" variant="outline" disabled={recovering} onClick={() => void recover()}>{recovering ? 'Checking…' : 'Check AI review status'}</Button></div>
-    <p role="status" className={notice ? 'text-sm font-medium text-foreground' : 'sr-only'}>{notice}</p>
-    {isLoading && <p role="status">Loading flagged submissions…</p>}
-    {error && <p role="alert" className="text-destructive">{error.message}</p>}
-    {!error && data?.rows.length === 0 && <p className="rounded-xl border border-dashed border-border p-5 text-muted-foreground">No flagged submissions on this page.</p>}
+  return <section aria-labelledby="teacher-review-heading" className="sc-stack">
+    <div className="sc-panel-head">
+      <h2 id="teacher-review-heading">Teacher review queue</h2>
+      <p>Only submissions that the AI flagged as abusive, harmful, or spam appear here. Check that each item is safe and study-related before publishing.</p>
+      <button type="button" className="sc-btn sc-btn-outline sc-btn-sm" disabled={recovering} onClick={() => void recover()}><RefreshCw size={15} aria-hidden="true" />{recovering ? 'Checking…' : 'Check AI review status'}</button>
+    </div>
+    <p role="status" className={notice ? 'sc-note' : 'sr-only'}>{notice}</p>
+    {isLoading && <p role="status" className="sc-muted">Loading flagged submissions…</p>}
+    {error && <p role="alert" className="sc-error">{error.message}</p>}
+    {!error && data?.rows.length === 0 && <div className="sc-empty">
+      <span className="sc-empty-icon"><Check size={20} aria-hidden="true" /></span>
+      <h3>Nothing needs review</h3>
+      <p>Submissions that pass the AI check are published automatically. Flagged items will appear here.</p>
+    </div>}
     {!error && data?.rows.slice(0, 20).map(item => <ReviewCard key={item.revisionId} item={item} member={member} decided={action => decided(item.revisionId, action)} />)}
     <CommunityPager page={page} hasMore={(data?.rows.length ?? 0) > 20} setPage={setPage} />
   </section>
@@ -62,17 +72,25 @@ function ReviewCard({ item, member, decided }: { item: ReviewItem; member: Membe
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not save this review.') }
     finally { setSaving(false) }
   }
-  return <article className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
-    <h3 dir="auto" className="wrap-break-word font-semibold">{item.title ?? (item.depth === 2 ? 'Flagged reply' : item.depth === 1 ? 'Flagged comment' : 'Flagged post')}</h3>
-    <p className="wrap-break-word text-sm text-muted-foreground">By <bdi>{communityDisplayName(item)}</bdi></p>
-    {item.parentBody && <details className="text-sm text-muted-foreground"><summary className="cursor-pointer">Discussion context</summary><p dir="auto" className="whitespace-pre-wrap wrap-break-word">{item.parentBody}</p></details>}
+  return <article className="sc-card">
+    <header className="sc-post-head">
+      <CommunityAvatar role={member.role} lookupId={item.revisionId} version={item.avatarVersion} name={item.displayName} />
+      <div className="sc-post-who">
+        <bdi className="sc-post-author">{communityDisplayName(item)}</bdi>
+        <span className="sc-post-meta">
+          <span className="sc-badge sc-badge-status-review"><Flag size={12} aria-hidden="true" /> AI flagged</span>
+        </span>
+      </div>
+    </header>
+    <h3 className="sc-activity-title">{item.title ?? (item.depth === 2 ? 'Flagged reply' : item.depth === 1 ? 'Flagged comment' : 'Flagged post')}</h3>
+    {item.parentBody && <details className="sc-details"><summary>Discussion context</summary><div className="sc-details-body"><p dir="auto" className="sc-muted" style={{ whiteSpace: 'pre-wrap' }}>{item.parentBody}</p></div></details>}
     <CommunityContent item={item} role={member.role} />
-    <p className="text-sm text-muted-foreground">{feedback[item.reason] ?? 'Review the submission before deciding.'}</p>
-    {item.own ? <p className="text-sm">Another verified teacher must review your submission.</p> : <div className="flex flex-wrap gap-2">
-      {canApprove && <Button disabled={saving} onClick={() => void choose('approve')}>Approve and publish</Button>}
-      <Button variant="outline" disabled={saving} onClick={() => void choose('decline')}>Keep rejected</Button>
+    <p className="sc-note">{feedback[item.reason] ?? 'Review the submission before deciding.'}</p>
+    {item.own ? <p className="sc-note">Another verified teacher must review your submission.</p> : <div className="sc-actions">
+      {canApprove && <button type="button" className="sc-btn sc-btn-primary sc-btn-sm" disabled={saving} onClick={() => void choose('approve')}><Check size={15} aria-hidden="true" /> Approve and publish</button>}
+      <button type="button" className="sc-btn sc-btn-outline sc-btn-sm" disabled={saving} onClick={() => void choose('decline')}>Keep rejected</button>
     </div>}
-    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    {error && <p role="alert" className="sc-error">{error}</p>}
   </article>
 }
 
@@ -83,14 +101,18 @@ export function CommunityModeration({ member, scope }: { member: Member; scope: 
   const [page, setPage] = useState(0)
   const { data, error, isLoading, mutate } = useSWR([member.cacheKey, scope, page], () => communityRequest<Listing<Report>>(member.role, `${scope}?offset=${page * 20}`), { refreshInterval: 15000, shouldRetryOnError: false })
   const label = scope === 'reports' ? 'Reported content' : 'Safeguarding inbox'
-  return <section aria-label={label} className="flex flex-col gap-4">
-    <div>
-      <h2 className="text-xl font-semibold">{label}</h2>
-      <p className="text-sm text-muted-foreground">{scope === 'reports' ? 'Handle private reports about posts and replies.' : 'Follow your school’s safeguarding procedure before acknowledging an escalation.'}</p>
+  return <section aria-label={label} className="sc-stack">
+    <div className="sc-panel-head">
+      <h2>{label}</h2>
+      <p>{scope === 'reports' ? 'Handle private reports about posts and replies.' : 'Follow your school’s safeguarding procedure before acknowledging an escalation.'}</p>
     </div>
-    {error && <p role="alert" className="text-destructive">{error.message}</p>}
-    {isLoading && <p role="status">Loading private items…</p>}
-    {!error && data && data.rows.length === 0 && <p className="rounded-xl border border-border p-5 text-muted-foreground">No open {scope === 'reports' ? 'reports' : 'escalations'} on this page.</p>}
+    {error && <p role="alert" className="sc-error">{error.message}</p>}
+    {isLoading && <p role="status" className="sc-muted">Loading private items…</p>}
+    {!error && data && data.rows.length === 0 && <div className="sc-empty">
+      <span className="sc-empty-icon"><ShieldAlert size={20} aria-hidden="true" /></span>
+      <h3>All clear</h3>
+      <p>No open {scope === 'reports' ? 'reports' : 'escalations'} on this page.</p>
+    </div>}
     {!error && data?.rows.slice(0, 20).map(item => <ReportedItem key={item.id} item={item} member={member} scope={scope} onDecided={() => void mutate()} />)}
     <CommunityPager page={page} hasMore={(data?.rows.length ?? 0) > 20} setPage={setPage} />
   </section>
@@ -110,14 +132,25 @@ function ReportedItem({ item, member, scope, onDecided }: { item: Report; member
     finally { setBusy(false) }
   }
 
-  return <article className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
-    <h3 dir="auto" className="wrap-break-word font-semibold">{item.title ?? 'Discussion response'}</h3>
-    <p className="wrap-break-word text-sm text-muted-foreground">Reported content by <bdi>{communityDisplayName(item)}</bdi></p>
+  return <article className="sc-card">
+    <header className="sc-post-head">
+      <CommunityAvatar role={member.role} lookupId={item.revisionId} version={item.avatarVersion} name={item.displayName} />
+      <div className="sc-post-who">
+        <bdi className="sc-post-author">{communityDisplayName(item)}</bdi>
+        <span className="sc-post-meta"><span className={cn('sc-badge', scope === 'reports' ? 'sc-badge-status-changes' : 'sc-badge-status-review')}><Flag size={12} aria-hidden="true" /> {reportReasons[item.reason]}</span></span>
+      </div>
+    </header>
+    <h3 className="sc-activity-title">{item.title ?? 'Discussion response'}</h3>
     <CommunityContent item={item} role={member.role} />
-    <p className="text-sm text-muted-foreground">{reportReasons[item.reason]}</p>
-    {item.own && <p className="text-sm">Another authorized staff member must handle this report.</p>}
-    {!item.own && !done && (scope === 'reports' ? <div className="flex flex-wrap gap-2"><Button variant="destructive" disabled={busy} onClick={() => void decide('remove')}>Remove content</Button><Button variant="outline" disabled={busy} onClick={() => void decide('escalate')}>Hide and escalate</Button><Button variant="ghost" disabled={busy} onClick={() => void decide('dismiss')}>Dismiss report</Button></div> : <div><Button disabled={busy} onClick={() => void decide('acknowledge')}>Acknowledge escalation</Button></div>)}
-    {error && <p role="alert" className="text-destructive">{error}</p>}
-    {done && <p role="status">Report updated.</p>}
+    {item.own && <p className="sc-note">Another authorized staff member must handle this report.</p>}
+    {!item.own && !done && (scope === 'reports'
+      ? <div className="sc-actions">
+        <button type="button" className="sc-btn sc-btn-danger sc-btn-sm" disabled={busy} onClick={() => void decide('remove')}>Remove content</button>
+        <button type="button" className="sc-btn sc-btn-outline sc-btn-sm" disabled={busy} onClick={() => void decide('escalate')}>Hide and escalate</button>
+        <button type="button" className="sc-btn sc-btn-ghost sc-btn-sm" disabled={busy} onClick={() => void decide('dismiss')}>Dismiss report</button>
+      </div>
+      : <div className="sc-actions"><button type="button" className="sc-btn sc-btn-primary sc-btn-sm" disabled={busy} onClick={() => void decide('acknowledge')}>Acknowledge escalation</button></div>)}
+    {error && <p role="alert" className="sc-error">{error}</p>}
+    {done && <p role="status" className="sc-note">Report updated.</p>}
   </article>
 }

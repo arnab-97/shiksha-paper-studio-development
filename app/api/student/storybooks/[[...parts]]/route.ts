@@ -203,10 +203,15 @@ export async function POST(request: Request, context: Context) {
     if (input.action === 'publish') {
       if (book.hidden) throw new StoryError('An educator has hidden this book. Ask your educator before sharing it again.', 403)
       if (!book.pages.some(page => plainText(page.doc).trim() || page.art)) throw new StoryError('Add some writing or an illustration before publishing.')
-      const snapshot = snapshotSchema.parse({ title: book.title, byline: bookByline(student.full_name), pages: book.pages, cover: book.cover, typography: book.typography })
+      const parsedSnapshot = snapshotSchema.safeParse({ title: book.title, byline: bookByline(student.full_name), pages: book.pages, cover: book.cover, typography: book.typography })
+      if (!parsedSnapshot.success) throw new StoryError('Some pages use formatting or length that can’t be published yet. Open the book, simplify those pages, and try again.', 422)
+      const snapshot = parsedSnapshot.data
       await moderation(student.owner_id, book.id, snapshot)
       const current = await studentById(student.id)
       if (!current || current.owner_id !== student.owner_id) throw missing()
+      // Re-check the saved revision after the safety check so a stale preview can never be published.
+      const latest = await ownBook(id, student.id)
+      if (!latest || latest.revision !== book.revision) throw new StoryError('Your book changed while the safety check ran. Review the latest preview and publish again.', 409)
       const { data, error } = await db.from('storybook_books').update({ published: snapshot, published_id: crypto.randomUUID(), published_at: new Date().toISOString(), published_roster: student.owner_id, revision: book.revision + 1 }).eq('id', id).eq('student_id', student.id).eq('revision', book.revision).eq('hidden', false).select(bookCols).maybeSingle()
       if (error) throw error
       if (!data) throw new StoryError('Your saved version changed. Preview it again before publishing.', 409)

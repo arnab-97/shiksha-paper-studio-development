@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { ArrowRight, ArrowUpRight, BookOpen, CalendarDays, Check, ClipboardList, Keyboard, TreePine } from 'lucide-react'
-import { CharacterSays } from '../character-says'
+import { LazyCharacterSays } from '../lazy-character'
 import { christmasSeasonLabel, isChristmasSeason } from '../christmas-season'
 import { StudentPortalHeader } from '../student-portal-header'
 import { ChristmasDeskArt } from './christmas-desk-art'
@@ -59,7 +59,7 @@ export function StudentDashboard({ studentId, studentName, assessments, date }: 
           </aside>
         </div>
       </main>
-      <CharacterSays key={studentId} studentId={studentId} />
+      <LazyCharacterSays key={studentId} studentId={studentId} />
     </div>
   )
 }

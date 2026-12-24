@@ -2,6 +2,7 @@ import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import { Geist, Newsreader } from 'next/font/google'
 import './globals.css'
+import './study-circle.css'
 
 const studioSans = Geist({ subsets: ['latin'], variable: '--studio-sans' })
 const studioSerif = Newsreader({ subsets: ['latin'], style: ['normal', 'italic'], variable: '--studio-serif', display: 'swap' })

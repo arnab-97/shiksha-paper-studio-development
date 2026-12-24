@@ -6,9 +6,19 @@ import { Download } from 'lucide-react'
 type InstallPrompt = Event & { prompt: () => Promise<{ outcome: 'accepted' | 'dismissed' }> }
 const StudentAppContext = createContext<{ installed: boolean; installPrompt: InstallPrompt | null }>({ installed: false, installPrompt: null })
 
-export function registerStudentWorker() {
-  if (!window.isSecureContext || !('serviceWorker' in navigator)) return Promise.reject(new Error('Service workers are unavailable'))
-  return navigator.serviceWorker.register('/student/sw.js', { scope: '/student/' })
+export async function registerStudentWorker() {
+  if (!window.isSecureContext || !('serviceWorker' in navigator)) throw new Error('Service workers are unavailable')
+  // Root scope lets the worker cache /_next/static build assets for faster repeat opens.
+  const registration = await navigator.serviceWorker.register('/student/sw.js', { scope: '/', updateViaCache: 'none' })
+  // Older installs registered the same worker with the narrower /student/ scope; retire that duplicate.
+  const registrations = await navigator.serviceWorker.getRegistrations().catch(() => [])
+  await Promise.all(registrations.map(async other => {
+    if (other.scope === registration.scope) return
+    const worker = other.active ?? other.waiting ?? other.installing
+    if (!worker?.scriptURL.endsWith('/student/sw.js')) return
+    await other.unregister().catch(() => false)
+  }))
+  return registration
 }
 
 export function StudentAppProvider({ children }: { children: ReactNode }) {

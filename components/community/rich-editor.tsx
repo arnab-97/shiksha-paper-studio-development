@@ -4,7 +4,6 @@ import { useEffect } from 'react'
 import type { Editor } from '@tiptap/core'
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import { Bold, Italic, List, ListOrdered, Redo2, Underline, Undo2 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { storyExtensions } from '@/lib/storybook-editor'
 import { plainText, type StoryDocument } from '@/lib/storybook-schema'
 
@@ -13,14 +12,14 @@ export function CommunityEditor({ value, label, description, disabled, onChange 
     immediatelyRender: false,
     extensions: storyExtensions,
     content: value,
-    editorProps: { attributes: { class: 'min-h-32 px-3 py-3 text-base leading-relaxed outline-none wrap-break-word [&_ol]:list-decimal [&_ul]:list-disc [&_li]:ms-6 [&_p]:min-h-6 [&_blockquote]:border-s-2 [&_blockquote]:ps-3', role: 'textbox', 'aria-label': label, 'aria-describedby': description, 'aria-multiline': 'true', dir: 'auto' } },
+    editorProps: { attributes: { class: 'sc-editor-content', role: 'textbox', 'aria-label': label, 'aria-describedby': description, 'aria-multiline': 'true', dir: 'auto' } },
     onUpdate({ editor: active }) {
       const doc = active.getJSON() as StoryDocument
       onChange(doc, plainText(doc))
     },
   })
   useEffect(() => { editor?.setEditable(!disabled, false) }, [editor, disabled])
-  return <div className="overflow-hidden rounded-xl border border-input bg-background text-foreground focus-within:ring-2 focus-within:ring-ring/50">
+  return <div className={disabled ? 'sc-editor sc-editor-disabled' : 'sc-editor'}>
     {editor && <EditorTools editor={editor} />}
     <EditorContent editor={editor} />
   </div>
@@ -40,7 +39,17 @@ function EditorTools({ editor }: { editor: Editor }) {
     { name: 'Undo', icon: Undo2, disabled: !state.undo, run: () => editor.chain().focus().undo().run() },
     { name: 'Redo', icon: Redo2, disabled: !state.redo, run: () => editor.chain().focus().redo().run() },
   ]
-  return <div className="flex flex-wrap gap-0.5 border-b border-border bg-muted p-1.5" role="group" aria-label="Text formatting">
-    {tools.map(({ name, icon: Icon, pressed, disabled, run }) => <Button size="icon-sm" variant={pressed ? 'secondary' : 'ghost'} type="button" key={name} aria-label={name} aria-pressed={pressed} title={name} disabled={disabled} onMouseDown={event => event.preventDefault()} onClick={run}><Icon aria-hidden="true" /></Button>)}
+  return <div className="sc-toolbar" role="group" aria-label="Text formatting">
+    {tools.map(({ name, icon: Icon, pressed, disabled, run }) => <button
+      type="button"
+      key={name}
+      className="sc-tool"
+      aria-label={name}
+      aria-pressed={pressed}
+      title={name}
+      disabled={disabled}
+      onMouseDown={event => event.preventDefault()}
+      onClick={run}
+    ><Icon size={17} aria-hidden="true" /></button>)}
   </div>
 }

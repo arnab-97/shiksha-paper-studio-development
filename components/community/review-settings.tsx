@@ -4,7 +4,6 @@ import { useState } from 'react'
 import Link from 'next/link'
 import useSWR from 'swr'
 import { ShieldCheck } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { communityRequest, RequestError } from './request'
 
 async function fetchReviewSetting(next?: { enabled: boolean }) {
@@ -38,19 +37,21 @@ export function CommunityReviewSettings({ memberKey }: { memberKey: string }) {
     } finally { setSaving(false) }
   }
 
-  return <section aria-labelledby="community-review-heading" className="paper-section rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-6">
-    <div className="flex flex-col gap-3">
-      <h2 id="community-review-heading" className="flex items-center gap-2 text-xl font-semibold"><ShieldCheck size={20} aria-hidden="true" /> Study Circle AI Review System</h2>
-      <p id="community-review-description" className="max-w-prose text-sm text-muted-foreground">When enabled, AI screens new posts, comments, and replies before they appear. Only flagged items go to the teacher queue. When disabled, new submissions publish directly after basic privacy checks.</p>
-      {readOnly ? <p className="text-sm text-muted-foreground">Only verified teacher moderators can change this setting or access the queue.</p> : error ? <div className="flex flex-wrap items-center gap-3">
-        <p role="alert" className="text-sm text-destructive">{error instanceof RequestError && error.status === 401 ? 'Sign in again to manage AI review.' : 'Could not load the saved review setting.'}</p>
-        <Button type="button" variant="outline" disabled={isValidating} onClick={() => { setSaveError(''); void mutate().catch(() => undefined) }}>{isValidating ? 'Retrying…' : 'Retry loading'}</Button>
-      </div> : !data ? <p role="status" className="text-sm text-muted-foreground">Loading review setting…</p> : <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" variant={data.enabled ? 'default' : 'outline'} aria-describedby="community-review-description" disabled={saving} onClick={() => void toggle()}>{saving ? 'Saving…' : data.enabled ? 'Disable AI review' : 'Enable AI review'}</Button>
-        <span role="status" className="rounded-md bg-muted px-2 py-1 text-sm font-medium text-muted-foreground">{data.enabled ? 'Enabled' : 'Disabled'}</span>
-        <Link href="/community?view=queue" className="text-sm font-medium underline underline-offset-4">Open teacher review queue</Link>
-      </div>}
-      {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
-    </div>
-  </section>
+  return <div className="study-circle paper-section">
+    <section aria-labelledby="community-review-heading" className="sc-card">
+      <div className="panel-head sc-panel-head">
+        <h2 id="community-review-heading" className="sc-checklist-title"><ShieldCheck size={20} aria-hidden="true" /> Study Circle AI Review System</h2>
+        <p id="community-review-description" className="sc-muted" style={{ maxWidth: '62ch' }}>When enabled, AI checks new posts, comments, and replies. Content that passes is published automatically. Only content that is flagged as abusive, harmful, or spam goes to the teacher review queue. When disabled, new submissions publish directly.</p>
+        {readOnly ? <p className="sc-muted">Only verified teacher moderators can change this setting or access the queue.</p> : error ? <div className="sc-actions" style={{ borderTop: 0, paddingTop: 0 }}>
+          <p role="alert" className="sc-error">{error instanceof RequestError && error.status === 401 ? 'Sign in again to manage AI review.' : 'Could not load the saved review setting.'}</p>
+          <button type="button" className="sc-btn sc-btn-outline sc-btn-sm" disabled={isValidating} onClick={() => { setSaveError(''); void mutate().catch(() => undefined) }}>{isValidating ? 'Retrying…' : 'Retry loading'}</button>
+        </div> : !data ? <p role="status" className="sc-muted">Loading review setting…</p> : <div className="sc-actions" style={{ borderTop: 0, paddingTop: 0 }}>
+          <button type="button" className={data.enabled ? 'sc-btn sc-btn-outline sc-btn-sm' : 'sc-btn sc-btn-primary sc-btn-sm'} aria-describedby="community-review-description" disabled={saving} onClick={() => void toggle()}>{saving ? 'Saving…' : data.enabled ? 'Disable AI review' : 'Enable AI review'}</button>
+          <span role="status" className={data.enabled ? 'sc-badge sc-badge-status-published' : 'sc-badge sc-badge-status-removed'}>{data.enabled ? 'Enabled' : 'Disabled'}</span>
+          <Link href="/community?view=queue" className="sc-btn sc-btn-ghost sc-btn-sm">Open teacher review queue</Link>
+        </div>}
+        {saveError && <p role="alert" className="sc-error">{saveError}</p>}
+      </div>
+    </section>
+  </div>
 }

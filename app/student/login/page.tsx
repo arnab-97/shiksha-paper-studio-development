@@ -1,12 +1,16 @@
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
 import { ArrowUpRight } from 'lucide-react'
 import { StudioMark } from '@/components/studio-mark'
+import { getStudentSession } from '@/lib/student-session'
 import { StudentLoginForm } from './student-login-form'
 import { StudentInstallControl } from '../student-app-provider'
 
 export const metadata = { title: 'Student sign in | shiksha.studio', description: 'Sign in to your Study Desk to take assessments, open class materials and view results.' }
 
-export default function StudentLoginPage() {
+export default async function StudentLoginPage() {
+  const session = await getStudentSession()
+  if (session) redirect('/student/assessments')
   return (
     <main className="field-login">
       <div className="field-login-header">

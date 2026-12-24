@@ -34,7 +34,9 @@ export async function creditBalance(id: string) {
 export function reply(body: unknown, status = 200) { return Response.json(body, { status, headers: noStore }) }
 export class StoryError extends Error { constructor(message: string, readonly status = 400) { super(message) } }
 export function storyError(error: unknown) {
-  return error instanceof StoryError ? reply({ error: error.message }, error.status) : reply({ error: 'Storybook Studio could not finish that action. Try again.' }, 500)
+  if (error instanceof StoryError) return reply({ error: error.message }, error.status)
+  console.error('[storybook] action failed', { name: error instanceof Error ? error.name : typeof error })
+  return reply({ error: 'Storybook Studio could not finish that action. Try again.' }, 500)
 }
 export async function readStoryBody(request: Request, size = 700_000) {
   const site = request.headers.get('sec-fetch-site')

@@ -6,17 +6,25 @@ import Link from 'next/link'
 import { BookOpen, BrainCircuit, Check, ChevronDown, CircleHelp, Clock3, FileCheck2, FilePlus2, FileText, GraduationCap, Library, PencilRuler, Plus, Search, Settings2, Share2, ShieldCheck, Users, X } from 'lucide-react'
 import { EducatorShell, sectionHref, workspaceNavigation } from './educator-shell'
 import { StudyDeskArt } from './study-desk-art'
+import dynamic from 'next/dynamic'
 import { createPaper, createStudent, deleteStudent, resetStudentPassword, setStudentActive, updateStudent } from './actions'
-import { TextbookUpload } from './textbook-upload'
-import { ParseTextbookButton } from './parse-textbook-button'
-import { RecordDeleteButton } from './record-delete-button'
-import { AiConnectionCheck } from './ai-connection-check'
-import { GeminiKeySettings } from './gemini-key-settings'
-import { CommunityReviewSettings } from '@/components/community/review-settings'
-import { AssessmentManagement } from './assessment-management'
-import { SharedResourcesManager, type SharedResource } from './shared-resources-manager'
-import { StorybookModeration } from './storybook-moderation'
-import { StorybookRosterCredits } from './storybook-roster-credits'
+import type { SharedResource } from './shared-resources-manager'
+
+function SectionLoading({ label }: { label: string }) {
+  return <div className="module-card" role="status"><p className="assessment-subtle" style={{ margin: 0 }}>{label}</p></div>
+}
+
+// Section tools load on demand so the workspace overview stays light.
+const TextbookUpload = dynamic(() => import('./textbook-upload').then(module => module.TextbookUpload), { ssr: false, loading: () => <SectionLoading label="Opening textbook upload…" /> })
+const ParseTextbookButton = dynamic(() => import('./parse-textbook-button').then(module => module.ParseTextbookButton), { ssr: false, loading: () => <span className="assessment-subtle">Loading…</span> })
+const RecordDeleteButton = dynamic(() => import('./record-delete-button').then(module => module.RecordDeleteButton), { ssr: false, loading: () => <span className="assessment-subtle">Loading…</span> })
+const AiConnectionCheck = dynamic(() => import('./ai-connection-check').then(module => module.AiConnectionCheck), { ssr: false, loading: () => <SectionLoading label="Checking the AI connection…" /> })
+const GeminiKeySettings = dynamic(() => import('./gemini-key-settings').then(module => module.GeminiKeySettings), { ssr: false, loading: () => <SectionLoading label="Loading AI settings…" /> })
+const CommunityReviewSettings = dynamic(() => import('@/components/community/review-settings').then(module => module.CommunityReviewSettings), { ssr: false, loading: () => <SectionLoading label="Loading Study Circle settings…" /> })
+const AssessmentManagement = dynamic(() => import('./assessment-management').then(module => module.AssessmentManagement), { ssr: false, loading: () => <SectionLoading label="Loading assessments…" /> })
+const SharedResourcesManager = dynamic(() => import('./shared-resources-manager').then(module => module.SharedResourcesManager), { ssr: false, loading: () => <SectionLoading label="Loading shared resources…" /> })
+const StorybookModeration = dynamic(() => import('./storybook-moderation').then(module => module.StorybookModeration), { ssr: false, loading: () => <SectionLoading label="Loading Storybook moderation…" /> })
+const StorybookRosterCredits = dynamic(() => import('./storybook-roster-credits').then(module => module.StorybookRosterCredits), { ssr: false, loading: () => <SectionLoading label="Loading Storybook credits…" /> })
 
 type Paper = { id: string; title: string; subject: string; class_level: number; total_marks: number; status: string; question_count: number; created_at: string }
 type Textbook = { id: string; title: string; subject: string; class_level: number; status: string; page_count: number; created_at: string }

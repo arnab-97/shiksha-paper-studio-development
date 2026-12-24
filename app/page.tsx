@@ -27,13 +27,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<Pag
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
-  const [papers, approvedPapers, books, students, assessments, sharedResources] = await Promise.all([
+  const [papers, approvedPapers, books, students, assessments, sharedResources, community] = await Promise.all([
     supabase.from('question_papers').select('id,title,subject,class_level,total_marks,status,question_count,created_at', { count: 'exact' }).eq('owner_id', user.id).order('created_at', { ascending: false }).limit(8),
     supabase.from('question_papers').select('id,title,class_level,status').eq('owner_id', user.id).eq('status', 'approved').order('created_at', { ascending: false }),
     supabase.from('textbooks').select('id,title,subject,class_level,status,page_count,created_at').eq('owner_id', user.id).order('created_at', { ascending: false }),
     supabase.from('students').select('id,student_id,full_name,class_level,section,email,is_active,created_at').eq('owner_id', user.id).order('class_level').order('section').order('full_name'),
     supabase.from('assessments').select('id,title,paper_id,status,starts_at,ends_at,access_code_expires_at,access_code_hash,results_released,created_at,question_pdf_path', { count: 'exact' }).eq('owner_id', user.id).order('created_at', { ascending: false }),
     supabase.from('shared_resources').select('id,title,description,created_at,shared_resource_files(id,file_name,file_type,file_size,uploaded_at,position),shared_resource_recipients(student_id)').eq('owner_id', user.id).order('created_at', { ascending: false }),
+    communityMember('teacher', user.id).catch(() => null),
   ])
 
   const assessmentIds = (assessments.data ?? []).map(assessment => assessment.id)
@@ -81,7 +82,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<Pag
     paperLibrary = libraryResult.data ?? []
   }
 
-  const community = await communityMember('teacher', user.id).catch(() => null)
   return <EducatorWorkspace
     community={!!community}
     communityMemberKey={community?.cacheKey ?? null}

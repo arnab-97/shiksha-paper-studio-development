@@ -2,7 +2,6 @@
 
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import type { Role } from '@/lib/community/types'
 import { communityRequest } from './request'
 
@@ -22,8 +21,8 @@ export function DeleteCommunityPost({ role, id, onDeleted }: { role: Role; id: s
     onDeleted()
   }
 
-  return <div className="flex flex-wrap items-center gap-2">
-    <Button type="button" size="sm" variant="destructive" disabled={pending} onClick={() => void remove()}><Trash2 data-icon="inline-start" aria-hidden="true" />{pending ? 'Deleting…' : 'Delete post'}</Button>
-    {error && <span role="alert" className="text-sm text-destructive">{error}</span>}
+  return <div className="sc-actions" style={{ borderTop: 0, paddingTop: 0, gap: 8 }}>
+    <button type="button" className="sc-btn sc-btn-danger sc-btn-sm" disabled={pending} onClick={() => void remove()}><Trash2 size={15} aria-hidden="true" />{pending ? 'Deleting…' : 'Delete post'}</button>
+    {error && <span role="alert" className="sc-error">{error}</span>}
   </div>
 }

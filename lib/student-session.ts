@@ -40,10 +40,12 @@ export async function getStudentSession() {
 }
 
 export function studentSessionCookieOptions(maxAge: number) {
+  // Lax (not Strict) so the first launch from an installed Study Desk PWA
+  // still sends the session cookie on its top-level GET navigation.
   return {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
-    sameSite: 'strict' as const,
+    sameSite: 'lax' as const,
     path: '/',
     maxAge,
   }
@@ -64,5 +66,5 @@ export function renewedStudentToken(token: string | undefined) {
 
 export async function clearStudentSession() {
   const jar = await cookies()
-  jar.set(COOKIE_NAME, '', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'strict', path: '/', maxAge: 0 })
+  jar.set(COOKIE_NAME, '', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/', maxAge: 0 })
 }

@@ -3,16 +3,16 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { ImagePlus, LockKeyhole, Send, Sparkles, X } from 'lucide-react'
 import useSWR from 'swr'
-import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { communityDisplayName, communityImageLimit, postKinds, subjects, type Draft, type Member, type OnSubmitted, type Submission, type SubmissionResult } from '@/lib/community/types'
 import type { StoryDocument } from '@/lib/storybook-schema'
 import { communityRequest, RequestError } from './request'
 import { CommunityEditor } from './rich-editor'
 import { imagePath } from './content'
+import { MemberAvatar } from './avatar'
 
 const emptyDraft: Draft = { title: '', body: '', subject: subjects[0], kind: postKinds[0] }
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' })
-const fieldStyle = 'w-full rounded-lg border border-input bg-background px-3 py-2.5 text-base text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring'
 
 function textDocument(body: string): StoryDocument {
   return { type: 'doc', content: body.split('\n').map(text => ({ type: 'paragraph', ...(text ? { content: [{ type: 'text', text }] } : {}) })) }
@@ -138,56 +138,80 @@ export function Composer({ member, retryAt, target, edit, onSubmitted, onClose }
   const existingImage = keepImage ? edit?.image : null
   const imgSource = file ? preview : existingImage ? imagePath(member.role, existingImage.revisionId) : ''
   const label = isPost ? 'Your question or idea' : description
-  return <form onSubmit={submit} aria-labelledby={`${formId}-title`} className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-sm sm:p-6">
-    <div className="flex items-start justify-between gap-3">
-      <div className="flex min-w-0 flex-col gap-1">
-        <h2 id={`${formId}-title`} className="text-balance text-lg font-semibold">{edit ? 'Edit draft' : isPost ? 'Start a study discussion' : `Write a ${description.toLowerCase()}`}</h2>
-        <p className="wrap-break-word text-sm text-muted-foreground">Posting as <bdi className="font-semibold">{communityDisplayName(member)}</bdi>. Your display name is visible to signed-in Study Circle members.</p>
+  return <form onSubmit={submit} aria-labelledby={`${formId}-title`} className="sc-card sc-composer">
+    <div className="sc-composer-head">
+      <div style={{ minWidth: 0 }}>
+        <h2 id={`${formId}-title`} className="sc-composer-title">{edit ? 'Edit draft' : isPost ? 'Start a study discussion' : `Write a ${description.toLowerCase()}`}</h2>
+        <p className="sc-byline">
+          <MemberAvatar member={member} size="sm" />
+          <span>Posting as <bdi>{communityDisplayName(member)}</bdi></span>
+          <span className="sc-role">{member.role === 'teacher' ? 'Teacher' : 'Student'}</span>
+        </p>
+        <p className="sc-muted" style={{ marginTop: 6 }}>Your display name is visible to signed-in Study Circle members.</p>
       </div>
-      {onClose && <Button type="button" variant="ghost" size="icon-sm" aria-label="Close composer" disabled={state !== 'idle'} onClick={onClose}><X aria-hidden="true" /></Button>}
+      {onClose && <button type="button" className="sc-icon-btn" aria-label="Close composer" disabled={state !== 'idle'} onClick={onClose}><X size={18} aria-hidden="true" /></button>}
     </div>
-    {member.role === 'teacher' && isPost && !edit && <details className="rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground">
-      <summary className="cursor-pointer font-medium"><Sparkles size={15} className="ms-1 me-2 inline" aria-hidden="true" />AI writing help</summary>
-      <div className="flex flex-col items-start gap-3 py-2">
-        <p className="text-muted-foreground">Get a starter idea for {values.subject}. Your draft isn&apos;t sent to AI.</p>
-        <Button variant="outline" size="sm" type="button" disabled={generating || state !== 'idle'} onClick={() => void generateIdea()}>{generating ? 'Generating…' : 'Generate an idea'}</Button>
-        {ideaError && <p role="alert" className="text-destructive">{ideaError}</p>}
-        {idea && <div className="flex min-w-0 flex-col items-start gap-2 rounded-lg border border-border bg-background p-3 text-foreground">
-          <strong className="wrap-break-word">{idea.title}</strong><p className="whitespace-pre-wrap wrap-break-word">{idea.body}</p>
-          {!values.title.trim() && !values.body.trim() && <Button variant="secondary" size="sm" type="button" disabled={state !== 'idle'} onClick={() => resetEditor({ ...values, ...idea, document: undefined })}>Use as draft</Button>}
+    {member.role === 'teacher' && isPost && !edit && <details className="sc-details">
+      <summary><Sparkles size={15} aria-hidden="true" /> AI writing help</summary>
+      <div className="sc-details-body">
+        <p className="sc-muted">Get a starter idea for {values.subject}. Your draft isn&apos;t sent to AI.</p>
+        <button className="sc-btn sc-btn-outline sc-btn-sm" type="button" disabled={generating || state !== 'idle'} onClick={() => void generateIdea()}>{generating ? 'Generating…' : 'Generate an idea'}</button>
+        {ideaError && <p role="alert" className="sc-error">{ideaError}</p>}
+        {idea && <div className="sc-idea">
+          <strong>{idea.title}</strong>
+          <p>{idea.body}</p>
+          {!values.title.trim() && !values.body.trim() && <button className="sc-btn sc-btn-primary sc-btn-sm" type="button" disabled={state !== 'idle'} onClick={() => resetEditor({ ...values, ...idea, document: undefined })}>Use as draft</button>}
         </div>}
       </div>
     </details>}
-    <fieldset disabled={state !== 'idle'} className="flex min-w-0 flex-col gap-4">
+    <fieldset disabled={state !== 'idle'} className="sc-fields">
       {isPost && <>
-        <label className="flex flex-col gap-1.5 text-sm font-medium">Title <input className={fieldStyle} placeholder="Give your discussion a title" required maxLength={140} value={values.title} onChange={event => change('title', event.target.value)} /></label>
-        <div className="flex flex-wrap gap-3">
-          <label className="flex min-w-28 flex-1 flex-col gap-1.5 text-sm font-medium">Post type <select className={fieldStyle} value={values.kind} onChange={event => change('kind', event.target.value as Draft['kind'])}>{postKinds.map(kind => <option key={kind}>{kind}</option>)}</select></label>
-          <label className="flex min-w-28 flex-1 flex-col gap-1.5 text-sm font-medium">Subject <select className={fieldStyle} value={values.subject} onChange={event => change('subject', event.target.value as Draft['subject'])}>{subjects.map(subject => <option key={subject}>{subject}</option>)}</select></label>
+        <label className="sc-field">Title
+          <input className="sc-input" placeholder="Give your discussion a title" required maxLength={140} value={values.title} onChange={event => change('title', event.target.value)} />
+        </label>
+        <div className="sc-row">
+          <label className="sc-field">Post type
+            <select className="sc-select" value={values.kind} onChange={event => change('kind', event.target.value as Draft['kind'])}>{postKinds.map(kind => <option key={kind}>{kind}</option>)}</select>
+          </label>
+          <label className="sc-field">Subject
+            <select className="sc-select" value={values.subject} onChange={event => change('subject', event.target.value as Draft['subject'])}>{subjects.map(subject => <option key={subject}>{subject}</option>)}</select>
+          </label>
         </div>
       </>}
-      <div className="flex flex-col gap-1.5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm"><span className="font-medium">{label}</span><span id={`${formId}-characters`} className={values.body.length > 2500 ? 'text-destructive' : 'text-muted-foreground'}>{values.body.length.toLocaleString()} / 2,500 <span className="sr-only">characters</span></span></div>
+      <div className="sc-field">
+        <div className="sc-label-row">
+          <span>{label}</span>
+          <span id={`${formId}-characters`} className={cn('sc-count', values.body.length > 2500 && 'sc-count-over')}>{values.body.length.toLocaleString()} / 2,500 <span className="sr-only">characters</span></span>
+        </div>
         <CommunityEditor key={editorVersion} value={editorInitial} label={label} disabled={state !== 'idle'} description={`${formId}-characters`} onChange={(document, body) => { requestKey.current = null; setValues(draft => ({ ...draft, document, body })) }} />
       </div>
-      <div className="flex flex-col gap-2">
+      <div className="sc-field">
         <input ref={upload} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={event => { if (event.target.files?.[0]) changeImage(event.target.files[0]); event.target.value = '' }} />
-        {(file || existingImage) ? <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-border p-3">
-          <div className="flex items-center justify-between gap-2 text-sm font-medium"><span>Image attached</span><Button type="button" size="icon-sm" variant="ghost" aria-label="Remove image" onClick={() => changeImage(null)}><X aria-hidden="true" /></Button></div>
+        {(file || existingImage) ? <div className="sc-attachment">
+          <div className="sc-attachment-head"><span>Image attached</span><button type="button" className="sc-icon-btn" aria-label="Remove image" onClick={() => changeImage(null)}><X size={16} aria-hidden="true" /></button></div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {imgSource && <img alt={existingImage?.alt ?? 'Selected image preview'} src={imgSource} className="max-h-44 w-full rounded-lg bg-muted object-contain" />}
-          {file && <label className="flex flex-col gap-1.5 text-sm font-medium">Image description <input className={fieldStyle} placeholder="Describe the diagram or study material" maxLength={160} value={alt} onChange={event => { requestKey.current = null; setAlt(event.target.value) }} /></label>}
-          {existingImage && <p className="wrap-break-word text-sm text-muted-foreground">{existingImage.alt}</p>}
-        </div> : <div className="flex flex-wrap items-center gap-2"><Button type="button" variant="outline" onClick={() => upload.current?.click()}><ImagePlus data-icon="inline-start" aria-hidden="true" /> Add image</Button><span className="text-sm text-muted-foreground">JPG, PNG or WebP · up to 2 MB</span></div>}
+          {imgSource && <img alt={existingImage?.alt ?? 'Selected image preview'} src={imgSource} />}
+          {file && <label className="sc-field">Image description
+            <input className="sc-input" placeholder="Describe the diagram or study material" maxLength={160} value={alt} onChange={event => { requestKey.current = null; setAlt(event.target.value) }} />
+          </label>}
+          {existingImage && <p className="sc-muted">{existingImage.alt}</p>}
+        </div> : <div className="sc-attach">
+          <button type="button" className="sc-btn sc-btn-outline" onClick={() => upload.current?.click()}><ImagePlus size={16} aria-hidden="true" /> Add image</button>
+          <span className="sc-attach-hint">JPG, PNG or WebP · up to 2 MB</span>
+        </div>}
       </div>
     </fieldset>
-    {wait && activeRetry && <p role="status" className="text-sm text-muted-foreground">You can post again at <time dateTime={activeRetry}>{timeFormat.format(new Date(activeRetry))}</time>. You can keep editing or save a draft.</p>}
-    {notice && <p role="status" className="text-sm">{notice}</p>}
-    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-      <Button type="submit" disabled={wait || state !== 'idle' || values.body.length > 2500}><Send data-icon="inline-start" aria-hidden="true" />{state === 'submitting' ? 'Submitting…' : `Submit ${description.toLowerCase()}`}</Button>
-      <Button type="button" variant="outline" disabled={state !== 'idle'} onClick={() => void save()}><LockKeyhole data-icon="inline-start" aria-hidden="true" /> Save draft</Button>
-      {saved?.draft && <Button type="button" variant="ghost" disabled={state !== 'idle'} onClick={() => { if (saved.draft) { resetEditor(saved.draft); setNotice('Saved draft restored.') } }}>Restore draft</Button>}
+    {wait && activeRetry && <p role="status" className="sc-muted">You can post again at <time dateTime={activeRetry}>{timeFormat.format(new Date(activeRetry))}</time>. You can keep editing or save a draft.</p>}
+    {notice && <p role="status" className="sc-note">{notice}</p>}
+    {error && <p role="alert" className="sc-error">{error}</p>}
+    <div className="sc-actions">
+      <button type="submit" className="sc-btn sc-btn-primary" disabled={wait || state !== 'idle' || values.body.length > 2500}>
+        <Send size={16} aria-hidden="true" />{state === 'submitting' ? 'Submitting…' : `Submit ${description.toLowerCase()}`}
+      </button>
+      <button type="button" className="sc-btn sc-btn-outline" disabled={state !== 'idle'} onClick={() => void save()}>
+        <LockKeyhole size={16} aria-hidden="true" /> Save draft
+      </button>
+      {saved?.draft && <button type="button" className="sc-btn sc-btn-ghost" disabled={state !== 'idle'} onClick={() => { if (saved.draft) { resetEditor(saved.draft); setNotice('Saved draft restored.') } }}>Restore draft</button>}
     </div>
   </form>
 }

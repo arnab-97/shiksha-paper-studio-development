@@ -4,7 +4,6 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { Bell } from 'lucide-react'
 import useSWR, { useSWRConfig } from 'swr'
-import { Button } from '@/components/ui/button'
 import type { Member, Notice, Role } from '@/lib/community/types'
 import { CommunityPager } from './moderation'
 import { communityPath, communityRequest } from './request'
@@ -42,17 +41,26 @@ export function CommunityInbox({ member }: { member: Member }) {
     finally { setBusy(null) }
   }
 
-  return <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5" aria-labelledby="community-inbox">
-    <h2 id="community-inbox" className="text-lg font-semibold">Community inbox</h2>
-    <p className="text-sm text-muted-foreground">New top-level discussions appear here once they are published.{!!data?.unread && ` ${data.unread} unread.`}</p>
-    {isLoading && <p role="status">Loading your inbox…</p>}
-    {error && <p role="alert" className="text-destructive">{error.message}</p>}
-    {message && <p role="alert" className="text-destructive">{message}</p>}
-    {!error && data?.rows.length === 0 && <p className="text-sm text-muted-foreground">No notifications on this page.</p>}
-    {!error && !!data?.rows.length && <ul className="divide-y divide-border">{data.rows.slice(0, 50).map(notice => <li key={notice.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-      <div className="flex flex-col gap-1"><Link className="text-sm font-semibold underline underline-offset-4" href={`${communityPath(member.role)}?thread=${notice.thread_id}`}>{notice.title}</Link><time className="text-sm text-muted-foreground" dateTime={notice.created_at}>{date.format(new Date(notice.created_at))}</time></div>
-      {!notice.read_at && <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => void mark(notice.id)} aria-label={`Mark community notification from ${date.format(new Date(notice.created_at))} as read`}>{busy === notice.id ? 'Saving…' : 'Mark as read'}</Button>}
-    </li>)}</ul>}
+  return <section className="sc-card" aria-labelledby="community-inbox">
+    <div className="sc-panel-head">
+      <h2 id="community-inbox">Community inbox</h2>
+      <p>New top-level discussions appear here once they are published.{!!data?.unread && ` ${data.unread} unread.`}</p>
+    </div>
+    {isLoading && <p role="status" className="sc-muted">Loading your inbox…</p>}
+    {error && <p role="alert" className="sc-error">{error.message}</p>}
+    {message && <p role="alert" className="sc-error">{message}</p>}
+    {!error && data?.rows.length === 0 && <div className="sc-empty"><h3>No notices yet</h3><p>Community notices will appear here when someone publishes a new discussion.</p></div>}
+    {!error && !!data?.rows.length && <ul style={{ listStyle: 'none', margin: 0, padding: 0 }} className="sc-stack">
+      {data.rows.slice(0, 50).map(notice => <li key={notice.id} className="sc-card" style={{ boxShadow: 'none', padding: 14 }}>
+        <div className="sc-activity-top">
+          <div className="sc-panel-head" style={{ gap: 4 }}>
+            <Link className="sc-back" style={{ alignSelf: 'flex-start' }} href={`${communityPath(member.role)}?thread=${notice.thread_id}`}>{notice.title}</Link>
+            <time className="sc-muted" dateTime={notice.created_at}>{date.format(new Date(notice.created_at))}</time>
+          </div>
+          {!notice.read_at && <button type="button" className="sc-btn sc-btn-outline sc-btn-sm" disabled={busy !== null} onClick={() => void mark(notice.id)} aria-label={`Mark community notification from ${date.format(new Date(notice.created_at))} as read`}>{busy === notice.id ? 'Saving…' : 'Mark as read'}</button>}
+        </div>
+      </li>)}
+    </ul>}
     <CommunityPager page={page} hasMore={(data?.rows.length ?? 0) > 50 && page < 1000} setPage={setPage} />
   </section>
 }

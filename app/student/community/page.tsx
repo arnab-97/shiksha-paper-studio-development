@@ -13,11 +13,13 @@ export const metadata = { title: `${communityName} | shiksha.studio`, descriptio
 export default async function StudentCommunityPage({ searchParams }: { searchParams: Promise<{ thread?: string; view?: string }> }) {
   const session = await getStudentSession()
   if (!session) redirect('/student/login')
-  const { data: student } = await createAdminClient().from('students').select('full_name').eq('id', session.studentId).eq('is_active', true).maybeSingle()
+  const [{ data: student }, access] = await Promise.all([
+    createAdminClient().from('students').select('full_name').eq('id', session.studentId).eq('is_active', true).maybeSingle(),
+    communityPageAccess('student', session.studentId),
+  ])
   if (!student) redirect('/student/login')
   const params = await searchParams, target = z.uuid().optional().safeParse(params.thread)
   if (!target.success) notFound()
-  const access = await communityPageAccess('student', session.studentId)
   if (access.status !== 'ready' && target.data) notFound()
   return <div className="portal-page profile-page">
     <StudentPortalHeader studentName={student.full_name} current="community" />

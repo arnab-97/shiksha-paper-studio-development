@@ -9,7 +9,7 @@ export const postKinds = ['Question', 'Study idea', 'Study tip'] as const
 export type Subject = typeof subjects[number]
 export type PostKind = typeof postKinds[number]
 export type Role = 'student' | 'teacher'
-type NamedAuthor = { displayName?: string | null }
+type NamedAuthor = { displayName?: string | null; avatarVersion?: string | null }
 export const communityDisplayName = (author: NamedAuthor) => author.displayName || 'Study Circle member'
 export type Member = NamedAuthor & { cacheKey: string; role: Role; moderator: boolean; safeguarding: boolean; retryAt: string | null }
 export type Post = Presentation & NamedAuthor & {
@@ -29,17 +29,20 @@ export type Draft = { title: string; body: string; subject: Subject; kind: PostK
 export type Listing<T> = { rows: T[]; target?: Post; retryAt?: string | null }
 export const reportReasons = { privacy: 'Personal details', bullying: 'Bullying or unkind language', unsafe: 'Safety concern', off_topic: 'Not about schoolwork', other: 'Something else' }
 export const feedback: Record<string, string> = {
+  abusive: 'Use respectful, kind language. Insults, abusive words, or bullying are not allowed in Study Circle.',
+  bullying: 'Use respectful language. Focus on the schoolwork, not the person.',
+  spam: 'This looks like spam or isn’t related to studying. Share a genuine study question, idea, or tip.',
+  off_topic: 'Keep your submission about schoolwork or how to study.',
+  safety: 'A safety concern was identified. Ask a trusted adult if you need help.',
+  unsafe: 'A safety concern was identified. Ask a trusted adult if you need help.',
+  uncertain: 'The AI check could not confidently understand this submission. A teacher will review it.',
+  ai_unavailable: 'The AI check could not finish. Nothing was published. You can edit and submit again.',
+  unavailable: 'The author or the discussion is no longer available.',
   privacy: 'Remove names, contact details, addresses, or other information that identifies a real person.',
   privacy_uncertain: 'Remove anything that could identify a real person.',
   legacy_unpublished: 'This older draft is still private. Open it to edit and publish it.',
   link: 'Remove the external link. You can explain the idea in your own words.',
-  bullying: 'Use respectful language. Focus on the schoolwork, not the person.',
-  unsafe: 'A safety concern was identified. Ask a trusted adult if you need help.',
-  off_topic: 'Keep your submission about schoolwork or how to study.',
   clarity: 'Add enough detail for others to understand the study question or idea.',
-  uncertain: 'The AI could not confidently assess this submission.',
-  ai_unavailable: 'The AI check could not finish. Nothing was published. Try submitting again later.',
-  unavailable: 'The author or the discussion is no longer available.',
   review_expired: 'The review window ended and the original text was removed.',
   removed: 'This was taken out of the community.',
 }

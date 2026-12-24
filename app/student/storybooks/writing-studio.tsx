@@ -213,11 +213,32 @@ export function WritingStudio({ initial, initialView, credits, byline }: { initi
     finally { setPreviewBusy(false) }
   }
   async function share(action: 'publish' | 'unpublish') {
-    setShareBusy(true); setError('')
+    if (shareBusy) return
+    setShareBusy(true); setError(''); setNotice('')
     try {
-      if (action === 'publish' && preview) {
-        const response = await studioRequest<{ book: StoryBook }>(endpoint, { action, revision: preview.revision })
-        replace(response.book); setPreview(null); setView('pages'); setNotice('Published to School Library.')
+      if (action === 'publish') {
+        if (!preview) { await showPreview(); return }
+        let saved: StoryBook
+        try { saved = await flush() }
+        catch (err) { setError((err as Error).message); return }
+        if (saved.revision !== preview.revision) {
+          setPreview({ title: saved.title, cover: saved.cover, pages: saved.pages, typography: saved.typography, byline, revision: saved.revision })
+          setError('Your latest edits are now in the preview. Review it, then press Publish again.')
+          return
+        }
+        try {
+          const response = await studioRequest<{ book: StoryBook }>(endpoint, { action, revision: saved.revision })
+          replace(response.book); setPreview(null); setView('pages'); setNotice('Published to School Library.')
+        } catch (err) {
+          if (err instanceof StudioRequestError && err.status === 409) {
+            const { book: latest } = await studioRequest<{ book: StoryBook }>(endpoint)
+            replace(latest)
+            setPreview({ title: latest.title, cover: latest.cover, pages: latest.pages, typography: latest.typography, byline, revision: latest.revision })
+            setError('Your book changed, so the preview was refreshed. Check it, then press Publish again.')
+            return
+          }
+          throw err
+        }
       } else if (action === 'unpublish' && book.published_id) {
         await studioRequest(endpoint, { action, publication: book.published_id })
         current.current = { ...current.current, published_id: null }; setBook(current.current); setNotice('Removed from School Library.')
@@ -327,7 +348,7 @@ export function WritingStudio({ initial, initialView, credits, byline }: { initi
       {saveState === 'error' && <button type="button" className="portal-button portal-button-secondary" onClick={() => void flush().catch(() => {})}>Retry save</button>}
       <button type="button" className="portal-button portal-button-secondary" onClick={() => { setDeleteBookError(''); setDeleteBookOpen(true) }}><Trash2 size={16} aria-hidden="true" /> Delete book</button>
     </div>
-    {saveError && <p role="alert" className="story-error">{saveError}</p>}{error && <p role="alert" className="story-error">{error}</p>}{notice && <p role="status" className="story-status">{notice}</p>}
+    {saveError && <p role="alert" className="story-error">{saveError}</p>}{error && view !== 'preview' && <p role="alert" className="story-error">{error}</p>}{notice && <p role="status" className="story-status">{notice}</p>}
     <div className="story-work-pane" hidden={view !== 'draft'}>
     {book.mode === 'guided' && <ProseDraftPanel endpoint={`${api}/prose/${initial.id}`} idea={initial.storyboard?.premise ?? ''} language={initial.storyboard?.language} tone={initial.storyboard?.tone} credits={balance?.text ?? null} legacyActive={draftActive} onAdd={addProse} onCreditsChange={() => { void jobFeed.mutate() }} onPages={openPages} />}
     {draft && <details className="story-panel" open={draftActive || undefined}><summary>Earlier page draft</summary><div className="story-job">
@@ -380,7 +401,7 @@ export function WritingStudio({ initial, initialView, credits, byline }: { initi
       {deleteBookError && <p role="alert" className="story-error">{deleteBookError}</p>}
       <div className="story-actions"><button type="button" className="portal-button portal-button-secondary" autoFocus disabled={deleteBookBusy} onClick={() => setDeleteBookOpen(false)}>Keep book</button><button type="button" className="portal-button story-primary" disabled={deleteBookBusy} onClick={() => void removeBook()}><Trash2 size={16} aria-hidden="true" />{deleteBookBusy ? 'Deleting…' : 'Delete book'}</button></div>
     </StoryDialog>}
-    {view === 'preview' && preview && <section ref={previewRegion} tabIndex={-1} className="story-panel story-saved-preview" aria-label="Book preview and sharing"><StoryReader key={preview.revision} bookId={book.id} snapshot={preview} initialPage={index} /><p className="story-muted">Publishing shares this exact preview with active students on your educator&apos;s roster. Your byline is <strong>{byline}</strong>.</p><div className="story-actions"><button className="portal-button story-primary" disabled={shareBusy || !preview.pages.length || book.hidden} onClick={() => share('publish')}>{shareBusy ? 'Checking and publishing…' : 'Publish to School Library'}</button></div></section>}
+    {view === 'preview' && preview && <section ref={previewRegion} tabIndex={-1} className="story-panel story-saved-preview" aria-label="Book preview and sharing"><StoryReader key={preview.revision} bookId={book.id} snapshot={preview} initialPage={index} /><p className="story-muted">Publishing shares this exact preview with active students on your educator&apos;s roster. Your byline is <strong>{byline}</strong>.</p>{error && <p role="alert" className="story-error">{error}</p>}<div className="story-actions"><button className="portal-button story-primary" aria-busy={shareBusy} disabled={shareBusy || !preview.pages.length || book.hidden} onClick={() => share('publish')}>{shareBusy ? 'Checking and publishing…' : 'Publish to School Library'}</button></div></section>}
     {assetOpen && <StoryDialog title={assetPreview ? 'Storyboard art preview' : 'Illustration tools'} onClose={() => setAssetOpen(false)}>
       {assetPreview && <p className="story-muted">Preview the art direction for one credit. You can use the resulting image in your book later.</p>}
       <label className="story-field">{assetPreview ? 'Sketch framing' : 'Place illustration on'}{assetPreview ? <select value={artScene} onChange={event => setArtScene(event.target.value)}><option value="">Cover sketch</option>{book.storyboard?.scenes.map((_, i) => <option key={i} value={i}>Scene {i + 1} sketch</option>)}</select> : <select value={artTarget} onChange={event => setArtTarget(event.target.value)}><option value="cover">Book cover</option>{book.pages.map((item, i) => <option key={item.id} value={item.id}>Page {i + 1}</option>)}</select>}</label>

@@ -9,7 +9,7 @@ import { generalPipTips, validPipTips } from '@/lib/student-pip'
 import { StudentChatClient } from './chat/student-chat-client'
 import { buddies, buddyIds, buddyNicknameLimit, buddyTabKey, isBuddyId, type BuddyId, type BuddyPreference } from './pip-buddies'
 import { BuddyIllustration, MascotArt } from './pip-mascot-art'
-import { actionLength, deskBuddyState, type BuddyState } from './pip-motion'
+import { actionLength, buddySleepSchedule, deskBuddyState, isRestingBuddy, postExamRestMs, type BuddyState } from './pip-motion'
 import { BuddyMovementPreview } from './pip-movement-preview'
 import { christmasSeasonLabel, isChristmasSeason } from './christmas-season'
 
@@ -102,8 +102,9 @@ export function CharacterSays({ studentId, examInProgress = false, submittedAt =
   const prefs = { ...tabPrefs, ...saved?.preferences }
   const reducedMotion = systemMotionReduced || prefs.calm
   const christmas = clock !== null && isChristmasSeason(new Date(clock))
-  const ambientState = clock === null ? 'idle' : deskBuddyState(clock, examInProgress, submittedAt)
-  const state: BuddyState = dragging ? 'dragging' : reaction ?? ambientState
+  const ambientState = clock === null ? examInProgress ? 'exam_focus' : 'idle' : deskBuddyState(clock, examInProgress, submittedAt)
+  const resting = isRestingBuddy(ambientState)
+  const state: BuddyState = dragging ? 'dragging' : reaction === 'landing' ? 'landing' : resting ? ambientState : reaction ?? ambientState
   const choice = draftBuddy ?? prefs.buddy
   const nickname = draftNickname ?? prefs.nickname
   const name = prefs.nickname || buddies[prefs.buddy].name
@@ -152,12 +153,23 @@ export function CharacterSays({ studentId, examInProgress = false, submittedAt =
   }, [clearTap])
 
   useEffect(() => {
-    const update = () => setClock(Date.now())
+    let timeout: ReturnType<typeof setTimeout>
+    const update = () => {
+      clearTimeout(timeout)
+      const now = Date.now()
+      setClock(now)
+      const deadlines = submittedAt === null ? [] : [submittedAt + actionLength.celebrate, submittedAt + postExamRestMs]
+      const delay = Math.min(60_000 - now % 60_000, ...deadlines.filter(deadline => deadline > now).map(deadline => deadline - now))
+      timeout = setTimeout(update, delay)
+    }
     update()
-    const interval = setInterval(update, 5000)
     document.addEventListener('visibilitychange', update)
-    return () => { clearInterval(interval); document.removeEventListener('visibilitychange', update) }
-  }, [])
+    return () => { clearTimeout(timeout); document.removeEventListener('visibilitychange', update) }
+  }, [submittedAt])
+
+  useEffect(() => {
+    if (resting || examInProgress) clearTap()
+  }, [clearTap, examInProgress, resting])
 
   useEffect(() => {
     const saved = readPreferences(storageKey)
@@ -312,7 +324,7 @@ export function CharacterSays({ studentId, examInProgress = false, submittedAt =
     }
     const animation = el.animate(travelFrames(prefs.buddy, box, spot, area), { duration })
     flight.current = animation
-    setJourney({ direction: spot.left < box.left ? -1 : 1, progress: () => Number(animation.currentTime ?? 0) / duration })
+    setJourney({ direction: spot.left < box.left ? -1 : 1, duration, progress: () => Number(animation.currentTime ?? 0) / duration })
     animation.onfinish = () => {
       if (flight.current !== animation) return
       flight.current = null
@@ -332,6 +344,8 @@ export function CharacterSays({ studentId, examInProgress = false, submittedAt =
   }
 
   function petOrExplore(multiTap: boolean) {
+    if (resting || flight.current || state === 'celebrate') return
+    if (examInProgress) { react('petted'); return }
     if (multiTap || tapTimer.current !== null) {
       clearTap()
       react('rapid_tap')
@@ -341,11 +355,12 @@ export function CharacterSays({ studentId, examInProgress = false, submittedAt =
     tapTimer.current = setTimeout(() => {
       tapTimer.current = null
       if (!gesture.current) explore()
-    }, 430)
+    }, actionLength.petted)
   }
 
   const { position } = prefs
   const peeking = !perch && !position
+  const buddyLabel = resting ? `${name} is ${ambientState === 'night_sleep' ? 'asleep' : 'resting'}` : `${movement[prefs.buddy]} with ${name}`
   return <div className="pip-stage" ref={stage}>
     <div className="pip-bounds">
       <div className="pip-drag-bounds" ref={bounds} />
@@ -369,15 +384,15 @@ export function CharacterSays({ studentId, examInProgress = false, submittedAt =
             <span className="pip-message-preview">{reply ? 'Read reply' : 'Read tip'}</span>
           </button>}
           <button
-            type="button" ref={face} className="pip-face" title={`${movement[prefs.buddy]} with ${name}`} aria-label={`${movement[prefs.buddy]} with ${name}`} aria-describedby={`${id}-gesture`}
+            type="button" ref={face} className="pip-face" title={buddyLabel} aria-label={buddyLabel} aria-describedby={`${id}-gesture`}
             onPointerDown={startGesture} onPointerMove={moveGesture} onPointerUp={endGesture} onLostPointerCapture={endGesture} onPointerCancel={endGesture}
             onKeyDown={handleFaceKey} onContextMenu={event => { event.preventDefault(); clearHold(); gesture.current = null; setDragging(false); suppressClick.current = true; openPanel('customize', event.currentTarget) }}
             onClick={event => { if (event.detail > 0 && suppressClick.current) return; petOrExplore(event.detail > 1) }}
           >
             <span className="pip-name-tag"><span className="pip-name-dot" aria-hidden="true" /><span className="truncate">{name}</span></span>
           </button>
-          <MascotArt id={prefs.buddy} reducedMotion={reducedMotion} peeking={peeking} journey={journey} state={journey && !dragging ? 'idle' : state} revision={revision} christmas={christmas} active={!panel && mounted} />
-          <span id={`${id}-gesture`} className="sr-only">Tap once to pet and explore, or twice quickly for zoomies. Drag or use the arrow keys to move 16 pixels. Hold Shift with an arrow key to move 48 pixels. Press and hold or use the context menu to open Buddy settings.</span>
+          <MascotArt id={prefs.buddy} reducedMotion={reducedMotion} peeking={peeking} journey={journey} state={journey && !dragging ? 'idle' : state} revision={revision} christmas={christmas} active={!panel && mounted && clock !== null} />
+          <span id={`${id}-gesture`} className="sr-only">{resting ? 'Your buddy stays quiet while resting.' : examInProgress ? 'Tap once to pet your buddy.' : 'Tap once to pet and explore, or twice quickly for zoomies.'} Drag or use the arrow keys to move 16 pixels. Hold Shift with an arrow key to move 48 pixels. Press and hold or use the context menu to open Buddy settings.</span>
         </div>
         <span className="sr-only" role="status">{perch && !journey ? `${name} landed by ${perch.label}.` : reply ? `${name} has replied. Open chat to read the message.` : ''}</span>
       </aside>
@@ -437,6 +452,7 @@ export function CharacterSays({ studentId, examInProgress = false, submittedAt =
           {christmas && <p className="pip-customize-hint">Christmas portraits · {christmasSeasonLabel}, India time</p>}
           <label className="pip-switch"><input type="checkbox" checked={prefs.calm} onChange={event => { settleHome(); updateTab({ calm: event.target.checked }) }} aria-describedby={`${id}-motion`} />Calm motion</label>
           <p className="pip-customize-hint" id={`${id}-motion`}>{systemMotionReduced ? 'Your device already requests reduced motion.' : 'Use gentle fades and smaller movements in this tab.'}</p>
+          <p className="pip-customize-hint"><strong>Default sleep hours:</strong> {buddySleepSchedule.label} (India time).</p>
           <footer className="pip-customize-footer">
             <button type="button" className="pip-reset" onClick={() => openPanel('movement')}>Movement lab</button>
             <button type="button" className="pip-reset" onClick={() => { settleHome(); updateTab({ position: null }) }} disabled={!position && !perch}>Reset position</button>

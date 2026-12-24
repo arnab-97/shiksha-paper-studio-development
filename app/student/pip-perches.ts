@@ -43,15 +43,17 @@ export function pickPerch(root: HTMLElement, bounds: DOMRect, buddy: DOMRect, tu
   return null
 }
 
-export type BuddyJourney = { direction: -1 | 1; progress: () => number }
+export type BuddyJourney = { direction: -1 | 1; duration: number; progress: () => number }
 export const travelDuration = { owl: 1250, rabbit: 1080, fox: 1050, otter: 1160, puppy: 1120 }
 
 export function travelFrames(id: BuddyId, start: DOMRect, end: Spot, bounds: DOMRect): Keyframe[] {
+  const liftScale = Math.min(1, Math.hypot(end.left - start.left, end.top - start.top) / 80)
   return Array.from({ length: 61 }, (_, i) => {
     const t = i / 60
     const { distance, lift } = travelPose(id, t)
     const base = start.top + (end.top - start.top) * distance
-    const y = Math.max(bounds.top, Math.min(bounds.bottom - start.height, base - lift))
+    const headroom = Math.max(0, base - bounds.top)
+    const y = Math.max(bounds.top, Math.min(bounds.bottom - start.height, base - lift * liftScale * Math.min(1, headroom / 34)))
     const x = Math.max(bounds.left, Math.min(bounds.right - start.width, start.left + (end.left - start.left) * distance))
     return { offset: t, translate: `${x - end.left}px ${y - end.top}px` }
   })

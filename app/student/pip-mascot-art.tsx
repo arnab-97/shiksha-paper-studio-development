@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic'
 import { Component, memo, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { buddies, type BuddyId } from './pip-buddies'
-import { actionLength, buddyPose } from './pip-motion'
+import { actionLength, buddyPose, isRestingBuddy, type BuddyState } from './pip-motion'
 import type { PoseProps } from './pip-mascot-scene'
 
 const MascotScene = dynamic(() => import('./pip-mascot-scene'), { ssr: false })
@@ -15,8 +15,10 @@ class SceneBoundary extends Component<{ children: ReactNode; onLost: () => void 
   render() { return this.state.failed ? null : this.props.children }
 }
 
-export function BuddyIllustration({ id, peeking = false, christmas = false }: { id: BuddyId; peeking?: boolean; christmas?: boolean }) {
+export function BuddyIllustration({ id, peeking = false, christmas = false, state = 'idle' }: { id: BuddyId; peeking?: boolean; christmas?: boolean; state?: BuddyState }) {
   const gradient = useId()
+  const sleeping = state === 'night_sleep'
+  const resting = isRestingBuddy(state)
   const { coat, soft, accent } = buddies[id]
   const fur = `url(#${gradient})`
   return <svg className="pip-portrait" viewBox="0 0 144 144" fill="none" aria-hidden="true">
@@ -43,8 +45,10 @@ export function BuddyIllustration({ id, peeking = false, christmas = false }: { 
     {[62, 92].map(x => <g key={x}>
       {id === 'owl' && <><ellipse cx={x} cy="68" rx="16" ry="18" fill={soft} /><ellipse cx={x} cy="68" rx="10" ry="11" fill={accent} /></>}
       {id !== 'owl' && <><path d={`M${x - 4} 56q4-3 8 0`} stroke={accent} strokeWidth="2" strokeLinecap="round" /><ellipse cx={x < 77 ? 51 : 103} cy="80" rx="5" ry="2.5" fill="#e99387" /></>}
-      <ellipse cx={x} cy="67" rx={id === 'owl' ? 6.4 : 5.3} ry="7.7" fill="#2d2230" />
-      <circle cx={x - 1.4} cy="64.2" r="1.55" fill="#fff5e5" /><circle cx={x + 1.6} cy="69.6" r=".65" fill="#fff5e5" />
+      {sleeping ? <path d={`M${x - 5} 68q5 4 10 0`} stroke="#2d2230" strokeWidth="2" strokeLinecap="round" /> : <>
+        <ellipse cx={x} cy="67" rx={id === 'owl' ? 6.4 : 5.3} ry={resting ? 2.2 : 7.7} fill="#2d2230" />
+        {!resting && <><circle cx={x - 1.4} cy="64.2" r="1.55" fill="#fff5e5" /><circle cx={x + 1.6} cy="69.6" r=".65" fill="#fff5e5" /></>}
+      </>}
     </g>)}
     {id === 'owl' ? <path d="M71 76q6-5 12 0l-4 8q-2 3-4 0Z" fill={accent} /> : <><ellipse cx="77" cy="78" rx={id === 'otter' ? 7 : 5.4} ry="3.6" fill={id === 'rabbit' ? accent : '#2d2230'} /><ellipse cx="77" cy="89" rx="5" ry="3.2" fill="#2d2230" /><ellipse cx="78" cy="90.3" rx="2.4" ry=".9" fill="#e99387" /></>}
     {id === 'otter' && <path d="m46 82 17 3m-17 2 16 1m46-6-17 3m17 2-16 1" stroke="#2d2230" strokeWidth="1.35" strokeLinecap="round" />}
@@ -56,30 +60,38 @@ export function BuddyIllustration({ id, peeking = false, christmas = false }: { 
   </svg>
 }
 
+function fallbackTransform(p: ReturnType<typeof buddyPose>) {
+  return `translate(${p.x * 21}px, ${-p.y * 21}px) rotate(${p.roll}rad) scale(${p.width},${p.height})`
+}
+
 export const MascotArt = memo(function MascotArt(pose: PoseProps) {
-  const { id, peeking, christmas, active, reducedMotion, state, revision, journey, previewTravel } = pose
+  const { id, peeking, christmas, active, reducedMotion, state, revision, journey } = pose
   const [scene, setScene] = useState<'loading' | 'ready' | 'lost'>('loading')
   const fallback = useRef<HTMLSpanElement>(null)
   const ready = useCallback(() => setScene(value => value === 'lost' ? value : 'ready'), [])
   const lost = useCallback(() => setScene('lost'), [])
+  const resting = isRestingBuddy(state)
 
   useEffect(() => {
-    if (!active || scene === 'ready' || !fallback.current) return
+    if (!active || scene === 'ready' || !fallback.current || typeof fallback.current.animate !== 'function') return
     const once = state in actionLength
-    const traveling = !!journey || previewTravel
-    const duration = reducedMotion ? 180 : traveling ? 1050 : once ? actionLength[state as keyof typeof actionLength] : 2800
-    const steps = reducedMotion ? 2 : 41
+    if (reducedMotion && !once) return
+    const duration = reducedMotion ? 180 : journey ? journey.duration : once ? actionLength[state as keyof typeof actionLength] : 4200
+    const steps = reducedMotion ? 2 : 61
     const frames = Array.from({ length: steps }, (_, i) => {
       const at = i / (steps - 1)
-      const p = buddyPose(id, state, reducedMotion ? 0 : at * duration / 1000, traveling && !reducedMotion ? at : 1, journey?.direction ?? 1, reducedMotion)
-      return { opacity: reducedMotion && once && i === 0 ? .68 : 1, transform: `translate(${p.x * 24}px, ${-p.y * 24}px) rotate(${p.roll}rad) scale(${p.width},${p.height})` }
+      const time = reducedMotion ? state === 'petted' ? .36 : 0 : (once || journey ? at : (1 - Math.cos(at * Math.PI)) / 2) * duration / 1000
+      const p = buddyPose(id, state, time, journey && !reducedMotion && at < 1 ? at : 1, journey?.direction ?? 1, reducedMotion, duration / 1000)
+      return { opacity: reducedMotion && i === 0 ? .76 : 1, transform: fallbackTransform(p) }
     })
-    const animation = fallback.current.animate(frames, { duration, iterations: once || traveling || reducedMotion ? 1 : Infinity, fill: 'both' })
+    const loop = !once && !journey && !reducedMotion
+    const animation = fallback.current.animate(frames, { duration, iterations: loop ? Infinity : 1, direction: loop ? 'alternate' : 'normal', fill: 'both' })
+    if (journey) animation.currentTime = journey.progress() * duration
     return () => animation.cancel()
-  }, [active, scene, reducedMotion, id, state, revision, journey, previewTravel])
+  }, [active, scene, reducedMotion, id, state, revision, journey])
 
-  return <span className="pip-art" aria-hidden="true" data-scene={scene} data-reduced={reducedMotion} data-preview-travel={previewTravel}>
-    {scene !== 'ready' && <span className="pip-fallback" ref={fallback}><BuddyIllustration id={id} peeking={peeking} christmas={christmas} /></span>}
+  return <span className="pip-art" aria-hidden="true" data-scene={scene} data-reduced={reducedMotion}>
+    {scene !== 'ready' && <span className="pip-fallback" ref={fallback} style={resting ? { transform: fallbackTransform(buddyPose(id, state, 0, 1, 1, true)) } : undefined}><BuddyIllustration id={id} peeking={peeking && !resting} christmas={christmas} state={state} /></span>}
     {scene !== 'lost' && <span className="pip-canvas">
       <SceneBoundary onLost={lost}>
         <MascotScene {...pose} onReady={ready} onLost={lost} />

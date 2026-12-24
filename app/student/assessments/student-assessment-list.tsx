@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowRight, ChevronDown, FileCheck2, LoaderCircle } from 'lucide-react'
 
-export type Assessment = { id: string; title: string; status: string; starts_at: string | null; ends_at: string | null; results_released: boolean; paper: { subject: string; class_level: number; duration_minutes: number; total_marks: number } | null; attempt: { status: string; score: number | null } | null }
+export type Assessment = { id: string; title: string; status: string; starts_at: string | null; ends_at: string | null; results_released: boolean; paper: { subject: string; class_level: number; duration_minutes: number; total_marks: number } | null; attempt: { status: string; score: number | null; submitted_at?: string | null } | null }
 type AssessmentState = 'in-progress' | 'ready' | 'submitted'
 
 const GROUPS: { state: AssessmentState; title: string }[] = [

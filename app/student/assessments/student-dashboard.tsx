@@ -59,7 +59,7 @@ export function StudentDashboard({ studentId, studentName, assessments, date }: 
           </aside>
         </div>
       </main>
-      <LazyCharacterSays key={studentId} studentId={studentId} />
+      <LazyCharacterSays key={studentId} studentId={studentId} examInProgress={!!resume} submittedAt={Math.max(0, ...assessments.map(item => Date.parse(item.attempt?.submitted_at ?? '') || 0)) || null} />
     </div>
   )
 }

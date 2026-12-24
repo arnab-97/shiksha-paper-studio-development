@@ -4,9 +4,10 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Shape, SphereGeometry, type Group, type OrthographicCamera } from 'three'
 import { buddies, type BuddyId } from './pip-buddies'
-import { travelPose, unit, type BuddyJourney } from './pip-perches'
+import type { BuddyJourney } from './pip-perches'
+import { actionLength, buddyPose, unit, type BuddyState } from './pip-motion'
 
-type PoseProps = { id: BuddyId; reducedMotion: boolean; peeking: boolean; journey: BuddyJourney | null }
+export type PoseProps = { id: BuddyId; reducedMotion: boolean; peeking: boolean; journey: BuddyJourney | null; state: BuddyState; revision: number; christmas: boolean; active: boolean; previewTravel?: boolean }
 
 type Vec3 = [number, number, number]
 const ink = '#2d2230'
@@ -39,55 +40,72 @@ function FoxEar({ side, coat, soft }: { side: number; coat: string; soft: string
   </group>
 }
 
-function Animal({ id, reducedMotion, peeking, journey }: PoseProps) {
+function Animal({ id, reducedMotion, peeking, journey, state, revision, christmas, active, previewTravel }: PoseProps) {
   const body = useRef<Group>(null)
   const feet = useRef<Group>(null)
   const arms = useRef<Group>(null)
   const wings = useRef<Group>(null)
   const tail = useRef<Group>(null)
+  const coil = useRef<Group>(null)
+  const ripple = useRef<Group>(null)
   const head = useRef<Group>(null)
   const ears = useRef<Group>(null)
   const eyes = useRef<Group>(null)
+  const nose = useRef<Group>(null)
   const started = useRef<number | null>(null)
-  const invalidate = useThree(state => state.invalidate)
+  const invalidate = useThree(store => store.invalidate)
   const { coat, soft, accent } = buddies[id]
-  const owl = id === 'owl'
-  const rabbit = id === 'rabbit'
-  const otter = id === 'otter'
+  const owl = id === 'owl', rabbit = id === 'rabbit', otter = id === 'otter', puppy = id === 'puppy'
+  const sleeping = state === 'post_exam_rest' || state === 'night_sleep'
+  const focused = state === 'exam_focus'
 
-  useEffect(() => { started.current = null; invalidate() }, [invalidate, reducedMotion, journey, peeking])
+  useEffect(() => { started.current = null; invalidate() }, [invalidate, active, reducedMotion, journey, peeking, state, revision, previewTravel])
   useFrame(({ clock }) => {
-    if (!body.current || !head.current || !ears.current || !eyes.current) return
+    if (!body.current || !head.current || !ears.current || !eyes.current || !active) return
     started.current ??= clock.elapsedTime
-    const peek = reducedMotion || !peeking ? 1 : unit((clock.elapsedTime - started.current) / 1.02)
-    const t = !reducedMotion && journey ? unit(journey.progress()) : 1
-    const { gait, beat, tuck, brace, step } = travelPose(id, t)
-    const direction = journey?.direction ?? 1
-    const glance = peeking ? Math.sin(peek * Math.PI) : 0
-    body.current.rotation.y = direction * gait * (owl ? .28 : .75)
-    body.current.scale.set(1 + .12 * brace + (otter ? .17 * gait : 0), 1 - .23 * brace + (otter ? -.32 * gait : .08 * tuck), 1)
-    body.current.position.y = -.25 * brace - (otter ? .28 * gait : 0)
-    head.current.rotation.set(-.24 * brace + (owl ? -.16 * gait : .20 * gait), peeking ? -.33 - glance * .22 : direction * .23 * gait, peeking ? .23 + glance * .14 : direction * (owl ? -.12 : .16) * gait)
-    ears.current.rotation.x = rabbit ? tuck * -.48 + beat * gait * .2 : -.12 * tuck
-    ears.current.rotation.z = id === 'fox' ? direction * gait * beat * .12 : 0
-    eyes.current.scale.y = 1 - .94 * unit(1 - Math.abs(peek - .71) * 15)
-    wings.current?.children.forEach((wing, i) => {
-      wing.rotation.z = sides[i] * (.10 + gait * (1.22 + beat * .78))
-      wing.rotation.y = sides[i] * gait * (.25 + beat * .20)
-    })
+    const elapsed = clock.elapsedTime - started.current
+    const t = reducedMotion ? 1 : journey ? unit(journey.progress()) : previewTravel ? unit(elapsed / 1.05) : 1
+    const seconds = reducedMotion && state === 'petted' ? .36 : reducedMotion ? 0 : elapsed
+    const p = buddyPose(id, state, seconds, t, journey?.direction ?? 1, reducedMotion)
+    body.current.rotation.set(p.pitch, p.yaw, p.roll)
+    body.current.scale.set(p.width, p.height, 1)
+    body.current.position.set(p.x, p.y, 0)
+    head.current.position.set(.095 + p.headX, p.headY, 0)
+    head.current.rotation.set(p.headPitch, p.headYaw - (peeking && state === 'idle' ? .21 : 0), p.headRoll)
+    ears.current.children.forEach((joint, i) => joint.rotation.set(p.earPitch, 0, p.earRoll * sides[i]))
+    eyes.current.scale.y = p.eyeOpen
+    eyes.current.position.set(p.eyeX, .445 + p.eyeY, 0)
+    if (nose.current) nose.current.position.y = p.nose
+    wings.current?.children.forEach((wing, i) => { wing.rotation.z = sides[i] * (.1 + p.wing) })
     feet.current?.children.forEach((foot, i) => {
-      foot.position.y = -.93 - .12 * brace + tuck * (owl ? .40 : .19)
-      foot.rotation.x = (rabbit ? -.40 : -.60) * tuck + (owl ? .7 * Math.max(0, step - .68) * gait : beat * gait * (sides[i] * .45))
+      foot.position.y = -.93 + (sleeping ? .17 : 0) + .09 * Math.abs(p.hind)
+      foot.rotation.x = p.hind * sides[i]
     })
-    arms.current?.children.forEach((arm, i) => { arm.rotation.z = direction * gait * (otter ? .83 : beat * .55 * sides[i]) })
+    arms.current?.children.forEach((arm, i) => {
+      arm.rotation.x = p.front * sides[i] + (sleeping && puppy ? -.95 : 0)
+      arm.rotation.z = (otter ? p.front * .66 : 0) * sides[i]
+    })
     if (tail.current) {
-      tail.current.rotation.y = direction * gait * (.32 + beat * .15)
-      tail.current.rotation.z = (otter ? -1.1 : -.76) + gait * beat * .36
+      tail.current.visible = p.curl === 0
+      tail.current.rotation.y = p.tail
+      tail.current.rotation.z = (otter ? -1.1 : puppy ? -.92 : -.76) + p.tail * .36
     }
-    if (peek < 1 || (journey && !reducedMotion && t < 1)) invalidate()
+    if (coil.current) coil.current.visible = p.curl > 0
+    if (ripple.current) {
+      ripple.current.visible = p.ripple > 0 && p.ripple < 1
+      ripple.current.scale.setScalar(.65 + p.ripple * .8)
+      const material = ripple.current.children[0] as { material?: { opacity: number } }
+      if (material.material) material.material.opacity = (1 - p.ripple) * .43
+    }
+    const duration = state in actionLength ? actionLength[state as keyof typeof actionLength] / 1000 : Infinity
+    if (!reducedMotion && (elapsed < duration || t < 1)) invalidate()
   })
 
-  return <group ref={body}>
+  return <group>
+    {otter && <group ref={ripple} position={[0, -1.25, .38]} rotation={[-1.04, 0, 0]} visible={false}>
+      <mesh><torusGeometry args={[.87, .023, 8, 46]} /><meshBasicMaterial color="#8dc8e4" transparent opacity={0} depthWrite={false} /></mesh>
+    </group>}
+    <group ref={body}>
     <group ref={feet}>{sides.map(side => <group key={side} position={[.1 + side * .31, -.93, 0]}>
       <Clay at={[0, -.28, .21]} size={[.21, .13, rabbit ? .32 : .26]} color={owl ? accent : soft} />
       {owl && [-1, 0, 1].map(toe => <Clay key={toe} at={[toe * .105, -.30, .39]} size={[.052, .06, .10]} color={accent} />)}
@@ -104,17 +122,28 @@ function Animal({ id, reducedMotion, peeking, journey }: PoseProps) {
       <Clay at={[0, 0, 0]} size={[0.33, 0.67, 0.28]} color={coat} />
       <Clay at={[0.02, 0.39, 0.055]} size={[0.24, 0.29, 0.23]} color={soft} />
     </group>}
+    {id === 'fox' && <group ref={coil} position={[.12, -.72, .33]} rotation={[0, 0, -.1]} visible={false}>
+      {Array.from({ length: 20 }, (_, i) => {
+        const angle = i / 19 * Math.PI * 2, radius = .73 - i * .014
+        return <Clay key={i} at={[Math.cos(angle) * radius, Math.sin(angle) * radius * .57, i * .023]} size={[.18, .15, .13]} color={i > 15 ? soft : coat} />
+      })}
+    </group>}
+    {puppy && <group ref={tail} position={[.64, -.85, -.22]}>
+      <Clay at={[0, .28, 0]} size={[.14, .39, .14]} color={accent} />
+      <Clay at={[0, .53, .01]} size={[.108, .14, .11]} color={soft} />
+    </group>}
     <Clay at={[0.13, -0.46, 0.06]} size={[0.365, 0.29, 0.36]} color={coat} />
     <Clay at={[0.13, -0.78, -0.1]} size={[0.68, 0.52, 0.44]} color={coat} />
     <Clay at={[0.14, -0.84, 0.253]} size={[0.46, 0.39, 0.17]} color={soft} />
-    <Clay at={[0.16, -0.62, 0.28]} size={[0.56, 0.128, 0.18]} color={ribbon} turn={[0, 0, -0.07]} />
-    <Clay at={[0.42, -0.76, 0.435]} size={[0.15, 0.214, 0.067]} color={ribbon} turn={[0, 0, 0.54]} />
+    <Clay at={[0.16, -0.62, 0.28]} size={[0.56, 0.128, 0.18]} color={christmas ? '#a82f3a' : focused && puppy ? '#397860' : ribbon} turn={[0, 0, -0.07]} />
+    <Clay at={[0.42, -0.76, 0.435]} size={[0.15, focused && puppy ? .28 : .214, 0.067]} color={christmas ? '#a82f3a' : focused && puppy ? '#397860' : ribbon} turn={[0, 0, 0.54]} />
     <Clay at={[0.365, -0.67, 0.48]} size={[0.073, 0.065, 0.031]} color={light} />
 
     <group position={[0.095, 0, 0]} ref={head}>
       <group ref={ears}>
         {sides.map(side => <group key={side}>
           {id === 'fox' && <FoxEar side={side} coat={coat} soft={soft} />}
+          {puppy && <Clay at={[side * .75, .47, .04]} size={[.25, .53, .24]} turn={[0, 0, side * .28]} color={accent} />}
           {rabbit && <>
             <Clay at={[side * 0.42, 1.01, -0.07]} size={[0.225, side > 0 ? 0.64 : 0.59, 0.20]} color={coat} turn={[0, 0, side * -0.24]} />
             <Clay at={[side * 0.45, 1.11, 0.083]} size={[0.137, 0.44, 0.075]} color={soft} turn={[0, 0, side * -0.24]} />
@@ -127,6 +156,17 @@ function Animal({ id, reducedMotion, peeking, journey }: PoseProps) {
         </group>)}
       </group>
       <Clay at={[0, 0.334, 0]} size={[otter ? 0.95 : 0.88, owl ? 0.74 : 0.67, 0.57]} color={coat} />
+      {christmas && <group position={[rabbit ? .20 : -.18, .99, .15]} rotation={[0, 0, .32]} scale={rabbit ? .69 : .84}>
+        <Clay at={[0, .09, 0]} size={[.46, .29, .29]} color="#a82f3a" />
+        <Clay at={[.12, .29, -.02]} size={[.28, .22, .21]} color="#a82f3a" />
+        <Clay at={[0, -.02, .05]} size={[.50, .103, .31]} color={light} />
+        <Clay at={[.31, .43, -.02]} size={[.12, .12, .12]} color={light} />
+      </group>}
+      {puppy && <Clay at={[0, .09, .479]} size={[.40, .252, .20]} color={soft} />}
+      {owl && focused && <group position={[0, .445, .66]}>
+        {sides.map(side => <mesh key={side} position={[side * .33, 0, 0]}><torusGeometry args={[.225, .021, 8, 36]} /><meshStandardMaterial color={ink} /></mesh>)}
+        <Clay at={[0, .035, .006]} size={[.12, .025, .022]} color={ink} />
+      </group>}
       {sides.map(side => <group key={side}>
         {id === 'fox' && <Clay at={[side * 0.405, 0.10, 0.392]} size={[0.435, 0.286, 0.224]} color={soft} turn={[0, 0, side * 0.42]} />}
         {owl && <Clay at={[side * 0.33, 0.40, 0.424]} size={[0.393, 0.405, 0.162]} color={soft} turn={[0, 0, side * 0.20]} />}
@@ -144,7 +184,7 @@ function Animal({ id, reducedMotion, peeking, journey }: PoseProps) {
         </group>)}
       </group>
       {owl ? <Clay at={[0, 0.235, 0.615]} size={[0.117, 0.154, 0.126]} color={accent} turn={[0.30, 0, 0]} /> : <>
-        <Clay at={[0, 0.196, 0.596]} size={otter ? [0.159, 0.091, 0.089] : [0.114, 0.076, 0.071]} color={rabbit ? accent : ink} polish={0.32} />
+        <group ref={nose}><Clay at={[0, .196, puppy ? .663 : .596]} size={otter || puppy ? [.159, .091, .089] : [.114, .076, .071]} color={rabbit ? accent : ink} polish={.32} /></group>
         <Clay at={[0, -0.003, otter ? 0.626 : 0.573]} size={[0.121, 0.079, 0.036]} color={ink} turn={[0, 0, -0.085]} />
         <Clay at={[0.024, -0.042, otter ? 0.66 : 0.608]} size={[0.055, 0.027, 0.015]} color={cheek} />
       </>}
@@ -159,6 +199,7 @@ function Animal({ id, reducedMotion, peeking, journey }: PoseProps) {
       <Clay at={[0, 0, .04]} size={[.22, .14, .15]} color={owl ? coat : soft} turn={[0, 0, -.20]} />
       {[0, 1, 2].map(i => <Clay key={i} at={[-.13 + i * .094, -.04, .15]} size={[.04, .078, .055]} color={owl ? accent : soft} turn={[0, 0, .22]} />)}
     </group>}
+    </group>
   </group>
 }
 
@@ -166,7 +207,7 @@ function SceneViewport({ onReady, onLost }: { onReady: () => void; onLost: () =>
   const { camera, gl, invalidate, size } = useThree()
   useLayoutEffect(() => {
     const orthographic = camera as OrthographicCamera
-    orthographic.zoom = Math.min(size.height / 3.32, size.width / 3.08)
+    orthographic.zoom = Math.min(size.height / 3.85, size.width / 3.65)
     orthographic.updateProjectionMatrix()
     invalidate()
   }, [camera, invalidate, size.height, size.width])
@@ -184,7 +225,7 @@ function SceneViewport({ onReady, onLost }: { onReady: () => void; onLost: () =>
   return null
 }
 
-export default function MascotScene({ id, reducedMotion, peeking, journey, onReady, onLost }: PoseProps & {
+export default function MascotScene({ onReady, onLost, ...pose }: PoseProps & {
   onReady: () => void; onLost: () => void
 }) {
   return <Canvas orthographic camera={{ position: [0, 0, 8], near: 0.1, far: 20 }} dpr={[1, 1.5]} frameloop="demand" gl={{ alpha: true, antialias: true, powerPreference: 'low-power' }}>
@@ -193,6 +234,6 @@ export default function MascotScene({ id, reducedMotion, peeking, journey, onRea
     <directionalLight position={[4, 2, -4]} intensity={1.65} color="#dce4ff" />
     <directionalLight position={[2, -1, 5]} intensity={0.38} color="#fff4e9" />
     <SceneViewport onReady={onReady} onLost={onLost} />
-    <Animal key={id} id={id} reducedMotion={reducedMotion} peeking={peeking} journey={journey} />
+    <Animal key={pose.id} {...pose} />
   </Canvas>
 }

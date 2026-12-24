@@ -7,11 +7,14 @@ import useSWR from 'swr'
 import useSWRMutation from 'swr/mutation'
 import { generalPipTips, validPipTips } from '@/lib/student-pip'
 import { StudentChatClient } from './chat/student-chat-client'
-import { buddies, buddyIds, buddyNicknameLimit, isBuddyId, type BuddyId, type BuddyPreference } from './pip-buddies'
+import { buddies, buddyIds, buddyNicknameLimit, buddyTabKey, isBuddyId, type BuddyId, type BuddyPreference } from './pip-buddies'
 import { BuddyIllustration, MascotArt } from './pip-mascot-art'
+import { actionLength, buddySleepSchedule, deskBuddyState, isRestingBuddy, postExamRestMs, type BuddyState } from './pip-motion'
+import { BuddyMovementPreview } from './pip-movement-preview'
+import { christmasSeasonLabel, isChristmasSeason } from './christmas-season'
 
 type Position = { x: number; y: number }
-type Preferences = BuddyPreference & { position: Position | null }
+type Preferences = BuddyPreference & { position: Position | null; calm: boolean }
 type PreferenceResponse = { preferences: BuddyPreference | null }
 type PreferenceKey = readonly [string, string]
 
@@ -26,9 +29,10 @@ async function requestPreferences([url]: PreferenceKey, options?: { arg: BuddyPr
   return data
 }
 type Gesture = { id: number; x: number; y: number; left: number; top: number; moved: boolean }
-type Panel = 'chat' | 'customize' | 'note'
+type Panel = 'chat' | 'customize' | 'note' | 'movement'
+type Reaction = keyof typeof actionLength
 
-const defaults: Preferences = { buddy: 'fox', nickname: '', position: null }
+const defaults: Preferences = { buddy: 'fox', nickname: '', position: null, calm: false }
 const clamp = (value: number) => Math.max(0, Math.min(1, value))
 const holdDelay = 525
 const directions: Record<string, Position> = {
@@ -43,6 +47,7 @@ function readPreferences(key: string): Preferences {
     const position = saved.position
     return {
       buddy: saved.buddy,
+      calm: saved.calm === true,
       nickname: typeof saved.nickname === 'string' ? saved.nickname.trim().slice(0, buddyNicknameLimit) : '',
       position: Number.isFinite(position?.x) && Number.isFinite(position?.y) ? { x: clamp(position.x), y: clamp(position.y) } : null,
     }
@@ -58,9 +63,9 @@ async function fetchTips([url]: readonly [string, string]) {
   return { tips, ai: data.source === 'ai' }
 }
 
-export function CharacterSays({ studentId }: { studentId: string }) {
+export function CharacterSays({ studentId, examInProgress = false, submittedAt = null }: { studentId: string; examInProgress?: boolean; submittedAt?: number | null }) {
   const id = useId()
-  const storageKey = `shiksha.study-buddy.v2.${studentId}`
+  const storageKey = buddyTabKey(studentId)
   const stage = useRef<HTMLDivElement>(null)
   const bounds = useRef<HTMLDivElement>(null)
   const widget = useRef<HTMLElement>(null)
@@ -72,9 +77,14 @@ export function CharacterSays({ studentId }: { studentId: string }) {
   const gesture = useRef<Gesture | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const suppressClick = useRef(false)
+  const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const reactionTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const preferences = useRef(defaults)
   const [tabPrefs, setTabPrefs] = useState(defaults)
-  const [reducedMotion, setReducedMotion] = useState(true)
+  const [systemMotionReduced, setSystemMotionReduced] = useState(true)
+  const [clock, setClock] = useState<number | null>(null)
+  const [reaction, setReaction] = useState<Reaction | null>(null)
+  const [revision, setRevision] = useState(0)
   const [mounted, setMounted] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [panel, setPanel] = useState<Panel | null>(null)
@@ -90,6 +100,11 @@ export function CharacterSays({ studentId }: { studentId: string }) {
     populateCache: true, revalidate: false,
   })
   const prefs = { ...tabPrefs, ...saved?.preferences }
+  const reducedMotion = systemMotionReduced || prefs.calm
+  const christmas = clock !== null && isChristmasSeason(new Date(clock))
+  const ambientState = clock === null ? examInProgress ? 'exam_focus' : 'idle' : deskBuddyState(clock, examInProgress, submittedAt)
+  const resting = isRestingBuddy(ambientState)
+  const state: BuddyState = dragging ? 'dragging' : reaction === 'landing' ? 'landing' : resting ? ambientState : reaction ?? ambientState
   const choice = draftBuddy ?? prefs.buddy
   const nickname = draftNickname ?? prefs.nickname
   const name = prefs.nickname || buddies[prefs.buddy].name
@@ -103,8 +118,20 @@ export function CharacterSays({ studentId }: { studentId: string }) {
     timer.current = null
   }, [])
 
-  function updatePosition(position: Position | null, persist = true) {
-    const value = { ...preferences.current, position }
+  const clearTap = useCallback(() => {
+    if (tapTimer.current !== null) clearTimeout(tapTimer.current)
+    tapTimer.current = null
+  }, [])
+
+  function react(next: Reaction) {
+    if (reactionTimer.current !== null) clearTimeout(reactionTimer.current)
+    setReaction(next)
+    setRevision(value => value + 1)
+    reactionTimer.current = setTimeout(() => { reactionTimer.current = null; setReaction(null) }, actionLength[next])
+  }
+
+  function updateTab(patch: Partial<Pick<Preferences, 'position' | 'calm'>>, persist = true) {
+    const value = { ...preferences.current, ...patch }
     preferences.current = value
     setTabPrefs(value)
     if (persist) {
@@ -113,6 +140,7 @@ export function CharacterSays({ studentId }: { studentId: string }) {
   }
 
   const openPanel = useCallback((next: Panel, source?: HTMLElement) => {
+    clearTap()
     if (!dialog.current?.open) opener.current = source ?? face.current
     if (next === 'chat') setChatOpened(true)
     if (next === 'customize') {
@@ -122,7 +150,26 @@ export function CharacterSays({ studentId }: { studentId: string }) {
       setSaveError('')
     }
     setPanel(next)
-  }, [])
+  }, [clearTap])
+
+  useEffect(() => {
+    let timeout: ReturnType<typeof setTimeout>
+    const update = () => {
+      clearTimeout(timeout)
+      const now = Date.now()
+      setClock(now)
+      const deadlines = submittedAt === null ? [] : [submittedAt + actionLength.celebrate, submittedAt + postExamRestMs]
+      const delay = Math.min(60_000 - now % 60_000, ...deadlines.filter(deadline => deadline > now).map(deadline => deadline - now))
+      timeout = setTimeout(update, delay)
+    }
+    update()
+    document.addEventListener('visibilitychange', update)
+    return () => { clearTimeout(timeout); document.removeEventListener('visibilitychange', update) }
+  }, [submittedAt])
+
+  useEffect(() => {
+    if (resting || examInProgress) clearTap()
+  }, [clearTap, examInProgress, resting])
 
   useEffect(() => {
     const saved = readPreferences(storageKey)
@@ -130,7 +177,7 @@ export function CharacterSays({ studentId }: { studentId: string }) {
     setTabPrefs(saved)
     setMounted(true)
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
-    const syncMotion = () => setReducedMotion(motion.matches)
+    const syncMotion = () => setSystemMotionReduced(motion.matches)
     const openFromHash = () => {
       if (location.hash !== '#pip-chat') return
       history.replaceState(history.state, '', `${location.pathname}${location.search}`)
@@ -153,12 +200,14 @@ export function CharacterSays({ studentId }: { studentId: string }) {
     window.addEventListener('hashchange', openFromHash)
     return () => {
       clearHold()
+      clearTap()
+      if (reactionTimer.current !== null) clearTimeout(reactionTimer.current)
       motion.removeEventListener('change', syncMotion)
       viewport?.removeEventListener('resize', resize)
       viewport?.removeEventListener('scroll', resize)
       window.removeEventListener('hashchange', openFromHash)
     }
-  }, [clearHold, openPanel, storageKey])
+  }, [clearHold, clearTap, openPanel, storageKey])
 
   useLayoutEffect(() => {
     if (!panel || !dialog.current) return
@@ -169,14 +218,14 @@ export function CharacterSays({ studentId }: { studentId: string }) {
   function place(left: number, top: number, persist: boolean) {
     const available = bounds.current?.getBoundingClientRect()
     const box = widget.current?.getBoundingClientRect()
-    if (!available || !box) return
+    if (!available || !box) return null
     settleHome()
-    const width = available.width - box.width
-    const height = available.height - box.height
-    updatePosition({
-      x: width > 0 ? clamp((left - available.left) / width) : 1,
-      y: height > 0 ? clamp((top - available.top) / height) : 1,
-    }, persist)
+    const width = Math.max(0, available.width - box.width)
+    const height = Math.max(0, available.height - box.height)
+    const x = width > 0 ? clamp((left - available.left) / width) : 0
+    const y = height > 0 ? clamp((top - available.top) / height) : 0
+    updateTab({ position: { x, y } }, persist)
+    return { left: available.left + x * width, top: available.top + y * height, label: 'the desk' }
   }
 
   function startGesture(event: PointerEvent<HTMLButtonElement>) {
@@ -202,6 +251,7 @@ export function CharacterSays({ studentId }: { studentId: string }) {
     const dy = event.clientY - active.y
     if (!active.moved && Math.hypot(dx, dy) < 9) return
     clearHold()
+    clearTap()
     active.moved = true
     suppressClick.current = true
     setDragging(true)
@@ -213,7 +263,10 @@ export function CharacterSays({ studentId }: { studentId: string }) {
     if (active?.id !== event.pointerId) return
     clearHold()
     gesture.current = null
-    if (active.moved) updatePosition(preferences.current.position)
+    if (active.moved) {
+      updateTab({ position: preferences.current.position })
+      if (event.type !== 'pointercancel') react('landing')
+    }
     setDragging(false)
   }
 
@@ -224,11 +277,16 @@ export function CharacterSays({ studentId }: { studentId: string }) {
       return
     }
     const delta = directions[event.key]
-    const box = widget.current?.getBoundingClientRect()
-    if (!delta || !box) return
+    const el = widget.current, area = bounds.current?.getBoundingClientRect(), box = el?.getBoundingClientRect()
+    if (!delta || !el || !area || !box) return
     event.preventDefault()
-    const step = event.shiftKey ? 40 : 12
-    place(box.left + delta.x * step, box.top + delta.y * step, true)
+    clearTap()
+    const step = event.shiftKey ? 48 : 16
+    const current = !perch && preferences.current.position
+    const left = current ? area.left + current.x * Math.max(0, area.width - box.width) : box.left
+    const top = current ? area.top + current.y * Math.max(0, area.height - box.height) : box.top
+    const spot = place(left + delta.x * step, top + delta.y * step, true)
+    if (spot && (spot.left !== left || spot.top !== top)) travel(el, area, box, spot, 460)
   }
 
   const flight = useRef<Animation | null>(null)
@@ -243,37 +301,66 @@ export function CharacterSays({ studentId }: { studentId: string }) {
   }, [])
   const perched = perch !== null
   useEffect(() => {
-    if (!perched) return
-    window.addEventListener('scroll', settleHome, true)
+    if (perched) window.addEventListener('scroll', settleHome, true)
     window.addEventListener('resize', settleHome)
     window.visualViewport?.addEventListener('resize', settleHome)
     return () => {
-      window.removeEventListener('scroll', settleHome, true)
+      if (perched) window.removeEventListener('scroll', settleHome, true)
       window.removeEventListener('resize', settleHome)
       window.visualViewport?.removeEventListener('resize', settleHome)
-      flight.current?.cancel()
-      flight.current = null
     }
   }, [perched, settleHome])
+  useEffect(() => () => { flight.current?.cancel() }, [])
+  useEffect(() => {
+    if (!reducedMotion) return
+    clearTap()
+    if (flight.current) settleHome()
+  }, [clearTap, reducedMotion, settleHome])
+
+  function travel(el: HTMLElement, area: DOMRect, box: DOMRect, spot: { left: number; top: number; label: string }, duration: number) {
+    if (reducedMotion) {
+      el.animate([{ opacity: .66 }, { opacity: 1 }], { duration: 150 })
+      return
+    }
+    const animation = el.animate(travelFrames(prefs.buddy, box, spot, area), { duration })
+    flight.current = animation
+    setJourney({ direction: spot.left < box.left ? -1 : 1, duration, progress: () => Number(animation.currentTime ?? 0) / duration })
+    animation.onfinish = () => {
+      if (flight.current !== animation) return
+      flight.current = null
+      setJourney(null)
+    }
+  }
 
   function explore() {
     const el = widget.current, area = bounds.current?.getBoundingClientRect()
-    const root = el?.closest('.field-desk')?.querySelector('main')
+    const root = document.getElementById('student-main')
     if (!el || !area || !root || flight.current) return
     const box = el.getBoundingClientRect()
-    const spot = pickPerch(root, area, box, turns.current++)
-    if (!spot) { settleHome(); return }
+    const spot = pickPerch(root, area, box, turns.current++, prefs.buddy)
+    if (!spot) return
     setPerch({ left: spot.left - area.left, top: spot.top - area.top, label: spot.label })
-    if (reducedMotion) return
-    const duration = travelDuration[prefs.buddy]
-    const animation = el.animate(travelFrames(prefs.buddy, box, spot, area), { duration })
-    flight.current = animation
-    setJourney({ direction: spot.left < box.left ? -1 : 1, progress: () => Number(animation.currentTime ?? 0) / duration })
-    animation.onfinish = () => { flight.current = null; setJourney(null) }
+    travel(el, area, box, spot, travelDuration[prefs.buddy])
+  }
+
+  function petOrExplore(multiTap: boolean) {
+    if (resting || flight.current || state === 'celebrate') return
+    if (examInProgress) { react('petted'); return }
+    if (multiTap || tapTimer.current !== null) {
+      clearTap()
+      react('rapid_tap')
+      return
+    }
+    react('petted')
+    tapTimer.current = setTimeout(() => {
+      tapTimer.current = null
+      if (!gesture.current) explore()
+    }, actionLength.petted)
   }
 
   const { position } = prefs
   const peeking = !perch && !position
+  const buddyLabel = resting ? `${name} is ${ambientState === 'night_sleep' ? 'asleep' : 'resting'}` : `${movement[prefs.buddy]} with ${name}`
   return <div className="pip-stage" ref={stage}>
     <div className="pip-bounds">
       <div className="pip-drag-bounds" ref={bounds} />
@@ -285,6 +372,9 @@ export function CharacterSays({ studentId }: { studentId: string }) {
         ref={widget}
         data-peeking={peeking}
         data-moving={!!journey}
+        data-state={state}
+        data-reduced={reducedMotion}
+        data-season={christmas ? 'christmas' : undefined}
         style={perch ? { left: perch.left, top: perch.top, right: 'auto', bottom: 'auto' } : position ? { left: `${position.x * 100}%`, top: `${position.y * 100}%`, transform: `translate(${-position.x * 100}%, ${-position.y * 100}%)`, right: 'auto', bottom: 'auto' } : undefined}
       >
         <div className="pip-dock">
@@ -294,15 +384,15 @@ export function CharacterSays({ studentId }: { studentId: string }) {
             <span className="pip-message-preview">{reply ? 'Read reply' : 'Read tip'}</span>
           </button>}
           <button
-            type="button" ref={face} className="pip-face" title={`${movement[prefs.buddy]} with ${name}`} aria-label={`${movement[prefs.buddy]} with ${name}`} aria-describedby={`${id}-gesture`}
+            type="button" ref={face} className="pip-face" title={buddyLabel} aria-label={buddyLabel} aria-describedby={`${id}-gesture`}
             onPointerDown={startGesture} onPointerMove={moveGesture} onPointerUp={endGesture} onLostPointerCapture={endGesture} onPointerCancel={endGesture}
             onKeyDown={handleFaceKey} onContextMenu={event => { event.preventDefault(); clearHold(); gesture.current = null; setDragging(false); suppressClick.current = true; openPanel('customize', event.currentTarget) }}
-            onClick={event => { if (event.detail > 0 && suppressClick.current) return; explore() }}
+            onClick={event => { if (event.detail > 0 && suppressClick.current) return; petOrExplore(event.detail > 1) }}
           >
             <span className="pip-name-tag"><span className="pip-name-dot" aria-hidden="true" /><span className="truncate">{name}</span></span>
           </button>
-          <MascotArt id={prefs.buddy} reducedMotion={reducedMotion} peeking={peeking} journey={journey} />
-          <span id={`${id}-gesture`} className="sr-only">Activate to explore the desk. Open Buddy chat for study tips. Press and hold to personalize. Drag or use the arrow keys to move. The chat also has a Personalize button.</span>
+          <MascotArt id={prefs.buddy} reducedMotion={reducedMotion} peeking={peeking} journey={journey} state={journey && !dragging ? 'idle' : state} revision={revision} christmas={christmas} active={!panel && mounted && clock !== null} />
+          <span id={`${id}-gesture`} className="sr-only">{resting ? 'Your buddy stays quiet while resting.' : examInProgress ? 'Tap once to pet your buddy.' : 'Tap once to pet and explore, or twice quickly for zoomies.'} Drag or use the arrow keys to move 16 pixels. Hold Shift with an arrow key to move 48 pixels. Press and hold or use the context menu to open Buddy settings.</span>
         </div>
         <span className="sr-only" role="status">{perch && !journey ? `${name} landed by ${perch.label}.` : reply ? `${name} has replied. Open chat to read the message.` : ''}</span>
       </aside>
@@ -314,8 +404,8 @@ export function CharacterSays({ studentId }: { studentId: string }) {
       onClose={() => { setPanel(null); opener.current?.focus({ preventScroll: true }); opener.current = null }}>
       <div className="pip-dialog-surface">
         <header className="pip-dialog-header">
-          <span className="pip-dialog-avatar"><BuddyIllustration id={prefs.buddy} /></span>
-          <div className="pip-dialog-title"><p>{panel === 'customize' ? 'Make it yours' : 'Your study buddy'}</p><h2 id={`${id}-title`}>{panel === 'customize' ? 'Personalize your buddy' : panel === 'note' ? `A note from ${name}` : `Chat with ${name}`}</h2></div>
+          <span className="pip-dialog-avatar"><BuddyIllustration id={prefs.buddy} christmas={christmas} /></span>
+          <div className="pip-dialog-title"><p>{panel === 'customize' ? 'Make it yours' : 'Your study buddy'}</p><h2 id={`${id}-title`}>{panel === 'movement' ? 'Buddy movement lab' : panel === 'customize' ? 'Personalize your buddy' : panel === 'note' ? `A note from ${name}` : `Chat with ${name}`}</h2></div>
           {panel === 'chat' && <button type="button" className="pip-dialog-icon" aria-label="Personalize buddy" onClick={() => openPanel('customize')}><SlidersHorizontal size={18} aria-hidden="true" /></button>}
           <button ref={closeButton} type="button" className="pip-dialog-icon" aria-label="Close dialog" onClick={() => dialog.current?.close()}><X size={21} aria-hidden="true" /></button>
         </header>
@@ -326,6 +416,7 @@ export function CharacterSays({ studentId }: { studentId: string }) {
         {chatOpened && <div className="pip-chat-body" hidden={panel !== 'chat'}>
           <StudentChatClient name={name} buddy={prefs.buddy} active={panel === 'chat'} tip={tip} aiTip={data?.ai ?? false} onReply={setReply} />
         </div>}
+        {panel === 'movement' && <BuddyMovementPreview buddy={choice} reducedMotion={reducedMotion} christmas={christmas} onBack={() => setPanel('customize')} />}
         {panel === 'customize' && <form className="pip-customize" onSubmit={async event => {
           event.preventDefault()
           if (savePending.current || loadingPreferences) return
@@ -349,8 +440,8 @@ export function CharacterSays({ studentId }: { studentId: string }) {
             <div className="pip-characters">
               {buddyIds.map(buddy => <label key={buddy} className="pip-character-option">
                 <input className="sr-only" type="radio" name={`${id}-character`} value={buddy} checked={choice === buddy} onChange={() => setDraftBuddy(buddy)} />
-                <span className="pip-option-art"><BuddyIllustration id={buddy} /></span>
-                <strong>{buddies[buddy].animal}</strong><span>{buddies[buddy].name}</span>
+                <span className="pip-option-art"><BuddyIllustration id={buddy} christmas={christmas} /></span>
+                <strong>{buddies[buddy].animal}</strong>{buddy !== 'puppy' && <span>{buddies[buddy].name}</span>}
               </label>)}
             </div>
           </fieldset>
@@ -358,8 +449,13 @@ export function CharacterSays({ studentId }: { studentId: string }) {
           <p className="pip-customize-hint" id={`${id}-hint`}>Your character and nickname are saved to your student account. Leave the nickname blank to use the character&apos;s name.</p>
           {loadError && !saved && <p className="pip-customize-hint" role="status">Could not load your saved buddy. You can choose and save it again.</p>}
           {saveError && <p className="pip-customize-hint" role="alert">{saveError}</p>}
+          {christmas && <p className="pip-customize-hint">Christmas portraits · {christmasSeasonLabel}, India time</p>}
+          <label className="pip-switch"><input type="checkbox" checked={prefs.calm} onChange={event => { settleHome(); updateTab({ calm: event.target.checked }) }} aria-describedby={`${id}-motion`} />Calm motion</label>
+          <p className="pip-customize-hint" id={`${id}-motion`}>{systemMotionReduced ? 'Your device already requests reduced motion.' : 'Use gentle fades and smaller movements in this tab.'}</p>
+          <p className="pip-customize-hint"><strong>Default sleep hours:</strong> {buddySleepSchedule.label} (India time).</p>
           <footer className="pip-customize-footer">
-            <button type="button" className="pip-reset" onClick={() => { settleHome(); updatePosition(null) }} disabled={!position && !perch}>Reset position</button>
+            <button type="button" className="pip-reset" onClick={() => openPanel('movement')}>Movement lab</button>
+            <button type="button" className="pip-reset" onClick={() => { settleHome(); updateTab({ position: null }) }} disabled={!position && !perch}>Reset position</button>
             <button type="submit" className="pip-save" disabled={saving || loadingPreferences}>{saving ? 'Saving…' : loadingPreferences ? 'Loading…' : 'Save buddy'}</button>
           </footer>
         </form>}

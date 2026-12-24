@@ -1,6 +1,6 @@
 'use client'
 
-import { FormEvent, useEffect, useRef, useState } from 'react'
+import { FormEvent, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, Check, Clock3, FileText, LoaderCircle, Send } from 'lucide-react'
 import { AssessmentMessages } from '../assessment-messages'
@@ -10,7 +10,7 @@ import { QuestionText } from '@/components/question-text'
 type Question = { id: string; question_text: string; question_type: string; options: unknown; marks: number; section_heading: string | null }
 type UploadedFile = { path: string; fileName: string; mimeType: string }
 type AnswerObject = { text: string; answerFiles: UploadedFile[] }
-type Props = { assessmentId: string; hasPdf: boolean; initialSheets: SavedSheet[]; title: string; durationMinutes: number; startedAt: string; pausedSeconds: number; initialFocusEvents: number; questions: Question[]; initialResponses: Array<{ question_id: string; response: unknown }>; initialMessages: Array<{ id: string; sender_role: 'student' | 'teacher'; body: string; created_at: string }> }
+type Props = { assessmentId: string; focusBuddy?: ReactNode; hasPdf: boolean; initialSheets: SavedSheet[]; title: string; durationMinutes: number; startedAt: string; pausedSeconds: number; initialFocusEvents: number; questions: Question[]; initialResponses: Array<{ question_id: string; response: unknown }>; initialMessages: Array<{ id: string; sender_role: 'student' | 'teacher'; body: string; created_at: string }> }
 
 function answerText(value: unknown) {
   if (typeof value === 'string') return value
@@ -82,7 +82,7 @@ export function StudentQuizEnded({ assessmentId }: { assessmentId: string }) {
   </main>
 }
 
-export function StudentQuiz({ assessmentId, title, durationMinutes, startedAt, pausedSeconds: initialPausedSeconds, initialFocusEvents, questions, initialResponses, initialMessages, hasPdf, initialSheets }: Props) {
+export function StudentQuiz({ assessmentId, title, durationMinutes, startedAt, pausedSeconds: initialPausedSeconds, initialFocusEvents, questions, initialResponses, initialMessages, hasPdf, initialSheets, focusBuddy }: Props) {
   const router = useRouter()
   const formRef = useRef<HTMLFormElement>(null)
   const resumeRef = useRef<HTMLButtonElement>(null)
@@ -264,8 +264,11 @@ export function StudentQuiz({ assessmentId, title, durationMinutes, startedAt, p
   return <main className="student-quiz-page field-exam">
     <header className="quiz-header field-exam-bar">
       <a className="field-exam-back" href="/student/assessments"><ArrowLeft size={17} aria-hidden="true" /> Study Desk</a>
-      <div className={`quiz-timer ${secondsLeft < 300 ? 'quiz-timer-warning' : ''}`} role="timer" aria-label={offline ? 'Time remaining, paused' : 'Time remaining'}>
-        <Clock3 size={17} aria-hidden="true" /><span suppressHydrationWarning>{formatTime(secondsLeft)}</span>{offline && <small>Paused</small>}
+      <div className="field-exam-timer-group">
+        {!focusWarning && focusBuddy}
+        <div className={`quiz-timer ${secondsLeft < 300 ? 'quiz-timer-warning' : ''}`} role="timer" aria-label={offline ? 'Time remaining, paused' : 'Time remaining'}>
+          <Clock3 size={17} aria-hidden="true" /><span suppressHydrationWarning>{formatTime(secondsLeft)}</span>{offline && <small>Paused</small>}
+        </div>
       </div>
     </header>
     {focusWarning && <section className="quiz-content" aria-labelledby="resume-exam-heading">

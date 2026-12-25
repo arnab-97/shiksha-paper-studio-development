@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { communityEnabled, communityError, communityNotices, forMember } from '@/lib/community/server'
+import { ensureDailyFact, listPortalNotifications, markPortalNotificationsRead, unreadPortalCount } from '@/lib/portal-notifications'
 import { getStudentSession } from '@/lib/student-session'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getPushDevice, getStudentPushKeys, rememberPushDevice, removeDeviceAlerts, studentUuid } from '@/lib/student-push-device'
@@ -14,8 +15,8 @@ async function authorizedStudent() {
   const session = await getStudentSession()
   if (!session) return null
   const admin = createAdminClient()
-  const { data, error } = await admin.from('students').select('id').eq('id', session.studentId).eq('is_active', true).maybeSingle()
-  return !error && data ? { admin, studentId: data.id } : null
+  const { data, error } = await admin.from('students').select('id,owner_id,class_level').eq('id', session.studentId).eq('is_active', true).maybeSingle()
+  return !error && data ? { admin, studentId: data.id as string, ownerId: data.owner_id as string, classLevel: data.class_level as number } : null
 }
 
 function foreignRequest(request: Request) {
@@ -34,7 +35,7 @@ async function readObject(request: Request): Promise<Record<string, unknown> | n
       const { done, value } = await reader.read()
       if (done) break
       bytes += value.byteLength
-      if (bytes > 8192) { await reader.cancel(); return null }
+      if (bytes > 16384) { await reader.cancel(); return null }
       input += decoder.decode(value, { stream: true })
     }
     const parsed: unknown = JSON.parse(input + decoder.decode())
@@ -42,26 +43,78 @@ async function readObject(request: Request): Promise<Record<string, unknown> | n
   } catch { return null }
 }
 
+function uuidList(value: unknown, limit = 100) {
+  if (!Array.isArray(value)) return []
+  return [...new Set(value.filter((id): id is string => typeof id === 'string' && studentUuid.test(id)))].slice(0, limit)
+}
+
 export async function GET(request: Request) {
   const access = await authorizedStudent()
   if (!access) return reply({ error: 'Sign in required.' }, 401)
-  const { admin, studentId } = access
+  const { admin, studentId, ownerId, classLevel } = access
   const identity = { role: 'student' as const, account: studentId }
   const params = new URL(request.url).searchParams
   if (params.get('summary') === 'community') {
     try { return reply({ unread: (await communityNotices(identity, true)).unread }) }
     catch { return reply({ error: 'Community notifications could not be loaded.' }, 503) }
   }
+  if (params.get('summary') === 'all') {
+    const [release, portal, community] = await Promise.all([
+      admin.from('student_release_inbox').select('id', { count: 'exact', head: true }).eq('student_id', studentId).is('read_at', null),
+      unreadPortalCount(admin, studentId).catch(() => 0),
+      communityNotices(identity, true).then(result => result.unread).catch(() => 0),
+    ])
+    return reply({ unread: (release.count ?? 0) + portal + community })
+  }
   const rawPage = params.get('communityPage') ?? '0'
   if (!/^\d{1,4}$/.test(rawPage) || Number(rawPage) > 1000) return reply({ error: 'Invalid community inbox page.' }, 400)
   const device = await getPushDevice()
-  const [inbox, subscription, community] = await Promise.all([
+  const [inbox, subscription, community, portal, dailyFact] = await Promise.all([
     admin.from('student_release_inbox').select('id,kind,title,created_at,read_at').eq('student_id', studentId).order('created_at', { ascending: false }).order('id').limit(50),
     device ? admin.from('student_push_subscriptions').select('id').eq('student_id', studentId).eq('device_id', device).maybeSingle() : null,
     communityNotices(identity, false, Number(rawPage) * 50).catch(() => null),
+    listPortalNotifications(admin, studentId).catch(() => null),
+    ensureDailyFact(admin, { ownerId, classLevel, studentId }).catch(() => null),
   ])
   if (inbox.error || subscription?.error) return reply({ error: 'Notifications could not be loaded.' }, 503)
-  return reply({ notices: inbox.data, communityNotices: community?.rows.slice(0, 50) ?? [], communityUnread: community?.unread ?? 0, communityMore: (community?.rows.length ?? 0) > 50, communityUnavailable: !community, deviceEnabled: Boolean(subscription?.data) })
+  const releaseUnread = (inbox.data ?? []).filter(notice => !notice.read_at).length
+  const portalNotices = portal ?? []
+  const portalUnread = portalNotices.filter(notice => !notice.read_at).length
+  return reply({
+    notices: inbox.data,
+    releaseUnread,
+    portalNotices,
+    portalUnread,
+    portalUnavailable: !portal,
+    dailyFact,
+    communityNotices: community?.rows.slice(0, 50) ?? [],
+    communityUnread: community?.unread ?? 0,
+    communityMore: (community?.rows.length ?? 0) > 50,
+    communityUnavailable: !community,
+    deviceEnabled: Boolean(subscription?.data),
+  })
+}
+
+async function markItemsRead(access: NonNullable<Awaited<ReturnType<typeof authorizedStudent>>>, items: unknown) {
+  const { admin, studentId } = access
+  if (!Array.isArray(items)) return false
+  const portalIds: string[] = []
+  const releaseIds: string[] = []
+  const communityIds: string[] = []
+  for (const item of items.slice(0, 100)) {
+    if (!item || typeof item !== 'object') continue
+    const entry = item as Record<string, unknown>
+    if (typeof entry.id !== 'string' || !studentUuid.test(entry.id)) continue
+    if (entry.source === 'portal') portalIds.push(entry.id)
+    else if (entry.source === 'release') releaseIds.push(entry.id)
+    else if (entry.source === 'community') communityIds.push(entry.id)
+  }
+  const results = await Promise.all([
+    portalIds.length ? markPortalNotificationsRead(admin, studentId, portalIds) : true,
+    releaseIds.length ? admin.from('student_release_notifications').update({ read_at: new Date().toISOString() }).eq('student_id', studentId).in('id', releaseIds).is('read_at', null).then(result => !result.error) : true,
+    ...communityIds.map(id => communityEnabled() ? forMember<object>('receipt', { role: 'student', account: studentId }, { p_notice: id }).then(() => true).catch(() => false) : Promise.resolve(true)),
+  ])
+  return results.every(Boolean)
 }
 
 export async function PATCH(request: Request) {
@@ -69,12 +122,24 @@ export async function PATCH(request: Request) {
   const access = await authorizedStudent()
   if (!access) return reply({ error: 'Sign in required.' }, 401)
   const body = await readObject(request)
-  if (typeof body?.id !== 'string' || !studentUuid.test(body.id)) return reply({ error: 'Invalid notification.' }, 400)
   const { admin, studentId } = access
+  if (body?.action === 'read') {
+    if (!Array.isArray(body.items)) return reply({ error: 'Invalid notification list.' }, 400)
+    const ok = await markItemsRead(access, body.items)
+    return ok ? reply({ ok: true }) : reply({ error: 'Some notifications could not be updated.' }, 503)
+  }
+  if (typeof body?.id !== 'string' || !studentUuid.test(body.id)) return reply({ error: 'Invalid notification.' }, 400)
   if (body.kind === 'community') {
     if (!communityEnabled()) return reply({ error: 'Notification not found.' }, 404)
     try { return reply(await forMember<object>('receipt', { role: 'student', account: studentId }, { p_notice: body.id })) }
     catch (error) { return communityError(error) }
+  }
+  if (body.kind === 'portal') {
+    const ids = uuidList(body.ids)
+    const { data: visible } = await admin.from('student_notifications').select('id').eq('student_id', studentId).eq('id', body.id).maybeSingle()
+    if (!visible) return reply({ error: 'Notification not found.' }, 404)
+    const ok = await markPortalNotificationsRead(admin, studentId, ids.length ? [body.id, ...ids] : [body.id])
+    return ok ? reply({ ok: true }) : reply({ error: 'Notification could not be updated.' }, 503)
   }
   const visible = await admin.from('student_release_inbox').select('id').eq('student_id', studentId).eq('id', body.id).maybeSingle()
   if (visible.error) return reply({ error: 'Notification could not be updated.' }, 503)

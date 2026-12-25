@@ -6,6 +6,7 @@ import { ArrowLeft, Check, Clock3, FileText, LoaderCircle, Send } from 'lucide-r
 import { AssessmentMessages } from '../assessment-messages'
 import { ExamPaperPanel, type SavedSheet } from './exam-paper-panel'
 import { QuestionText } from '@/components/question-text'
+import { StrictExamGuard } from '@/components/strict-exam-guard'
 
 type Question = { id: string; question_text: string; question_type: string; options: unknown; marks: number; section_heading: string | null }
 type UploadedFile = { path: string; fileName: string; mimeType: string }
@@ -90,6 +91,11 @@ export function StudentQuiz({ assessmentId, title, durationMinutes, startedAt, p
   const offlineAt = useRef<number | null>(typeof navigator !== 'undefined' && !navigator.onLine ? Date.now() : null)
   const recoveryPending = useRef(false)
   const saveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
+  const submittingRef = useRef(false)
+  const autoSubmittedRef = useRef(false)
+  function reportIntegrity(kind: string, detail?: string) {
+    void fetch(`/api/student/assessments/${assessmentId}/integrity`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, detail }), keepalive: true }).catch(() => undefined)
+  }
   const latest = useRef<Record<string, unknown>>(Object.fromEntries(initialResponses.map(item => [item.question_id, item.response])))
   const [answers, setAnswers] = useState<Record<string, unknown>>(latest.current)
   const [pausedSeconds, setPausedSeconds] = useState(initialPausedSeconds)
@@ -168,19 +174,28 @@ export function StudentQuiz({ assessmentId, title, durationMinutes, startedAt, p
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (submitting) return
+    if (submittingRef.current) return
     if (!navigator.onLine) { setError('Your exam is paused while offline. Reconnect before submitting so your latest answers can sync.'); return }
     if (sheetUploading || Object.values(uploading).some(Boolean)) { setError('Wait for answer uploads to finish before submitting.'); return }
+    submittingRef.current = true
     setSubmitting(true)
     setError('')
     Object.values(saveTimers.current).forEach(timer => clearTimeout(timer))
     const saved = await saveAll()
     const deadline = new Date(startedAt).getTime() + durationMinutes * 60_000 + pausedSeconds * 1000
-    if (!saved && Date.now() < deadline) { setSubmitting(false); return }
-    const response = await fetch(`/api/student/assessments/${assessmentId}/submit`, { method: 'POST' })
+    if (!saved && Date.now() < deadline) { submittingRef.current = false; setSubmitting(false); return }
+    let response: Response
+    try {
+      response = await fetch(`/api/student/assessments/${assessmentId}/submit`, { method: 'POST' })
+    } catch {
+      submittingRef.current = false
+      setSubmitting(false)
+      setError('Check your connection and submit again. Your saved answers are safe.')
+      return
+    }
     const result = await response.json().catch(() => ({}))
     setSubmitting(false)
-    if (!response.ok) { setError(result.error ?? 'Your assessment could not be submitted.'); return }
+    if (!response.ok) { submittingRef.current = false; setError(result.error ?? 'Your assessment could not be submitted.'); return }
     router.replace('/student/assessments?submitted=1')
     router.refresh()
   }
@@ -249,7 +264,11 @@ export function StudentQuiz({ assessmentId, title, durationMinutes, startedAt, p
       const deadline = new Date(startedAt).getTime() + durationMinutes * 60_000 + pausedSeconds * 1000
       const remaining = Math.floor((deadline - now) / 1000)
       setSecondsLeft(Math.max(0, remaining))
-      if (remaining <= 0 && !offlineAt.current) formRef.current?.requestSubmit()
+      if (remaining <= 0 && !offlineAt.current && !autoSubmittedRef.current) {
+        autoSubmittedRef.current = true
+        reportIntegrity('auto_submit')
+        formRef.current?.requestSubmit()
+      }
     }, 1000)
     return () => {
       clearInterval(timer)
@@ -271,6 +290,7 @@ export function StudentQuiz({ assessmentId, title, durationMinutes, startedAt, p
         </div>
       </div>
     </header>
+    <StrictExamGuard active={monitorFocus} mode="exam" onEvent={event => reportIntegrity(event.kind, event.detail)} />
     {focusWarning && <section className="quiz-content" aria-labelledby="resume-exam-heading">
       <div className="quiz-question flex flex-col items-start gap-3">
         <h2 id="resume-exam-heading">Resume your assessment</h2>

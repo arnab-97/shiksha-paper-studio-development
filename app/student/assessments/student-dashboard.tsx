@@ -1,23 +1,25 @@
 import Link from 'next/link'
-import { ArrowRight, ArrowUpRight, BookOpen, CalendarDays, Check, ClipboardList, Keyboard, TreePine } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, BookOpen, CalendarDays, Check, ClipboardList, Keyboard, TreePine, Zap } from 'lucide-react'
 import { LazyCharacterSays } from '../lazy-character'
 import { christmasSeasonLabel, isChristmasSeason } from '../christmas-season'
 import { StudentPortalHeader } from '../student-portal-header'
 import { ChristmasDeskArt } from './christmas-desk-art'
 import { ReadyAssessmentLink, StudentAssessmentList, type Assessment } from './student-assessment-list'
+import { StudyDeskToday, type DeskFact, type DeskRewards, type DeskSprint } from './study-desk-today'
 
 const schoolDate = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' })
 const schoolDay = new Intl.DateTimeFormat('sv-SE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Kolkata' })
 
 const studyTools = [
+  { label: 'Daily Sprint', description: '10 MCQs, fresh every day', href: '/student/sprint', icon: Zap },
   { label: 'Storybook Studio', description: 'Write and illustrate a book', href: '/student/storybooks', icon: BookOpen },
   { label: 'Typing Practice', description: 'Build speed and accuracy', href: '/student/typing', icon: Keyboard },
 ]
 
-export function StudentDashboard({ studentId, studentName, assessments, date }: { studentId: string; studentName: string; assessments: Assessment[]; date: Date }) {
+export function StudentDashboard({ studentId, studentName, assessments, date, rewards, dailyFact, sprint }: { studentId: string; studentName: string; assessments: Assessment[]; date: Date; rewards: DeskRewards; dailyFact: DeskFact; sprint: DeskSprint }) {
   const firstName = studentName.trim().split(/\s+/)[0]
   const resume = assessments.find(assessment => assessment.attempt?.status === 'in_progress')
-  const ready = assessments.find(assessment => !assessment.attempt)
+  const ready = assessments.find(assessment => !assessment.attempt && !assessment.missed)
   const next = resume ?? ready
   const christmas = isChristmasSeason(date)
   return (
@@ -44,6 +46,7 @@ export function StudentDashboard({ studentId, studentName, assessments, date }: 
           </div>
           {christmas ? <ChristmasDeskArt /> : <div className="field-next-mark" aria-hidden="true"><span>{next ? <ClipboardList /> : <Check />}</span></div>}
         </section>
+        <StudyDeskToday rewards={rewards} fact={dailyFact} sprint={sprint} />
         <div className="field-desk-work">
           <section aria-labelledby="assessment-queue-heading" className="field-queue">
             <div className="field-section-title"><h2 id="assessment-queue-heading"><span className="field-section-number" aria-hidden="true">01</span>Assessment queue</h2><span>{assessments.length} {assessments.length === 1 ? 'assessment' : 'assessments'}</span></div>

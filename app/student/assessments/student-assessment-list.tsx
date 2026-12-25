@@ -5,18 +5,20 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowRight, ChevronDown, FileCheck2, LoaderCircle } from 'lucide-react'
 
-export type Assessment = { id: string; title: string; status: string; starts_at: string | null; ends_at: string | null; results_released: boolean; paper: { subject: string; class_level: number; duration_minutes: number; total_marks: number } | null; attempt: { status: string; score: number | null; submitted_at?: string | null } | null }
-type AssessmentState = 'in-progress' | 'ready' | 'submitted'
+export type Assessment = { id: string; title: string; status: string; starts_at: string | null; ends_at: string | null; results_released: boolean; missed?: boolean; paper: { subject: string; class_level: number; duration_minutes: number; total_marks: number } | null; attempt: { status: string; score: number | null; submitted_at?: string | null } | null }
+type AssessmentState = 'in-progress' | 'ready' | 'submitted' | 'missed'
 
 const GROUPS: { state: AssessmentState; title: string }[] = [
   { state: 'in-progress', title: 'In progress' },
   { state: 'ready', title: 'Ready to start' },
   { state: 'submitted', title: 'Submitted' },
+  { state: 'missed', title: 'Missed exams' },
 ]
 
 const closingTime = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })
 
 function stateOf(assessment: Assessment): AssessmentState {
+  if (assessment.missed) return 'missed'
   if (!assessment.attempt) return 'ready'
   return assessment.attempt.status === 'in_progress' ? 'in-progress' : 'submitted'
 }
@@ -47,6 +49,7 @@ function AssessmentStart({ assessment }: { assessment: Assessment }) {
 
   async function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (pending) return
     setPending(true)
     setError('')
     try {
@@ -79,18 +82,31 @@ function AssessmentStart({ assessment }: { assessment: Assessment }) {
   </details>
 }
 
+function StatusChips({ assessment, state }: { assessment: Assessment; state: AssessmentState }) {
+  if (state === 'missed') return <span className="field-chip field-chip-missed">Missed exam</span>
+  if (state === 'in-progress') return <span className="field-chip field-chip-live">In progress</span>
+  if (state === 'ready') return <span className="field-chip field-chip-ready">Ready</span>
+  return <>
+    <span className="field-chip field-chip-submitted">Submitted</span>
+    <span className={`field-chip ${assessment.results_released ? 'field-chip-released' : 'field-chip-waiting'}`}>{assessment.results_released ? 'Results released' : 'Awaiting results'}</span>
+  </>
+}
+
 function AssessmentRow({ assessment, state }: { assessment: Assessment; state: AssessmentState }) {
   const { paper } = assessment
-  return <li className="field-assessment-row">
+  return <li className={`field-assessment-row${state === 'missed' ? ' field-assessment-row-missed' : ''}`}>
     <span className="field-tool-icon"><FileCheck2 size={19} aria-hidden="true" /></span>
     <div className="field-assessment-info">
       <h4>{assessment.title}</h4>
+      <div className="field-assessment-chips"><StatusChips assessment={assessment} state={state} /></div>
       {paper && <p>{paper.subject} · Class {paper.class_level} · {paper.duration_minutes} min · {paper.total_marks} marks</p>}
-      {state !== 'submitted' && assessment.ends_at && <p>Closes <time dateTime={assessment.ends_at}>{closingTime.format(new Date(assessment.ends_at))}</time></p>}
+      {state === 'ready' && assessment.ends_at && <p>Closes <time dateTime={assessment.ends_at}>{closingTime.format(new Date(assessment.ends_at))}</time></p>}
+      {state === 'missed' && <p>This exam closed before a submission was recorded. Your teacher can see it as a missed exam.</p>}
     </div>
     {state === 'ready' && <AssessmentStart assessment={assessment} />}
     {state === 'in-progress' && <Link className="field-queue-link" href={`/student/assessments/${assessment.id}`}>Resume <span className="sr-only">{assessment.title}</span><ArrowRight size={16} aria-hidden="true" /></Link>}
     {state === 'submitted' && (assessment.results_released ? <Link className="field-queue-link" href="/student/results">View results <span className="sr-only">for {assessment.title}</span><ArrowRight size={16} aria-hidden="true" /></Link> : <p className="field-result-waiting">Awaiting results</p>)}
+    {state === 'missed' && <span className="field-result-waiting">No submission</span>}
   </li>
 }
 

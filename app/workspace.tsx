@@ -25,6 +25,11 @@ const AssessmentManagement = dynamic(() => import('./assessment-management').the
 const SharedResourcesManager = dynamic(() => import('./shared-resources-manager').then(module => module.SharedResourcesManager), { ssr: false, loading: () => <SectionLoading label="Loading shared resources…" /> })
 const StorybookModeration = dynamic(() => import('./storybook-moderation').then(module => module.StorybookModeration), { ssr: false, loading: () => <SectionLoading label="Loading Storybook moderation…" /> })
 const StorybookRosterCredits = dynamic(() => import('./storybook-roster-credits').then(module => module.StorybookRosterCredits), { ssr: false, loading: () => <SectionLoading label="Loading Storybook credits…" /> })
+const SyllabusManager = dynamic(() => import('./educator-syllabus-manager').then(module => module.SyllabusManager), { ssr: false, loading: () => <SectionLoading label="Loading syllabus manager…" /> })
+const MissedExamAlerts = dynamic(() => import('./educator-missed-exam-alerts').then(module => module.MissedExamAlerts), { ssr: false, loading: () => <SectionLoading label="Loading missed-exam alerts…" /> })
+const DailySprintPanel = dynamic(() => import('./educator-daily-sprint').then(module => module.DailySprintPanel), { ssr: false, loading: () => <SectionLoading label="Loading Daily Sprint…" /> })
+const IntegrityAudit = dynamic(() => import('./educator-integrity-audit').then(module => module.IntegrityAudit), { ssr: false, loading: () => <SectionLoading label="Loading exam integrity…" /> })
+const QaFixturesPanel = dynamic(() => import('./educator-qa-fixtures').then(module => module.QaFixturesPanel), { ssr: false, loading: () => <SectionLoading label="Loading QA fixtures…" /> })
 
 type Paper = { id: string; title: string; subject: string; class_level: number; total_marks: number; status: string; question_count: number; created_at: string }
 type Textbook = { id: string; title: string; subject: string; class_level: number; status: string; page_count: number; created_at: string }
@@ -126,6 +131,11 @@ function sectionDescription(active: string) {
     Students: 'Manage student access for your school workspace.',
     'Shared resources': 'Share PDFs and images with the students you choose.',
     'Storybook moderation': 'Review reported publications for your student roster.',
+    'Syllabus manager': 'Create, edit, reorder and archive the syllabi that ground Daily Sprints.',
+    'Missed-exam alerts': 'Find students who have not submitted a required exam and send in-app alerts.',
+    'Daily sprint': 'Review or regenerate today’s AI-only 10-MCQ set for each class.',
+    'Exam integrity': 'Review focus and copy-protection events recorded during assessments and Daily Sprints.',
+    'QA fixtures': 'Seed notification and exam states for testing in development and QA.',
     'AI settings': 'Configure and verify your document and question-generation models.',
   }
   return descriptions[active] ?? 'Manage your school workspace.'
@@ -209,6 +219,11 @@ function SectionContent({ active, papers, paperLibrary, paperLibraryCount, paper
     if (active === 'Storybook moderation') return <StorybookModeration />
   if (active === 'Online assessments') return <AssessmentManagement assessments={assessments} papers={approvedPapers} students={students} />
   if (active === 'Shared resources') return <SharedResourcesManager students={students} resources={sharedResources} />
+  if (active === 'Syllabus manager') return <SyllabusManager />
+  if (active === 'Missed-exam alerts') return <MissedExamAlerts />
+  if (active === 'Daily sprint') return <DailySprintPanel />
+  if (active === 'Exam integrity') return <IntegrityAudit />
+  if (active === 'QA fixtures') return <QaFixturesPanel />
   if (active === 'AI settings') return <section className="module-card settings-card"><div className="settings-icon"><BrainCircuit size={20} /></div><div className="settings-content"><h2>AI model connection</h2><p>Verify your NVIDIA API credential and confirm that each selected model is available to your account before starting any generation work.</p><div className="settings-status"><span className="status-indicator" /> Model connection has not been tested</div><div className="settings-callout"><ShieldCheck size={16} /><span>AI results remain drafts with educator review required. The API credential is used only by server-side routes.</span></div><AiConnectionCheck /></div></section>
   return <section className="module-card"><div className="section-heading"><div><h2>{active}</h2><p>{sectionDescription(active)}</p></div></div><EmptyState icon={<CircleHelp size={20} />} title="This workspace section is being set up" copy="No sample records are displayed. Your connected database is the source of truth." /></section>
 }

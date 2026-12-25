@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { BookOpen, ChartNoAxesColumnIncreasing, FolderOpen, Keyboard, LogOut, MessagesSquare, NotebookPen } from 'lucide-react'
-import { CommunityBell } from '@/components/community/notices'
+import { PortalNotificationBell } from './notifications/notification-drawer'
 import { StudioMark } from '@/components/studio-mark'
 import { StudentAvatarImage } from './student-avatar-image'
 import { isChristmasSeason } from './christmas-season'
@@ -56,7 +56,7 @@ export function StudentPortalHeader({ studentName, current, avatarUpdatedAt }: {
         </nav>
         <div className="field-account">
           <div className="field-account-actions">
-            <CommunityBell role="student" current={current === 'notifications'} />
+            <PortalNotificationBell current={current === 'notifications'} />
             <Link className="field-account-profile" href="/student/profile" aria-label="My profile" aria-current={current === 'profile' ? 'page' : undefined}>
               <span className="field-account-avatar"><StudentAvatarImage key={avatarUpdatedAt ?? 'current'} name={studentName} version={avatarUpdatedAt} /></span>
               <span className="field-account-name"><strong>{studentName}</strong><small>My profile</small></span>

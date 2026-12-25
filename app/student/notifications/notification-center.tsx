@@ -1,20 +1,13 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import Link from 'next/link'
-import { Bell, BookOpenCheck, ChartNoAxesColumnIncreasing, MessagesSquare } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Bell } from 'lucide-react'
 import useSWR, { useSWRConfig } from 'swr'
-import { CommunityPager } from '@/components/community/moderation'
-import type { Notice as CommunityNotice } from '@/lib/community/types'
 import { registerStudentWorker, StudentInstallControl } from '../student-app-provider'
+import { applyRead, FeedList, fetchInbox, FilterPills, inboxEndpoint, summaryKey, useFilteredFeed, type FeedFilter, type FeedItem, type InboxData } from './notification-feed'
 
-type Notice = { id: string; kind: 'exam' | 'result'; title: string; created_at: string; read_at: string | null }
-type Inbox = { notices: Notice[]; deviceEnabled: boolean; communityNotices: CommunityNotice[]; communityUnread: number; communityMore: boolean; communityUnavailable: boolean }
-const endpoint = '/api/student/notifications'
-const noticeDate = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' })
-
-async function request(method = 'GET', body?: object, page = 0) {
-  const response = await fetch(method === 'GET' && page ? `${endpoint}?communityPage=${page}` : endpoint, {
+async function request(method = 'GET', body?: object) {
+  const response = await fetch(inboxEndpoint, {
     method, cache: 'no-store',
     ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
   })
@@ -27,27 +20,31 @@ function clearShownAlerts() {
   navigator.serviceWorker?.controller?.postMessage({ type: 'clear-student-notifications' })
 }
 
-export function NotificationCenter({ studentId, hasCommunity }: { studentId: string; hasCommunity: boolean }) {
-  const [communityPage, setCommunityPage] = useState(0)
-  const { mutate: revalidate } = useSWRConfig()
-  const { data, error, isLoading, mutate } = useSWR<Inbox>([endpoint, studentId, communityPage], () => request('GET', undefined, communityPage), { refreshInterval: 30_000, shouldRetryOnError: false })
+export function NotificationCenter({ studentId }: { studentId: string }) {
+  const { mutate: globalMutate } = useSWRConfig()
+  const { data, error, isLoading, mutate } = useSWR<InboxData>(['student-inbox', studentId], fetchInbox, { refreshInterval: 30_000, shouldRetryOnError: false })
+  const [filter, setFilter] = useState<FeedFilter>('all')
   const [permission, setPermission] = useState<NotificationPermission | 'checking' | 'unsupported'>('checking')
   const [busy, setBusy] = useState(false)
-  const [marking, setMarking] = useState<string | null>(null)
   const [message, setMessage] = useState('')
   const [actionError, setActionError] = useState('')
+  const [feedError, setFeedError] = useState('')
+  const { items, filtered } = useFilteredFeed(data, filter)
 
   useEffect(() => {
     const updatePermission = () => setPermission(window.isSecureContext && 'PushManager' in window && 'Notification' in window && 'serviceWorker' in navigator ? Notification.permission : 'unsupported')
-    const refresh = (event: MessageEvent) => { if (event.data?.type === 'student-release') void mutate() }
+    const refresh = (event: MessageEvent) => { if (event.data?.type === 'student-release') { void mutate(); void globalMutate(summaryKey) } }
+    const refreshOnReturn = () => { if (document.visibilityState === 'visible') void mutate() }
     updatePermission()
     window.addEventListener('focus', updatePermission)
+    document.addEventListener('visibilitychange', refreshOnReturn)
     navigator.serviceWorker?.addEventListener('message', refresh)
     return () => {
       window.removeEventListener('focus', updatePermission)
+      document.removeEventListener('visibilitychange', refreshOnReturn)
       navigator.serviceWorker?.removeEventListener('message', refresh)
     }
-  }, [mutate])
+  }, [mutate, globalMutate])
 
   async function toggleDevice() {
     if (!data || busy) return
@@ -85,19 +82,46 @@ export function NotificationCenter({ studentId, hasCommunity }: { studentId: str
     finally { setBusy(false); void mutate() }
   }
 
-  async function markRead(id: string, kind?: 'community') {
-    setActionError('')
-    setMarking(id)
+  const markRead = useCallback(async (batch: FeedItem[]) => {
+    if (!batch.length) return
+    const readAt = new Date().toISOString()
+    void mutate(previous => previous ? applyRead(previous, batch, readAt) : previous, { revalidate: false })
+    setFeedError('')
     try {
-      await request('PATCH', kind ? { id, kind } : { id })
-      await mutate()
-      if (kind === 'community') void revalidate(['community-unread', 'student'])
+      const response = await fetch(inboxEndpoint, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'read', items: batch.map(item => ({ source: item.source, id: item.id })) }) })
+      if (!response.ok) throw new Error('Some notifications could not be marked as read.')
+    } catch (cause) {
+      setFeedError(cause instanceof Error ? cause.message : 'Some notifications could not be marked as read.')
+    } finally {
+      void mutate()
+      void globalMutate(summaryKey)
     }
-    catch (cause) { setActionError(cause instanceof Error ? cause.message : 'Could not mark this notification as read.') }
-    finally { setMarking(null) }
-  }
+  }, [mutate, globalMutate])
+
+  const counts = useMemo<Partial<Record<FeedFilter, number>>>(() => ({
+    exams: items.filter(item => item.category === 'exams' && !item.read).length,
+    storybooks: items.filter(item => item.category === 'storybooks' && !item.read).length,
+    syllabus: items.filter(item => item.category === 'syllabus' && !item.read).length,
+  }), [items])
 
   return <div className="flex flex-col gap-5">
+    <section className="profile-card ntf-center-card" aria-labelledby="all-notifications-heading">
+      <div className="flex flex-col gap-4 p-5 sm:p-6">
+        <div className="ntf-center-head">
+          <div>
+            <h2 id="all-notifications-heading" className="text-lg font-semibold">Your notifications</h2>
+            <p className="text-sm text-[color:var(--sp-muted)]">Exam and result releases, published storybooks, daily syllabus facts and missed-exam alerts. Items mark themselves as read as you view them, and the bell clears automatically.</p>
+          </div>
+        </div>
+        <FilterPills value={filter} onChange={setFilter} counts={counts} />
+        {isLoading && <p role="status" className="text-sm text-[color:var(--sp-muted)]">Loading notifications…</p>}
+        {error && !isLoading && <div className="flex flex-wrap items-center gap-3"><p role="alert" className="form-error">Notifications couldn&apos;t be loaded.</p><button type="button" className="portal-button portal-button-secondary" onClick={() => void mutate()}>Try again</button></div>}
+        {data?.portalUnavailable && <p role="alert" className="form-error">Some study notifications couldn&apos;t be loaded.</p>}
+        {data?.communityUnavailable && <p role="alert" className="form-error">Study Circle notices couldn&apos;t be loaded.</p>}
+        {feedError && <p role="alert" className="form-error">{feedError}</p>}
+        {!isLoading && !error && <FeedList items={filtered} markRead={markRead} emptyText={filter === 'all' ? 'No notifications yet. New exam, storybook and syllabus updates will appear here.' : 'No notifications in this category yet.'} />}
+      </div>
+    </section>
     <section className="profile-card" aria-labelledby="device-alerts-heading">
       <div className="flex flex-col items-start gap-3 p-5 sm:p-6">
         <h2 id="device-alerts-heading" className="text-lg font-semibold">Device alerts</h2>
@@ -110,42 +134,5 @@ export function NotificationCenter({ studentId, hasCommunity }: { studentId: str
         {actionError && <p role="alert" className="form-error">{actionError}</p>}
       </div>
     </section>
-    <section className="profile-card" aria-labelledby="release-inbox-heading">
-      <div className="flex flex-col gap-3 p-5 sm:p-6">
-        <h2 id="release-inbox-heading" className="text-lg font-semibold">Release inbox</h2>
-        {isLoading && <p role="status" className="text-sm text-[color:var(--sp-muted)]">Loading notifications…</p>}
-        {error && <div className="flex flex-wrap items-center gap-3"><p role="alert" className="form-error">Notifications couldn&apos;t be loaded.</p><button type="button" className="portal-button portal-button-secondary" onClick={() => void mutate()}>Try again</button></div>}
-        {!isLoading && !error && !data?.notices.length && <p className="text-sm text-[color:var(--sp-muted)]">No notifications yet. New exam and result releases will appear here.</p>}
-        {!!data?.notices.length && <ul className="divide-y divide-border">
-          {data.notices.map(notice => {
-            const result = notice.kind === 'result'
-            return <li key={notice.id} className="flex flex-wrap items-start justify-between gap-3 py-4">
-              <div className="flex min-w-0 grow basis-44 items-start gap-3">
-                {result ? <ChartNoAxesColumnIncreasing size={19} aria-hidden="true" /> : <BookOpenCheck size={19} aria-hidden="true" />}
-                <div className="flex min-w-0 flex-col gap-1">
-                  <p className="text-sm text-[color:var(--sp-muted)]">{result ? 'Result released' : 'Exam released'}{!notice.read_at && <strong> · New</strong>}</p>
-                  <Link className="wrap-break-word font-semibold underline underline-offset-4" href={result ? '/student/results' : '/student/assessments'}>{notice.title}</Link>
-                  <time className="text-sm text-[color:var(--sp-muted)]" dateTime={notice.created_at}>{noticeDate.format(new Date(notice.created_at))}</time>
-                </div>
-              </div>
-              {!notice.read_at && <button className="portal-button portal-button-secondary" type="button" disabled={marking !== null} onClick={() => void markRead(notice.id)} aria-label={`Mark ${result ? 'result' : 'exam'} notification for ${notice.title} as read`}>{marking === notice.id ? 'Saving…' : 'Mark as read'}</button>}
-            </li>
-          })}
-        </ul>}
-      </div>
-    </section>
-    {hasCommunity && <section className="profile-card" aria-labelledby="student-community-inbox-heading">
-      <div className="flex flex-col gap-3 p-5 sm:p-6">
-        <h2 id="student-community-inbox-heading" className="text-lg font-semibold">Study community inbox</h2>
-        <p className="text-sm text-muted-foreground">New published discussions appear here. These notices don&apos;t send device alerts.{!!data?.communityUnread && ` ${data.communityUnread} unread.`}</p>
-        {data?.communityUnavailable && <p role="alert" className="form-error">Community notices couldn&apos;t be loaded.</p>}
-        {!isLoading && !error && !data?.communityUnavailable && !data?.communityNotices.length && <p className="text-sm text-muted-foreground">No community notices on this page.</p>}
-        {!!data?.communityNotices.length && <ul className="divide-y divide-border">{data.communityNotices.map(notice => <li key={notice.id} className="flex flex-wrap items-start justify-between gap-3 py-4">
-          <div className="flex min-w-0 items-start gap-3"><MessagesSquare size={19} aria-hidden="true" /><div className="flex flex-col gap-1"><Link href={`/student/community?thread=${notice.thread_id}`} className="font-semibold underline underline-offset-4">{notice.title}</Link><time dateTime={notice.created_at} className="text-sm text-muted-foreground">{noticeDate.format(new Date(notice.created_at))}</time></div></div>
-          {!notice.read_at && <button className="portal-button portal-button-secondary" type="button" disabled={marking !== null} onClick={() => void markRead(notice.id, 'community')}>{marking === notice.id ? 'Saving…' : 'Mark as read'}</button>}
-        </li>)}</ul>}
-        <CommunityPager page={communityPage} hasMore={!!data?.communityMore && communityPage < 1000} setPage={setCommunityPage} />
-      </div>
-    </section>}
   </div>
 }

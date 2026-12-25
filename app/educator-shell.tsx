@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { BookOpen, ChevronDown, CircleHelp, FileCheck2, FileText, LayoutDashboard, Library, LogOut, Menu, MessagesSquare, Search, Settings2, Share2, ShieldCheck, Users } from 'lucide-react'
+import { BellRing, BookMarked, BookOpen, ChevronDown, CircleHelp, FileCheck2, FileText, FlaskConical, LayoutDashboard, Library, LogOut, Menu, MessagesSquare, Search, Settings2, Share2, ShieldAlert, ShieldCheck, Users, Zap } from 'lucide-react'
 import { StudioMark } from '@/components/studio-mark'
 import { CommunityBell } from '@/components/community/notices'
 import { communityName } from '@/lib/community/types'
@@ -16,9 +16,14 @@ export const workspaceNavigation = [
   { label: 'Textbook library', icon: Library, group: 'WORKSPACE' },
   { label: 'Question papers', icon: FileText, group: 'WORKSPACE' },
   { label: 'Online assessments', icon: FileCheck2, group: 'SCHOOL' },
+  { label: 'Daily sprint', icon: Zap, group: 'SCHOOL' },
+  { label: 'Missed-exam alerts', icon: BellRing, group: 'SCHOOL' },
+  { label: 'Syllabus manager', icon: BookMarked, group: 'SCHOOL' },
   { label: 'Shared resources', icon: Share2, group: 'SCHOOL' },
   { label: 'Students', icon: Users, group: 'SCHOOL' },
   { label: 'Storybook moderation', icon: BookOpen, group: 'SCHOOL' },
+  { label: 'Exam integrity', icon: ShieldAlert, group: 'SCHOOL' },
+  { label: 'QA fixtures', icon: FlaskConical, group: 'SCHOOL' },
   { label: 'AI settings', icon: Settings2, group: 'SCHOOL' },
 ]
 

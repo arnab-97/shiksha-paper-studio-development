@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { BookOpen, ChartNoAxesColumnIncreasing, FolderOpen, Keyboard, LogOut, MessagesSquare, NotebookPen } from 'lucide-react'
 import { PortalNotificationBell } from './notifications/notification-drawer'
-import { StudioMark } from '@/components/studio-mark'
+import { ShikshaLogo } from '@/components/shiksha-logo'
 import { StudentPortalAvatar } from './profile/profile-reward-preview'
 import { isChristmasSeason } from './christmas-season'
 import { StudentCursor } from './student-cursor'
@@ -10,6 +10,7 @@ import { getStudentSession } from '@/lib/student-session'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 const FRAME_IDS = new Set(['frame-slate', 'frame-forest', 'frame-marigold', 'frame-gold'])
+const STUDY_THEME_IDS = new Set(['theme-slate', 'theme-forest', 'theme-marigold'])
 
 const PORTAL_GROUPS = [
   { label: 'Study', links: [
@@ -42,25 +43,26 @@ function PortalGroupLinks({ group, current }: { group: PortalGroup; current: Por
   </div>
 }
 
-export async function StudentPortalHeader({ studentName, current, avatarUpdatedAt, equippedFrame: initialFrame }: { studentName: string; current: PortalSection; avatarUpdatedAt?: string | null; equippedFrame?: string | null }) {
+export async function StudentPortalHeader({ studentName, current, avatarUpdatedAt, equippedFrame: initialFrame, equippedTheme: initialTheme }: { studentName: string; current: PortalSection; avatarUpdatedAt?: string | null; equippedFrame?: string | null; equippedTheme?: string | null }) {
   let equippedFrame = initialFrame ?? 'frame-slate'
-  if (!initialFrame) {
+  let equippedTheme = initialTheme && STUDY_THEME_IDS.has(initialTheme) ? initialTheme : 'theme-slate'
+  if (!initialFrame || !STUDY_THEME_IDS.has(initialTheme ?? '')) {
     const session = await getStudentSession()
     if (session) {
-      const { data } = await createAdminClient().from('student_progress').select('equipped_frame').eq('student_id', session.studentId).maybeSingle()
+      const { data } = await createAdminClient().from('student_progress').select('equipped_frame, equipped_theme').eq('student_id', session.studentId).maybeSingle()
       if (data?.equipped_frame && FRAME_IDS.has(data.equipped_frame)) equippedFrame = data.equipped_frame
+      if (data?.equipped_theme && STUDY_THEME_IDS.has(data.equipped_theme)) equippedTheme = data.equipped_theme
     }
   }
   const [study, ...tools] = PORTAL_GROUPS
   const currentTool = tools.flatMap<PortalGroup['links'][number]>(group => [...group.links]).find(link => link.id === current)
   return (
     <>
-      <header className="field-shell">
+      <header className="field-shell" data-study-theme={equippedTheme}>
         <a href="#student-main" className="portal-skip-link portal-button">Skip to content</a>
         <div className="field-masthead">
           <Link href="/student/assessments" className="field-brand" aria-label="Shiksha Studio — Study Desk">
-            <StudioMark className="field-logo" />
-            <span className="field-brand-name">shiksha<span>.studio</span><small>Student portal</small></span>
+            <span className="field-brand-lockup"><ShikshaLogo variant="full" size={32} /><small>Student portal</small></span>
           </Link>
         </div>
         <nav aria-label="Student portal" className="field-desktop-nav">

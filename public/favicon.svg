@@ -1,5 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Shiksha Paper Studio">
-  <path d="M8 4.75h10l6 6v16.5H8z" fill="#0F1E3A"/>
-  <path d="M18 4.75v6h6" fill="#B89A59"/>
-  <path d="M12.25 15h7.5M12.25 18.5h7.5M12.25 22h5" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" fill="none">
+  <defs>
+    <linearGradient id="shiksha-gradient" x1="6" y1="8" x2="27" y2="23" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F28B66" />
+      <stop offset="1" stop-color="#F5C26B" />
+    </linearGradient>
+    <linearGradient id="shiksha-page" x1="7" y1="10" x2="26" y2="25" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F28B66" stop-opacity=".2" />
+      <stop offset="1" stop-color="#F5C26B" stop-opacity=".1" />
+    </linearGradient>
+    <filter id="shiksha-glow" x="-70%" y="-70%" width="240%" height="240%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="1.1" result="sparkGlow" />
+      <feMerge><feMergeNode in="sparkGlow" /><feMergeNode in="SourceGraphic" /></feMerge>
+    </filter>
+  </defs>
+  <rect x=".5" y=".5" width="31" height="31" rx="7" fill="#0F172A" />
+  <path d="M4.5 10.5c3.7-1.7 7.8-.8 11.5 1.7 3.7-2.5 7.8-3.4 11.5-1.7v13c-4.3-1.5-8.1-.8-11.5 2.1-3.4-2.9-7.2-3.6-11.5-2.1v-13Z" fill="url(#shiksha-page)" stroke="url(#shiksha-gradient)" stroke-width="1.25" stroke-linejoin="round" />
+  <path d="M16 12.2v13.4" stroke="url(#shiksha-gradient)" stroke-opacity=".68" stroke-width="1.15" stroke-linecap="round" />
+  <path d="M7.2 13.8c2.9-2.1 6-1.4 8.8.5 2.9 2 5.5 3.2 8.8 1.1-2.5 4.5-5.6 5.2-8.8 3-3-2.1-5.9-1.8-8.8 1.1" stroke="url(#shiksha-gradient)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M25.4 1.4c.6 3 1.6 4 4.6 4.6-3 .6-4 1.6-4.6 4.6-.6-3-1.6-4-4.6-4.6 3-.6 4-1.6 4.6-4.6Z" fill="url(#shiksha-gradient)" filter="url(#shiksha-glow)" />
 </svg>

@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { BellRing, BookMarked, BookOpen, ChevronDown, CircleHelp, FileCheck2, FileText, FlaskConical, LayoutDashboard, Library, LogOut, Menu, MessagesSquare, PanelLeftClose, PanelLeftOpen, Search, Settings2, Share2, ShieldAlert, ShieldCheck, Users, X, Zap } from 'lucide-react'
-import { BrandLogo } from '@/components/studio-mark'
+import { ShikshaLogo } from '@/components/shiksha-logo'
 import { CommunityBell } from '@/components/community/notices'
 import { communityName } from '@/lib/community/types'
 import { signOut } from './actions'
@@ -51,7 +51,7 @@ export function EducatorShell({ email, active, community, reviewCount = 0, atten
     {sidebarOpen && <button aria-label="Close navigation" className="mobile-scrim" onClick={() => setSidebarOpen(false)} />}
     <aside id="educator-sidebar" className={`sidebar ${sidebarOpen ? 'sidebar-open' : ''} ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
       <div className="sidebar-brand-row">
-        <Link href={sectionHref('Overview')} className="sidebar-brand-link" aria-label="Shiksha Paper Studio overview"><BrandLogo variant={sidebarCollapsed ? 'icon' : 'full'} /></Link>
+        <Link href={sectionHref('Overview')} className="sidebar-brand-link" aria-label="Shiksha Paper Studio overview"><ShikshaLogo variant={sidebarCollapsed ? 'iconOnly' : 'full'} /></Link>
         <button type="button" className="sidebar-collapse-button" aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!sidebarCollapsed} onClick={() => setSidebarCollapsed(value => !value)}>
           {sidebarCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
         </button>
@@ -73,6 +73,7 @@ export function EducatorShell({ email, active, community, reviewCount = 0, atten
     <section className="main-panel">
       <header className="topbar">
         <button className="icon-button mobile-menu" aria-label={sidebarOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={sidebarOpen} aria-controls="educator-sidebar" onClick={() => setSidebarOpen(value => !value)}>{sidebarOpen ? <X size={19} /> : <Menu size={19} />}</button>
+        <Link href={sectionHref('Overview')} className="topbar-mobile-brand" aria-label="Shiksha Studio home"><ShikshaLogo variant="iconOnly" size={29} /></Link>
         <div className="breadcrumbs"><span>Workspace</span><span className="crumb-slash">/</span><strong>{active}</strong></div>
         <div className="topbar-right">
           <span className="secure-label"><ShieldCheck size={15} aria-hidden="true" /> Private workspace</span>

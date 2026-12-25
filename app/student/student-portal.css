@@ -2139,7 +2139,17 @@
 .field-shell .portal-skip-link { z-index: 1; }
 .field-masthead { display: flex; min-height: 64px; align-items: center; }
 .field-brand { display: inline-flex; min-height: 44px; align-items: center; gap: 9px; color: var(--sp-ink); text-decoration: none; }
-.field-logo { display: grid; width: 35px; height: 35px; flex: none; place-items: center; border-radius: 7px; background: var(--sp-brand); color: var(--sp-button-ink); }
+.field-brand .shiksha-logo { --shiksha-logo-ink: var(--sp-ink); --shiksha-logo-accent: var(--sp-muted); }
+.field-shell[data-study-theme='theme-forest'] .field-brand .shiksha-logo { --shiksha-logo-accent: #287052; }
+.field-shell[data-study-theme='theme-marigold'] .field-brand .shiksha-logo { --shiksha-logo-accent: #916316; }
+@media (prefers-color-scheme: dark) {
+  .field-shell[data-study-theme='theme-slate'] .field-brand .shiksha-logo { --shiksha-logo-accent: #a8c3e7; }
+  .field-shell[data-study-theme='theme-forest'] .field-brand .shiksha-logo { --shiksha-logo-accent: #9cdbbd; }
+  .field-shell[data-study-theme='theme-marigold'] .field-brand .shiksha-logo { --shiksha-logo-accent: #f3ce77; }
+}
+.field-brand-lockup { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.field-brand-lockup > small { margin: 0; color: var(--sp-muted); font-size: 12px; font-weight: 550; line-height: 1.2; letter-spacing: 0; }
+.field-logo { display: grid; width: 32px; height: 32px; flex: none; place-items: center; border-radius: 0; background: transparent; color: inherit; }
 .field-brand-name { font-size: 19px; font-weight: 750; line-height: 1.03; letter-spacing: -.055em; }
 .field-brand-name > span { color: var(--sp-muted); font-weight: 500; }
 .field-brand-name small { display: block; margin-top: 4px; color: var(--sp-muted); font-size: 12px; font-weight: 550; letter-spacing: 0; }

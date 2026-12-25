@@ -48,6 +48,9 @@ export function TypingGame() {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const resultRef = useRef<HTMLDivElement>(null)
   const focusResult = useRef(false)
+  const typedValueRef = useRef('')
+  const rewardRequestSent = useRef(false)
+  const [rewardNotice, setRewardNotice] = useState('')
 
   const passage = passages[level][passageIndex]
   const target = Array.from(passage.text)
@@ -71,9 +74,7 @@ export function TypingGame() {
     const timer = window.setInterval(() => {
       const now = performance.now()
       if (deadline !== null && now >= deadline) {
-        focusResult.current = document.activeElement === inputRef.current
-        setClockNow(deadline)
-        setPhase('finished')
+        finishRound(deadline)
         return
       }
       setClockNow(now)
@@ -97,13 +98,39 @@ export function TypingGame() {
   function resetRound(nextPhase: Phase = 'ready') {
     setPhase(nextPhase)
     setTyped('')
+    typedValueRef.current = ''
+    rewardRequestSent.current = false
+    setRewardNotice('')
     setStartedAt(null)
     setClockNow(0)
   }
 
-  function finishRound(now: number) {
+  function requestTypingReward(finalText: string, endedAt: number) {
+    if (rewardRequestSent.current || startedAt === null) return
+    const typedCharacters = Array.from(finalText)
+    if (typedCharacters.length < 80) return
+    const targetCharacters = Array.from(passage.text)
+    const correctCount = typedCharacters.reduce((total, character, index) => total + Number(character === targetCharacters[index]), 0)
+    const roundAccuracy = Math.round((correctCount / typedCharacters.length) * 100)
+    const elapsedMs = Math.floor(endedAt - startedAt)
+    if (roundAccuracy < 80 || elapsedMs < 15_000) return
+    rewardRequestSent.current = true
+    void fetch('/api/student/typing/reward', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ characterCount: typedCharacters.length, accuracy: roundAccuracy, elapsedMs }),
+    }).then(async response => {
+      if (!response.ok) return
+      const result = await response.json().catch(() => null) as { awarded?: unknown } | null
+      if (typeof result?.awarded !== 'boolean') return
+      setRewardNotice(result.awarded ? 'You earned 2 stars and 2 XP for today’s typing practice.' : 'You’ve already collected today’s typing practice reward.')
+    }).catch(() => undefined)
+  }
+
+  function finishRound(now: number, finalText = typedValueRef.current) {
     focusResult.current = true
     setClockNow(deadline === null ? now : Math.min(now, deadline))
+    requestTypingReward(finalText, now)
     setPhase('finished')
   }
 
@@ -132,13 +159,14 @@ export function TypingGame() {
     }
 
     const next = Array.from(value).slice(0, target.length).join('')
+    typedValueRef.current = next
     if (phase === 'armed' && next) {
       setStartedAt(now)
       setPhase('running')
     }
     setClockNow(now)
     setTyped(next)
-    if (next === passage.text) finishRound(now)
+    if (next === passage.text) finishRound(now, next)
   }
 
   const scoreCards = [
@@ -235,6 +263,7 @@ export function TypingGame() {
           <div className="typing-result" ref={resultRef} tabIndex={-1} role="status">
             <Check size={18} aria-hidden="true" />
             <p><strong>{passageComplete ? 'Passage complete.' : duration && secondsLeft === 0 ? 'Time’s up.' : 'Round complete.'}</strong> {accuracy !== null ? `${accuracy}% accuracy. ` : ''}{coachTip}</p>
+            {rewardNotice && <p className="typing-input-help">{rewardNotice}</p>}
           </div>
         )}
 

@@ -48,6 +48,19 @@ export class RewardError extends Error {
   constructor(message: string, readonly status = 400) { super(message) }
 }
 
+export type StudentActivityRewardType = 'exam-submitted' | 'exam-strong-score' | 'typing-practice' | 'storybook-complete'
+
+export async function awardStudentActivityReward(admin: Admin, input: { studentId: string; ownerId: string; eventType: StudentActivityRewardType; sourceId: string }) {
+  const { data, error } = await admin.rpc('award_student_activity_reward', {
+    p_student_id: input.studentId,
+    p_owner_id: input.ownerId,
+    p_event_type: input.eventType,
+    p_source_id: input.sourceId,
+  })
+  if (error || typeof data !== 'boolean') throw new Error('Activity reward could not be saved.')
+  return data
+}
+
 type ProgressRow = {
   student_id: string
   owner_id: string

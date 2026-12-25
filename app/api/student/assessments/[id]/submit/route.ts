@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { awardStudentActivityReward } from '@/lib/rewards'
 import { getStudentSession } from '@/lib/student-session'
 
 const normalize = (value: unknown) => String(value ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase()
@@ -17,7 +18,17 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     admin.from('students').select('id,owner_id,is_active').eq('id', session.studentId).maybeSingle(),
   ])
   if (!assessment || !attempt || !assignment || !student?.is_active || assessment.owner_id !== student.owner_id) return NextResponse.json({ error: 'Assessment not found.' }, { status: 404 })
-  if (attempt.status !== 'in_progress') return NextResponse.json({ error: 'This attempt has already been submitted.' }, { status: 409 })
+  if (attempt.status !== 'in_progress') {
+    if (attempt.status === 'submitted' || attempt.status === 'evaluated') {
+      try {
+        await awardStudentActivityReward(admin, { studentId: student.id, ownerId: student.owner_id, eventType: 'exam-submitted', sourceId: attempt.id })
+      } catch {
+        return NextResponse.json({ error: 'Your assessment was submitted, but its study reward could not be recorded. Retry submission to try again.' }, { status: 503, headers: { 'Cache-Control': 'no-store' } })
+      }
+      return NextResponse.json({ submitted: true, alreadySubmitted: true }, { headers: { 'Cache-Control': 'no-store' } })
+    }
+    return NextResponse.json({ error: 'This attempt has already been submitted.' }, { status: 409 })
+  }
   const { data: paper } = await admin.from('question_papers').select('id,owner_id,duration_minutes').eq('id', assessment.paper_id).maybeSingle()
   if (paper?.owner_id !== assessment.owner_id) return NextResponse.json({ error: 'Assessment is unavailable.' }, { status: 404 })
   const [{ data: questions }, { data: responses }] = await Promise.all([
@@ -68,5 +79,10 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   const { data: finalized, error } = await finalize.select('id').maybeSingle()
   if (error) return NextResponse.json({ error: 'Your submission could not be finalized. Please try again.' }, { status: 500 })
   if (!finalized) return NextResponse.json({ error: 'The attempt changed while submitting. Refresh to check its status and try again if it is still open.' }, { status: 409 })
+  try {
+    await awardStudentActivityReward(admin, { studentId: student.id, ownerId: student.owner_id, eventType: 'exam-submitted', sourceId: attempt.id })
+  } catch {
+    return NextResponse.json({ error: 'Your assessment was submitted, but its study reward could not be recorded. Retry submission to try again.' }, { status: 503, headers: { 'Cache-Control': 'no-store' } })
+  }
   return NextResponse.json({ submitted: true, needsManualGrading: hasManualQuestions }, { headers: { 'Cache-Control': 'no-store' } })
 }

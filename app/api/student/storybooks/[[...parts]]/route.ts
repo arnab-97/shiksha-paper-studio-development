@@ -7,6 +7,7 @@ import { storyNode } from '@/lib/storybook-editor'
 import { artBucket, bookCols, bookDb, creditBalance, getActiveStoryStudent, imagePath, libraryBook, noStore, ownBook, readStoryBody, reply, snapshotArt, StoryError, storyError, studentById } from '@/lib/storybook-store'
 import { admitJob, attachVersionedDraft, executeShortJob, moderation, recoverVersionedDraft } from '@/lib/storybook-ai'
 import { notifyStorybookPublished } from '@/lib/portal-notifications'
+import { awardStudentActivityReward } from '@/lib/rewards'
 
 export const maxDuration = 60
 const version = z.number().int().positive()
@@ -218,7 +219,13 @@ export async function POST(request: Request, context: Context) {
       if (!data) throw new StoryError('Your saved version changed. Preview it again before publishing.', 409)
       const publicationId = typeof data.published_id === 'string' ? data.published_id : ''
       if (publicationId) await notifyStorybookPublished(db, { ownerId: student.owner_id, bookId: id, publicationId, title: snapshot.title }).catch(() => 0)
-      return reply({ book: data })
+      let rewardAwarded = false
+      try {
+        rewardAwarded = await awardStudentActivityReward(db, { studentId: student.id, ownerId: student.owner_id, eventType: 'storybook-complete', sourceId: id })
+      } catch {
+        console.error('[storybook] Completion reward could not be recorded.')
+      }
+      return reply({ book: data, rewardAwarded })
     }
     if (input.action === 'brief') {
       if (book.mode !== 'guided') throw missing()

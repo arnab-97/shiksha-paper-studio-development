@@ -4,6 +4,8 @@ import { createHash, randomBytes } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { awardStudentActivityReward } from '@/lib/rewards'
 import { start } from 'workflow/api'
 import { deliverStudentRelease } from '@/workflows/student-release-push'
 
@@ -174,17 +176,40 @@ export async function releaseAssessmentResults(formData: FormData): Promise<{ er
   const { supabase, user } = await educator()
   const id = String(formData.get('assessment_id') ?? '')
   if (!uuidPattern.test(id)) return { error: 'This assessment could not be identified. Refresh and try again.' }
-  const { data: assessment, error: assessmentError } = await supabase.from('assessments').select('id').eq('id', id).eq('owner_id', user.id).eq('status', 'closed').maybeSingle()
+  const { data: assessment, error: assessmentError } = await supabase.from('assessments').select('id,paper_id,results_released').eq('id', id).eq('owner_id', user.id).eq('status', 'closed').maybeSingle()
   if (assessmentError) return { error: 'Could not verify the assessment. Refresh and try again.' }
   if (!assessment) return { error: 'Close the assessment before releasing results.' }
-  const { data: attempts, error: attemptsError } = await supabase.from('student_attempts').select('status').eq('assessment_id', id)
+  const { data: attempts, error: attemptsError } = await supabase.from('student_attempts').select('id,student_id,status,score').eq('assessment_id', id)
   if (attemptsError) return { error: 'Could not verify attempt grading. Refresh and try again.' }
   if (!attempts?.length) return { error: 'There are no student attempts to release yet.' }
   const ungradedCount = attempts.filter(attempt => attempt.status !== 'evaluated').length
   if (ungradedCount) return { error: `${ungradedCount} attempt${ungradedCount === 1 ? ' still needs' : 's still need'} grading before results can be released.` }
-  const { error: releaseError } = await supabase.from('assessments').update({ results_released: true }).eq('id', id).eq('owner_id', user.id).eq('status', 'closed')
-  if (releaseError) return { error: 'Results could not be released. Refresh and try again.' }
-  await queueReleaseAlerts(id, 'result')
+
+  let firstRelease = false
+  if (!assessment.results_released) {
+    const { data: released, error: releaseError } = await supabase.from('assessments').update({ results_released: true }).eq('id', id).eq('owner_id', user.id).eq('status', 'closed').eq('results_released', false).select('id').maybeSingle()
+    if (releaseError) return { error: 'Results could not be released. Refresh and try again.' }
+    firstRelease = Boolean(released)
+    if (firstRelease) await queueReleaseAlerts(id, 'result')
+  }
+
+  const admin = createAdminClient()
+  const { data: questions, error: questionsError } = await admin.from('questions').select('marks').eq('paper_id', assessment.paper_id).eq('owner_id', user.id).eq('approval_status', 'approved')
+  if (questionsError) return { error: 'Results are released, but study rewards could not be checked. Retry this action to finish.' }
+  const totalMarks = (questions ?? []).reduce((total, question) => total + Number(question.marks ?? 0), 0)
+  const strongAttempts = totalMarks > 0
+    ? attempts.filter(attempt => attempt.status === 'evaluated' && attempt.student_id && attempt.score !== null && Number(attempt.score) >= totalMarks * 0.8)
+    : []
+  const rewardResults = await Promise.allSettled(strongAttempts.map(attempt => awardStudentActivityReward(admin, {
+    studentId: attempt.student_id,
+    ownerId: user.id,
+    eventType: 'exam-strong-score',
+    sourceId: attempt.id,
+  })))
+  if (rewardResults.some(result => result.status === 'rejected')) {
+    return { error: 'Results are released, but some study rewards could not be saved. Retry this action to finish.' }
+  }
+
   revalidatePath('/')
   revalidatePath(`/assessments/${id}/results`)
   revalidatePath('/student/results')

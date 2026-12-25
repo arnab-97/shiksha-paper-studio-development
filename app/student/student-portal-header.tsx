@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { BookOpen, ChartNoAxesColumnIncreasing, FolderOpen, Keyboard, LogOut, MessagesSquare, NotebookPen } from 'lucide-react'
 import { PortalNotificationBell } from './notifications/notification-drawer'
 import { StudioMark } from '@/components/studio-mark'
-import { StudentAvatarImage } from './student-avatar-image'
+import { StudentPortalAvatar } from './profile/profile-reward-preview'
 import { isChristmasSeason } from './christmas-season'
 import { StudentCursor } from './student-cursor'
 import { StudentMoreNav } from './student-more-nav'
@@ -70,7 +70,7 @@ export async function StudentPortalHeader({ studentName, current, avatarUpdatedA
           <div className="field-account-actions">
             <PortalNotificationBell current={current === 'notifications'} />
             <Link className="field-account-profile" href="/student/profile" aria-label="My profile" aria-current={current === 'profile' ? 'page' : undefined}>
-              <span className="field-account-avatar" data-frame={equippedFrame}><StudentAvatarImage key={avatarUpdatedAt ?? 'current'} name={studentName} version={avatarUpdatedAt} /></span>
+              <StudentPortalAvatar name={studentName} version={avatarUpdatedAt} initialFrame={equippedFrame} />
               <span className="field-account-name"><strong>{studentName}</strong><small>My profile</small></span>
             </Link>
           </div>

@@ -28,10 +28,11 @@ export default async function StudentProfilePage() {
   const imagesUsed = usage.data?.images ?? 0
   const ownerId = account.data?.owner_id as string | undefined
   const rewards = ownerId ? await getRewardsProfile(admin, student.id, ownerId).catch(() => null) : null
+  const initial = rewards?.equipped ?? { frame: 'frame-slate', banner: 'banner-none', theme: 'theme-slate' }
 
-  return (
+  return <ProfileRewardPreviewProvider initial={initial}>
     <div className="portal-page profile-page">
-      <StudentPortalHeader studentName={student.full_name} current="profile" avatarUpdatedAt={avatarUpdatedAt} equippedFrame={rewards?.equipped.frame} />
+      <StudentPortalHeader studentName={student.full_name} current="profile" avatarUpdatedAt={avatarUpdatedAt} equippedFrame={initial.frame} />
       <main id="student-main" tabIndex={-1} className="portal-container profile-container">
         <div className="profile-back"><Link href="/student/assessments"><ArrowLeft size={16} aria-hidden="true" /> Back to study desk</Link></div>
         <header className="profile-intro">
@@ -39,34 +40,33 @@ export default async function StudentProfilePage() {
           <h1 className="font-serif text-balance">My <em>profile.</em></h1>
           <p>Your profile picture appears across your student pages. Create an illustrated avatar or upload a picture you already love.</p>
         </header>
-        <ProfileRewardPreviewProvider initial={rewards?.equipped ?? { frame: 'frame-slate', banner: 'banner-none', theme: 'theme-slate' }}>
-          <section className="profile-card" aria-labelledby="profile-card-title">
-            <StudentProfileSummary
-              name={student.full_name}
-              classLabel={`Class ${student.class_level} · Section ${student.section}`}
-              studentId={student.student_id}
+        <section className="profile-card" aria-labelledby="profile-card-title">
+          <StudentProfileSummary
+            name={student.full_name}
+            classLabel={`Class ${student.class_level} · Section ${student.section}`}
+            studentId={student.student_id}
+            avatarUpdatedAt={avatarUpdatedAt}
+            earnedBadges={rewards?.badges ?? []}
+          />
+          <div className="profile-divider" />
+          <section id="avatar-settings" tabIndex={-1} aria-label="Avatar settings">
+            <AvatarCreator
+              studentName={student.full_name}
+              initialGender={gender}
               avatarUpdatedAt={avatarUpdatedAt}
+              imagesRemaining={usage.error ? null : Math.max(0, DAILY_IMAGE_LIMIT - imagesUsed)}
+              imageLimit={DAILY_IMAGE_LIMIT}
+              christmas={isChristmasSeason(new Date())}
             />
-            <div className="profile-divider" />
-            <section id="avatar-settings" tabIndex={-1} aria-label="Avatar settings">
-              <AvatarCreator
-                studentName={student.full_name}
-                initialGender={gender}
-                avatarUpdatedAt={avatarUpdatedAt}
-                imagesRemaining={usage.error ? null : Math.max(0, DAILY_IMAGE_LIMIT - imagesUsed)}
-                imageLimit={DAILY_IMAGE_LIMIT}
-                christmas={isChristmasSeason(new Date())}
-              />
-            </section>
           </section>
-          {rewards && <RewardsShelf initial={{
-            xp: rewards.xp, stars: rewards.stars, level: rewards.level, levelXp: rewards.levelXp,
-            currentStreak: rewards.currentStreak, longestStreak: rewards.longestStreak, checkedInToday: rewards.checkedInToday,
-            equipped: rewards.equipped, owned: rewards.owned, badges: rewards.badges, catalog: rewards.catalog, nextUnlock: rewards.nextUnlock,
-          }} />}
-        </ProfileRewardPreviewProvider>
+        </section>
+        {rewards && <RewardsShelf initial={{
+          xp: rewards.xp, stars: rewards.stars, level: rewards.level, levelXp: rewards.levelXp,
+          currentStreak: rewards.currentStreak, longestStreak: rewards.longestStreak, checkedInToday: rewards.checkedInToday,
+          equipped: rewards.equipped, owned: rewards.owned, badges: rewards.badges, catalog: rewards.catalog, nextUnlock: rewards.nextUnlock,
+        }} studentName={student.full_name} avatarUpdatedAt={avatarUpdatedAt} />}
         <StudentRewardCelebration />
       </main>
     </div>
-  )
+  </ProfileRewardPreviewProvider>
 }

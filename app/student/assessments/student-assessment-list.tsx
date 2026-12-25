@@ -1,19 +1,12 @@
 'use client'
 
-import { FormEvent, useState } from 'react'
+import { FormEvent, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowRight, ChevronDown, FileCheck2, LoaderCircle } from 'lucide-react'
 
 export type Assessment = { id: string; title: string; status: string; starts_at: string | null; ends_at: string | null; results_released: boolean; missed?: boolean; paper: { subject: string; class_level: number; duration_minutes: number; total_marks: number } | null; attempt: { status: string; score: number | null; submitted_at?: string | null } | null }
 type AssessmentState = 'in-progress' | 'ready' | 'submitted' | 'missed'
-
-const GROUPS: { state: AssessmentState; title: string }[] = [
-  { state: 'in-progress', title: 'In progress' },
-  { state: 'ready', title: 'Ready to start' },
-  { state: 'submitted', title: 'Submitted' },
-  { state: 'missed', title: 'Missed exams' },
-]
 
 const closingTime = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })
 
@@ -110,21 +103,45 @@ function AssessmentRow({ assessment, state }: { assessment: Assessment; state: A
   </li>
 }
 
+type QueueFilter = 'all' | 'awaiting' | 'released' | 'missed'
+const FILTERS: { id: QueueFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'awaiting', label: 'Awaiting results' },
+  { id: 'released', label: 'Results released' },
+  { id: 'missed', label: 'Missed' },
+]
+
+function queueDate(assessment: Assessment) {
+  const date = assessment.attempt?.submitted_at ?? assessment.ends_at ?? assessment.starts_at
+  return date ? Date.parse(date) || 0 : 0
+}
+
 export function StudentAssessmentList({ assessments }: { assessments: Assessment[] }) {
+  const [filter, setFilter] = useState<QueueFilter>('all')
+  const [showAll, setShowAll] = useState(false)
+  const filtered = useMemo(() => assessments
+    .filter(assessment => {
+      const state = stateOf(assessment)
+      if (filter === 'missed') return state === 'missed'
+      if (filter === 'awaiting') return state === 'submitted' && !assessment.results_released
+      if (filter === 'released') return state === 'submitted' && assessment.results_released
+      return true
+    })
+    .sort((first, second) => queueDate(second) - queueDate(first)), [assessments, filter])
+  const visible = showAll ? filtered : filtered.slice(0, 3)
+
   if (!assessments.length) return (
     <div className="field-queue-empty">
       <span className="field-tool-icon"><FileCheck2 size={19} aria-hidden="true" /></span>
       <div><strong>No assessments yet</strong><p>Your assigned and submitted assessments will appear here.</p></div>
     </div>
   )
-  return <div>
-    {GROUPS.map(({ state, title }) => {
-      const items = assessments.filter(assessment => stateOf(assessment) === state)
-      if (!items.length) return null
-      return <section className="field-queue-group" key={state} aria-labelledby={`queue-${state}`}>
-        <div className="field-queue-group-heading"><h3 id={`queue-${state}`}>{title}</h3><span>{items.length}</span></div>
-        <ul>{items.map(assessment => <AssessmentRow key={assessment.id} assessment={assessment} state={state} />)}</ul>
-      </section>
-    })}
+  return <div className="field-queue-list">
+    <div className="field-queue-filters" role="group" aria-label="Filter assessments">
+      {FILTERS.map(option => <button key={option.id} type="button" className="field-queue-filter" aria-pressed={filter === option.id} onClick={() => { setFilter(option.id); setShowAll(false) }}>{option.label}</button>)}
+    </div>
+    {visible.length ? <ul className="field-queue-items">{visible.map(assessment => <AssessmentRow key={assessment.id} assessment={assessment} state={stateOf(assessment)} />)}</ul>
+      : <p className="field-queue-filter-empty">No assessments in this view.</p>}
+    {filtered.length > 3 && <button type="button" className="field-queue-show-all" onClick={() => setShowAll(value => !value)} aria-expanded={showAll}>{showAll ? 'Show less' : `Show all ${filtered.length}`}</button>}
   </div>
 }

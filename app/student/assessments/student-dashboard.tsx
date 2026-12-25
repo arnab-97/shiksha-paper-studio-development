@@ -6,6 +6,7 @@ import { StudentPortalHeader } from '../student-portal-header'
 import { ChristmasDeskArt } from './christmas-desk-art'
 import { ReadyAssessmentLink, StudentAssessmentList, type Assessment } from './student-assessment-list'
 import { StudyDeskToday, type DeskFact, type DeskRewards, type DeskSprint } from './study-desk-today'
+import { StudentRewardCelebration } from '../reward-celebration'
 
 const schoolDate = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' })
 const schoolDay = new Intl.DateTimeFormat('sv-SE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Kolkata' })
@@ -24,7 +25,8 @@ export function StudentDashboard({ studentId, studentName, assessments, date, re
   const christmas = isChristmasSeason(date)
   return (
     <div className="portal-page field-desk font-sans" data-season={christmas ? 'christmas' : undefined}>
-      <StudentPortalHeader studentName={studentName} current="assessments" />
+      <StudentPortalHeader studentName={studentName} current="assessments" equippedFrame={rewards.equippedFrame} />
+      <StudentRewardCelebration />
       <main id="student-main" tabIndex={-1} className="portal-container field-desk-main">
         <header className="field-desk-intro">
           <div className="field-index"><span>Student workspace</span><time dateTime={schoolDay.format(date)}><CalendarDays size={15} aria-hidden="true" />{schoolDate.format(date)}</time></div>

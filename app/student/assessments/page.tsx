@@ -51,8 +51,8 @@ export default async function StudentAssessmentsPage() {
   ])
   const dailyFact = fact ? { subject: fact.subject, fact: fact.fact, source: fact.source, date: fact.date } : null
   const deskRewards = rewards
-    ? { xp: rewards.xp, stars: rewards.stars, currentStreak: rewards.currentStreak, longestStreak: rewards.longestStreak, checkedInToday: rewards.checkedInToday, level: rewards.level, levelXp: rewards.levelXp }
-    : { xp: 0, stars: 0, currentStreak: 0, longestStreak: 0, checkedInToday: false, level: 1, levelXp: 0 }
+    ? { xp: rewards.xp, stars: rewards.stars, currentStreak: rewards.currentStreak, longestStreak: rewards.longestStreak, checkedInToday: rewards.checkedInToday, level: rewards.level, levelXp: rewards.levelXp, nextUnlock: rewards.nextUnlock, equippedFrame: rewards.equipped.frame }
+    : { xp: 0, stars: 0, currentStreak: 0, longestStreak: 0, checkedInToday: false, level: 1, levelXp: 0, nextUnlock: null, equippedFrame: 'frame-slate' }
 
   return <StudentDashboard studentId={student.id} studentName={student.full_name} assessments={available} date={new Date(now)} rewards={deskRewards} dailyFact={dailyFact} sprint={sprint} />
 }

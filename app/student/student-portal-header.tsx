@@ -6,6 +6,10 @@ import { StudentAvatarImage } from './student-avatar-image'
 import { isChristmasSeason } from './christmas-season'
 import { StudentCursor } from './student-cursor'
 import { StudentMoreNav } from './student-more-nav'
+import { getStudentSession } from '@/lib/student-session'
+import { createAdminClient } from '@/lib/supabase/admin'
+
+const FRAME_IDS = new Set(['frame-slate', 'frame-forest', 'frame-marigold', 'frame-gold'])
 
 const PORTAL_GROUPS = [
   { label: 'Study', links: [
@@ -38,7 +42,15 @@ function PortalGroupLinks({ group, current }: { group: PortalGroup; current: Por
   </div>
 }
 
-export function StudentPortalHeader({ studentName, current, avatarUpdatedAt }: { studentName: string; current: PortalSection; avatarUpdatedAt?: string | null }) {
+export async function StudentPortalHeader({ studentName, current, avatarUpdatedAt, equippedFrame: initialFrame }: { studentName: string; current: PortalSection; avatarUpdatedAt?: string | null; equippedFrame?: string | null }) {
+  let equippedFrame = initialFrame ?? 'frame-slate'
+  if (!initialFrame) {
+    const session = await getStudentSession()
+    if (session) {
+      const { data } = await createAdminClient().from('student_progress').select('equipped_frame').eq('student_id', session.studentId).maybeSingle()
+      if (data?.equipped_frame && FRAME_IDS.has(data.equipped_frame)) equippedFrame = data.equipped_frame
+    }
+  }
   const [study, ...tools] = PORTAL_GROUPS
   const currentTool = tools.flatMap<PortalGroup['links'][number]>(group => [...group.links]).find(link => link.id === current)
   return (
@@ -58,7 +70,7 @@ export function StudentPortalHeader({ studentName, current, avatarUpdatedAt }: {
           <div className="field-account-actions">
             <PortalNotificationBell current={current === 'notifications'} />
             <Link className="field-account-profile" href="/student/profile" aria-label="My profile" aria-current={current === 'profile' ? 'page' : undefined}>
-              <span className="field-account-avatar"><StudentAvatarImage key={avatarUpdatedAt ?? 'current'} name={studentName} version={avatarUpdatedAt} /></span>
+              <span className="field-account-avatar" data-frame={equippedFrame}><StudentAvatarImage key={avatarUpdatedAt ?? 'current'} name={studentName} version={avatarUpdatedAt} /></span>
               <span className="field-account-name"><strong>{studentName}</strong><small>My profile</small></span>
             </Link>
           </div>

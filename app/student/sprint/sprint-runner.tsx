@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { ArrowLeft, ArrowRight, Check, LoaderCircle, Send, Sparkles, Star, X } from 'lucide-react'
 import { StrictExamGuard, type GuardEvent } from '@/components/strict-exam-guard'
 import { NextDayPreview } from './next-day-preview'
+import { celebrateStudentReward } from '../reward-celebration'
 import type { SprintNextPreview, SprintResult, SprintRewardSummary, SprintView } from './sprint-types'
 
 const LETTERS = ['A', 'B', 'C', 'D']
@@ -57,7 +58,12 @@ export function SprintRunner({ view }: { view: SprintView }) {
       if (!response.ok || !payload?.result) throw new Error(payload?.error || 'Your sprint could not be submitted. Please try again.')
       setResult(payload.result as SprintResult)
       setNextPreview((payload.next as SprintNextPreview) ?? null)
-      setRewards((payload.rewards as SprintRewardSummary) ?? null)
+      const earned = (payload.rewards as SprintRewardSummary) ?? null
+      setRewards(earned)
+      if (!payload.alreadySubmitted && earned) celebrateStudentReward({
+        title: earned.newBadges.length ? 'Badge earned' : earned.levelUp ? 'Level up' : 'Daily Sprint complete',
+        detail: [...earned.newBadges.map(badge => badge.name), `+${earned.xpAwarded} XP`, `+${earned.starsAwarded} stars`].join(' · '),
+      })
       setConfirming(false)
       router.refresh()
     } catch (cause) {

@@ -1,11 +1,15 @@
 'use client'
 
-import { useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { Check, Flame, LoaderCircle, Lock, Medal, Sparkles, Star, Target, UserRound, Zap } from 'lucide-react'
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { Check, Flame, LoaderCircle, Lock, Medal, Sparkles, Star, Target, UserRound, X, Zap } from 'lucide-react'
+import { AnimatedNumber, celebrateStudentReward } from '../reward-celebration'
+import { useProfileRewardPreview } from './profile-reward-preview'
 
 type RewardCategory = 'frame' | 'banner' | 'theme'
-type RewardItem = { id: string; category: RewardCategory; name: string; cost: number; description: string; swatch: string }
-type RewardBadge = { id: string; name: string; description: string; icon: string; earnedAt: string | null }
+type RewardRequirement = { label: string; current: number; target: number; met: boolean }
+type RewardItem = { id: string; category: RewardCategory; name: string; cost: number; description: string; swatch: string; rarity: 'Standard' | 'Rare' | 'Epic' | 'Prestige'; milestone?: { mode: 'all' | 'any'; checks: RewardRequirement[] } }
+type RewardBadge = { id: string; name: string; description: string; icon: string; tier: string; target: number; stars: number; earnedAt: string | null; progressLabel: string; progressPercent: number }
+type NextUnlock = RewardItem & { starsNeeded: number }
 export type RewardsProfileData = {
   xp: number
   stars: number
@@ -18,6 +22,7 @@ export type RewardsProfileData = {
   owned: string[]
   badges: RewardBadge[]
   catalog: RewardItem[]
+  nextUnlock: NextUnlock | null
 }
 
 const GROUPS: { category: RewardCategory; label: string; hint: string }[] = [
@@ -62,20 +67,20 @@ function resetMedallionPointer(event: ReactPointerEvent<HTMLLIElement>) {
   event.currentTarget.style.removeProperty('--badge-tilt-y')
 }
 
-function BadgeShelf({ badges, currentStreak }: { badges: RewardBadge[]; currentStreak: number }) {
+function BadgeShelf({ badges }: { badges: RewardBadge[] }) {
   return <section className="rewards-badges" aria-labelledby="badge-shelf-heading">
     <div className="rewards-section-heading">
-      <div><h3 id="badge-shelf-heading">Badge shelf</h3><p>Milestones earned along the way.</p></div>
+      <div><h3 id="badge-shelf-heading">Badge shelf</h3><p>Bronze, silver and gold milestones keep the practice going.</p></div>
       <span className="badge-shelf-count">{badges.filter(badge => badge.earnedAt).length} / {badges.length} earned</span>
     </div>
     <ul>
       {badges.map(badge => {
         const earned = Boolean(badge.earnedAt)
-        const streakProgress = Math.min(currentStreak, 7)
         return <li
           key={badge.id}
           className={`reward-badge${earned ? ' reward-badge-earned' : ' reward-badge-locked'}`}
           data-badge={badge.id}
+          data-tier={badge.tier.toLowerCase()}
           onPointerMove={trackMedallionPointer}
           onPointerLeave={resetMedallionPointer}
         >
@@ -86,13 +91,16 @@ function BadgeShelf({ badges, currentStreak }: { badges: RewardBadge[]; currentS
             {!earned && <span className="medallion-lock"><Lock size={12} aria-hidden="true" /></span>}
           </span>
           <div className="reward-badge-copy">
+            <span className="badge-tier">{badge.tier}</span>
             <strong>{badge.name}{earned && <span className="sr-only"> (earned)</span>}</strong>
             <p>{badge.description}</p>
             {earned && badge.earnedAt
               ? <span className="badge-earned-pill"><Check size={13} aria-hidden="true" /> Earned {dateFormat.format(new Date(badge.earnedAt))}</span>
-              : badge.id === 'streak-keeper'
-                ? <div className="badge-unlock-progress"><span><Lock size={12} aria-hidden="true" /> {streakProgress} / 7 days</span><span className="badge-progress-track" aria-hidden="true"><i style={{ width: `${(streakProgress / 7) * 100}%` }} /></span></div>
-                : <span className="badge-unlock-hint"><Lock size={12} aria-hidden="true" /> 3 strong scores in one subject</span>}
+              : <div className="badge-unlock-progress">
+                  <span><Lock size={12} aria-hidden="true" /> {badge.progressLabel}</span>
+                  <span className="badge-progress-track" aria-hidden="true"><i style={{ width: `${badge.progressPercent}%` }} /></span>
+                  <small title={`Earn ${badge.stars} stars when this badge unlocks`}>Unlock payout: +{badge.stars} stars</small>
+                </div>}
           </div>
         </li>
       })}
@@ -109,8 +117,7 @@ function BannerScene({ id, featured = false }: { id: string; featured?: boolean 
       <span className="banner-book-spines"><i /><i /><i /><i /><i /></span>
       <i className="banner-sun-glow" />
     </span>
-    <span className="banner-scene-copy"><strong>{featured ? 'Your study space' : 'Reward card preview'}</strong><small>{featured ? 'A little progress, every day' : 'Study, streaks & milestones'}</small></span>
-    <span className="banner-preview-label">Preview</span>
+    {featured && <span className="banner-scene-copy"><strong>Your study space</strong><small>A little progress, every day</small></span>}
   </div>
 }
 
@@ -124,15 +131,20 @@ function RewardArtwork({ item }: { item: RewardItem }) {
   </div>
   if (item.category === 'banner') return <div className="reward-art-banner" aria-hidden="true"><BannerScene id={item.id} /></div>
   return <div className="reward-art-theme" data-item={item.id} aria-hidden="true">
-    <div className="theme-mini-top"><i /><i /><i /><span /></div>
-    <div className="theme-mini-copy"><span /><i /><i /></div>
+    <div className="theme-mini-top"><i /><i /><i /><span>Level {item.id === 'theme-marigold' ? '5' : '2'}</span></div>
+    <div className="theme-mini-copy"><span>Study progress</span><i /><i /></div>
     <div className="theme-mini-xp"><span /></div>
-    <div className="theme-mini-bottom"><i /><span /></div>
+    <div className="theme-mini-bottom"><em>Badge</em><span className="theme-mini-button">Study</span></div>
   </div>
 }
 
+function milestoneMet(item: RewardItem) {
+  if (!item.milestone) return true
+  return item.milestone.mode === 'all' ? item.milestone.checks.every(check => check.met) : item.milestone.checks.some(check => check.met)
+}
+
 function RewardCard({
-  item, owned, equipped, affordable, stars, busy, onChoose,
+  item, owned, equipped, affordable, stars, busy, previewed, onChoose, onPreview,
 }: {
   item: RewardItem
   owned: boolean
@@ -140,14 +152,32 @@ function RewardCard({
   affordable: boolean
   stars: number
   busy: string | null
+  previewed: boolean
   onChoose: (item: RewardItem) => void
+  onPreview: (item: RewardItem) => void
 }) {
   const remaining = Math.max(0, item.cost - stars)
   const saving = busy === item.id
+  const canUnlock = milestoneMet(item)
   const remainingId = `${item.id}-stars-needed`
-  return <li className={`reward-item${equipped ? ' reward-item-equipped' : ''}`} data-category={item.category} data-item={item.id}>
-    <RewardArtwork item={item} />
-    <div className="reward-item-copy"><strong>{item.name}</strong><p>{item.description}</p></div>
+  return <li className={`reward-item${equipped ? ' reward-item-equipped' : ''}`} data-category={item.category} data-item={item.id} data-rarity={item.rarity.toLowerCase()}>
+    <button type="button" className="reward-preview-trigger" data-previewed={previewed} onClick={() => onPreview(item)} aria-pressed={previewed} aria-label={`Preview ${item.name} ${item.category} on your profile`}>
+      <RewardArtwork item={item} />
+      <span className="reward-item-copy"><span className="reward-rarity">{item.rarity}</span><strong>{item.name}</strong><span className="reward-description">{item.description}</span></span>
+    </button>
+    {!owned && item.cost > 0 && <div className="reward-unlock-grid">
+      <div className="reward-star-progress">
+        <span>Stars <strong>{Math.min(stars, item.cost)} / {item.cost}</strong></span>
+        <progress value={Math.min(stars, item.cost)} max={item.cost} aria-label={`${Math.min(stars, item.cost)} of ${item.cost} stars for ${item.name}`} />
+      </div>
+      {item.milestone && <ul className="reward-milestone-list" aria-label={`${item.rarity} mastery checklist${item.milestone.mode === 'any' ? ', complete either' : ', complete all'}`}>
+        {item.milestone.checks.map(check => <li key={check.label} data-complete={check.met}>
+          {check.met ? <Check size={14} aria-hidden="true" /> : <Lock size={13} aria-hidden="true" />}
+          <span>{check.label}</span>
+          <strong>{check.current} / {check.target}</strong>
+        </li>)}
+      </ul>}
+    </div>}
     <div className="reward-item-action">
       {equipped
         ? <span className="reward-equipped"><span className="reward-equipped-check"><Check size={13} aria-hidden="true" /></span> Equipped</span>
@@ -157,16 +187,17 @@ function RewardCard({
             <button
               type="button"
               className="portal-button portal-button-secondary reward-action-button reward-cost-pill"
-              disabled={busy !== null || !affordable}
+              disabled={busy !== null || !affordable || !canUnlock}
               onClick={() => onChoose(item)}
               aria-describedby={!affordable ? remainingId : undefined}
-              aria-label={`Redeem ${item.name} for ${item.cost} stars${affordable ? '' : `, ${remaining} more stars needed`}`}
-              title={!affordable ? `${remaining} more stars needed` : `Redeem for ${item.cost} stars`}
+              aria-label={`Unlock ${item.name} for ${item.cost} stars${!affordable ? `, ${remaining} more stars needed` : !canUnlock ? ', mastery required' : ''}`}
+              title={!canUnlock ? 'Complete the mastery checklist to unlock this prestige reward' : !affordable ? `${remaining} more stars needed` : `Unlock for ${item.cost} stars`}
             >
               {saving ? <LoaderCircle className="spin" size={15} aria-hidden="true" /> : <Star size={15} aria-hidden="true" />}
               {saving ? 'Saving…' : `${item.cost} stars`}
             </button>
             {!affordable && <small className="reward-remaining" id={remainingId}>{remaining} more stars</small>}
+            {canUnlock && affordable && <span className="reward-unlock-ready">Ready to unlock</span>}
           </>}
     </div>
   </li>
@@ -177,10 +208,18 @@ export function RewardsShelf({ initial }: { initial: RewardsProfileData }) {
   const [busy, setBusy] = useState<string | null>(null)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const previewDialogRef = useRef<HTMLDialogElement>(null)
+  const [previewing, setPreviewing] = useState<RewardItem | null>(null)
+  const { selection, setPreview } = useProfileRewardPreview()
   const equippedId = profile.equipped
-  const nextReward = profile.catalog
-    .filter(item => !profile.owned.includes(item.id) && item.cost > profile.stars)
-    .sort((first, second) => first.cost - second.cost)[0]
+  const nextReward = profile.nextUnlock
+  const previewTheme = profile.catalog.find(item => item.id === selection.theme)
+
+  function preview(item: RewardItem) {
+    setPreviewing(item)
+    setPreview(item.category, item.id)
+    previewDialogRef.current?.showModal()
+  }
 
   async function choose(item: RewardItem) {
     if (busy) return
@@ -192,7 +231,10 @@ export function RewardsShelf({ initial }: { initial: RewardsProfileData }) {
       const data = await response.json().catch(() => null)
       if (!response.ok || !data?.profile) throw new Error(data?.error || 'That reward could not be saved.')
       setProfile(data.profile as RewardsProfileData)
-      setMessage(data.redeemed ? `Redeemed and equipped ${item.name}.` : `${item.name} is equipped.`)
+      setMessage(data.redeemed ? `Unlocked and equipped ${item.name}.` : `${item.name} is equipped.`)
+      setPreviewing(item)
+      setPreview(item.category, item.id)
+      celebrateStudentReward({ title: data.redeemed ? 'Cosmetic unlocked' : 'Reward equipped', detail: item.name })
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'That reward could not be saved.')
     } finally {
@@ -206,7 +248,7 @@ export function RewardsShelf({ initial }: { initial: RewardsProfileData }) {
     return equippedId.theme === item.id
   }
 
-  return <section className="profile-card rewards-card" aria-labelledby="rewards-heading" data-theme={profile.equipped.theme}>
+  return <section className="profile-card rewards-card" aria-labelledby="rewards-heading" data-theme={selection.theme}>
     <div className="rewards-body">
       <header className="rewards-head">
         <div>
@@ -216,28 +258,33 @@ export function RewardsShelf({ initial }: { initial: RewardsProfileData }) {
         </div>
         <div className="rewards-level" aria-label={`Level ${profile.level}, ${profile.levelXp} of 100 XP toward the next level`}>
           <span>Level</span>
-          <strong>{profile.level}</strong>
+          <strong><AnimatedNumber value={profile.level} /></strong>
           <div className="rewards-level-track" aria-hidden="true"><span style={{ width: `${Math.min(100, profile.levelXp)}%` }} /></div>
           <small>{profile.levelXp} / 100 XP</small>
         </div>
       </header>
 
-      <div className="rewards-balance" aria-label={`Star balance: ${profile.stars} stars${nextReward ? `, ${nextReward.cost - profile.stars} more stars until ${nextReward.name}` : ''}`}>
-        <div className="rewards-balance-total"><span className="rewards-balance-icon"><Star size={18} aria-hidden="true" /></span><span><small>Your star balance</small><strong>{profile.stars} <span>stars</span></strong></span></div>
-        <p>{nextReward ? <><strong>{nextReward.cost - profile.stars} more stars</strong> for {nextReward.name}</> : 'Your next reward is within reach.'}</p>
+      <div className="rewards-balance" aria-label={`Star balance: ${profile.stars} stars${nextReward ? `, ${nextReward.starsNeeded} more stars until ${nextReward.name}` : ''}`}>
+        <div className="rewards-balance-total"><span className="rewards-balance-icon"><Star size={18} aria-hidden="true" /></span><span><small>Your star balance</small><strong><AnimatedNumber value={profile.stars} /> <span>stars</span></strong></span></div>
+        <p>{nextReward ? nextReward.starsNeeded > 0 ? <><strong>{nextReward.starsNeeded} more stars</strong> for {nextReward.name}</> : !milestoneMet(nextReward) ? <>Complete the milestone for <strong>{nextReward.name}</strong></> : <><strong>{nextReward.name} is ready</strong> to unlock</> : 'You have every reward.'}</p>
       </div>
 
       <dl className="rewards-stats">
-        <div><dt><Sparkles size={15} aria-hidden="true" /> XP</dt><dd>{profile.xp}</dd></div>
-        <div><dt><Flame size={15} aria-hidden="true" /> Current streak</dt><dd>{profile.currentStreak} {profile.currentStreak === 1 ? 'day' : 'days'}</dd></div>
-        <div><dt><Medal size={15} aria-hidden="true" /> Longest streak</dt><dd>{profile.longestStreak} {profile.longestStreak === 1 ? 'day' : 'days'}</dd></div>
+        <div><dt><Sparkles size={15} aria-hidden="true" /> XP</dt><dd><AnimatedNumber value={profile.xp} /></dd></div>
+        <div><dt><Flame size={15} aria-hidden="true" /> Current streak</dt><dd><AnimatedNumber value={profile.currentStreak} /> {profile.currentStreak === 1 ? 'day' : 'days'}</dd></div>
+        <div><dt><Medal size={15} aria-hidden="true" /> Longest streak</dt><dd><AnimatedNumber value={profile.longestStreak} /> {profile.longestStreak === 1 ? 'day' : 'days'}</dd></div>
       </dl>
 
-      <section className="reward-card-preview" aria-label="Equipped reward card preview">
-        <BannerScene id={profile.equipped.banner} featured />
+      <section className="reward-card-preview" aria-label="Live profile and reward preview" data-theme={selection.theme}>
+        <div className="reward-preview-banner" key={selection.banner}><BannerScene id={selection.banner} featured /></div>
+        <div className="reward-preview-profile">
+          <div className="profile-avatar-preview reward-profile-avatar" data-frame={selection.frame}><UserRound size={24} aria-hidden="true" /></div>
+          <div className="reward-preview-copy"><strong>Your study space</strong><span>Level {profile.level} · {profile.currentStreak}-day streak</span></div>
+          {previewTheme && <div className="reward-preview-theme" key={selection.theme}><RewardArtwork item={previewTheme} /></div>}
+        </div>
       </section>
 
-      <BadgeShelf badges={profile.badges} currentStreak={profile.currentStreak} />
+      <BadgeShelf badges={profile.badges} />
 
       <div className="rewards-catalog">
         {GROUPS.map(group => <section key={group.category} className="reward-group" data-category={group.category} aria-labelledby={`reward-group-${group.category}`}>
@@ -251,7 +298,9 @@ export function RewardsShelf({ initial }: { initial: RewardsProfileData }) {
               affordable={profile.stars >= item.cost}
               stars={profile.stars}
               busy={busy}
+              previewed={selection[item.category] === item.id}
               onChoose={itemToChoose => void choose(itemToChoose)}
+              onPreview={preview}
             />)}
           </ul>
         </section>)}
@@ -259,6 +308,16 @@ export function RewardsShelf({ initial }: { initial: RewardsProfileData }) {
 
       {message && <p className="rewards-message" role="status">{message}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
+      <dialog ref={previewDialogRef} className="reward-preview-dialog" aria-labelledby="reward-preview-title">
+        <div className="reward-preview-dialog-inner">
+          <header><div><span className="reward-rarity">{previewing?.rarity ?? 'Reward'}</span><h2 id="reward-preview-title">{previewing?.name ?? 'Reward preview'}</h2></div><button type="button" className="reward-preview-close" aria-label="Close reward preview" onClick={() => previewDialogRef.current?.close()}><X size={19} aria-hidden="true" /></button></header>
+          {previewing && <>
+            <div className="reward-preview-dialog-art"><RewardArtwork item={previewing} /></div>
+            <p>{previewing.description}</p>
+            <div className="reward-preview-dialog-meta"><span>{previewing.category}</span><strong>{profile.owned.includes(previewing.id) ? 'Unlocked' : `${previewing.cost} stars`}</strong></div>
+          </>}
+        </div>
+      </dialog>
     </div>
   </section>
 }

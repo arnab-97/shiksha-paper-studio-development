@@ -14,7 +14,7 @@ const styles = [
 ] as const
 
 type AvatarStyle = (typeof styles)[number]['value']
-type AvatarMode = 'ai' | 'manual'
+type AvatarMode = 'ai' | 'manual' | 'upload'
 
 type AvatarCreatorProps = {
   studentName: string
@@ -35,6 +35,7 @@ export function AvatarCreator({ studentName, initialGender, avatarUpdatedAt, ima
   const [description, setDescription] = useState('')
   const [style, setStyle] = useState<AvatarStyle>('storybook')
   const [mode, setMode] = useState<AvatarMode>('ai')
+  const [uploadOpen, setUploadOpen] = useState(false)
   const [consented, setConsented] = useState(false)
   const [avatarVersion, setAvatarVersion] = useState(avatarUpdatedAt)
   const [remaining, setRemaining] = useState(imagesRemaining)
@@ -189,7 +190,11 @@ export function AvatarCreator({ studentName, initialGender, avatarUpdatedAt, ima
         )}
       </div>
 
-      <details className="avatar-picture-tools">
+      <details className="avatar-picture-tools" open={uploadOpen || mode === 'upload'} onToggle={event => {
+        const isOpen = event.currentTarget.open
+        setUploadOpen(isOpen)
+        if (!isOpen && mode === 'upload') setMode('ai')
+      }}>
         <summary>Upload or manage a profile picture</summary>
         <div className="avatar-picture-tools-content">
           {avatarUrl && (
@@ -240,11 +245,16 @@ export function AvatarCreator({ studentName, initialGender, avatarUpdatedAt, ima
             <span className="avatar-mode-icon"><Paintbrush2 size={20} aria-hidden="true" /></span>
             <span className="avatar-mode-copy"><strong>Build it yourself</strong><small>Choose the details and watch it change</small></span>
           </label>
-          <label className="avatar-mode-option" data-selected={mode === 'ai'}>
-            <input type="radio" name="avatar-mode" value="ai" checked={mode === 'ai'} onChange={() => { setMode('ai'); setError(''); setStatus('') }} />
-            <span className="avatar-mode-icon"><WandSparkles size={20} aria-hidden="true" /></span>
-            <span className="avatar-mode-copy"><strong>Let AI sketch it</strong><small>Uses your daily AI allowance</small></span>
-          </label>
+              <label className="avatar-mode-option" data-selected={mode === 'ai'}>
+                <input type="radio" name="avatar-mode" value="ai" checked={mode === 'ai'} onChange={() => { setMode('ai'); setError(''); setStatus('') }} />
+                <span className="avatar-mode-icon"><WandSparkles size={20} aria-hidden="true" /></span>
+                <span className="avatar-mode-copy"><strong>Let AI sketch it</strong><small>Uses your daily AI allowance</small></span>
+              </label>
+              <label className="avatar-mode-option" data-selected={mode === 'upload'}>
+                <input type="radio" name="avatar-mode" value="upload" checked={mode === 'upload'} onChange={() => { setMode('upload'); setUploadOpen(true); setError(''); setStatus('') }} />
+                <span className="avatar-mode-icon"><Upload size={20} aria-hidden="true" /></span>
+                <span className="avatar-mode-copy"><strong>Upload picture</strong><small>Use an image from your device</small></span>
+              </label>
         </div>
       </fieldset>
 
@@ -272,6 +282,8 @@ export function AvatarCreator({ studentName, initialGender, avatarUpdatedAt, ima
 
       {mode === 'manual' ? (
         <ManualAvatarCreator initialSeed={studentName} gender={gender} christmas={christmas} onSaved={handleAvatarSaved} />
+      ) : mode === 'upload' ? (
+        <p className="avatar-field-hint">Your upload controls are open above. Pictures stay private to your student profile.</p>
       ) : (
         <form className="avatar-form avatar-sketch-form" onSubmit={submit} aria-label="AI avatar sketch">
           {christmas && <div className="avatar-season-panel">

@@ -9,7 +9,7 @@ export function StudioSignInStory({ audience }: { audience: 'educator' | 'studen
     <section className="login-story studio-signin-story" aria-labelledby="signin-story-heading">
       <div className="studio-signin-masthead">
         <Link href={student ? '/student/login' : '/login'} className="studio-wordmark" aria-label="Shiksha Paper Studio">
-          <BrandLogo variant="mono" />
+          <BrandLogo size={36} />
         </Link>
         <a href={student ? '/login' : '/student/login'} className="studio-role-link">
           {student ? 'Educator sign in' : 'Student sign in'} <ArrowUpRight size={15} aria-hidden="true" />

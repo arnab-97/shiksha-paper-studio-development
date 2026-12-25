@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { ArrowUpRight, ShieldCheck } from 'lucide-react'
-import { StudioMark } from '@/components/studio-mark'
+import { BrandLogo } from '@/components/studio-mark'
 import { StudyDeskArt } from '../study-desk-art'
 
 export function StudioSignInStory({ audience }: { audience: 'educator' | 'student' }) {
@@ -8,9 +8,8 @@ export function StudioSignInStory({ audience }: { audience: 'educator' | 'studen
   return (
     <section className="login-story studio-signin-story" aria-labelledby="signin-story-heading">
       <div className="studio-signin-masthead">
-        <Link href={student ? '/student/login' : '/login'} className="brand-lockup light-brand studio-wordmark">
-          <StudioMark />
-          <span>shiksha<span className="brand-muted">.studio</span></span>
+        <Link href={student ? '/student/login' : '/login'} className="studio-wordmark" aria-label="Shiksha Paper Studio">
+          <BrandLogo variant="mono" />
         </Link>
         <a href={student ? '/login' : '/student/login'} className="studio-role-link">
           {student ? 'Educator sign in' : 'Student sign in'} <ArrowUpRight size={15} aria-hidden="true" />

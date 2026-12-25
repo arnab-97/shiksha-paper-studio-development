@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { ArrowLeft, Printer } from 'lucide-react'
 import { QuestionText } from '@/components/question-text'
+import { BrandLogo } from '@/components/studio-mark'
 
 type Question = { id: string; question_text: string; question_type: string; options: unknown; marks: number; source_position?: number | null; section_heading?: string | null }
 type Props = { title: string; subject: string; classLevel: number; examType: string; durationMinutes: number; totalMarks: number; questions: Question[]; backHref?: string; backLabel?: string }
@@ -38,7 +39,7 @@ export function PrintableAssessment({ title, subject, classLevel, examType, dura
   return <main className="printable-assessment-page">
     <div className="print-toolbar"><Link className="back-link" href={backHref}><ArrowLeft size={15} /> {backLabel}</Link><button className="primary-button" type="button" onClick={() => window.print()}><Printer size={15} /> Print / Save as PDF</button></div>
     <article className="printable-assessment">
-      <header className="printable-header"><span className="eyebrow">{examType} · CLASS {classLevel}</span><h1>{title}</h1><p>{subject}</p><div className="printable-meta"><span>Time allowed <strong>{durationMinutes} minutes</strong></span><span>Maximum marks <strong>{totalMarks}</strong></span><span>Questions <strong>{questions.length}</strong></span></div></header>
+      <header className="printable-header"><div className="printable-brand"><BrandLogo variant="mono" size={28} /></div><span className="eyebrow">{examType} · CLASS {classLevel}</span><h1>{title}</h1><p>{subject}</p><div className="printable-meta"><span>Time allowed <strong>{durationMinutes} minutes</strong></span><span>Maximum marks <strong>{totalMarks}</strong></span><span>Questions <strong>{questions.length}</strong></span></div></header>
       <div className="print-student-details"><span>Student name <i /></span><span>Student ID <i /></span><span>Section <i /></span><span>Date <i /></span></div>
       <section className="print-instructions"><strong>Instructions</strong><ol><li>Answer all questions. Read each question carefully before you begin.</li><li>Show your working for calculations and written responses.</li><li>Check that you have answered every question before submitting.</li></ol></section>
       <div className="print-question-list">{sections.map(section => <section className="print-question-section" key={section.questions[0].id} aria-label={section.title}>

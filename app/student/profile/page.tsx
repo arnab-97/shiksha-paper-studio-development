@@ -3,9 +3,12 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ArrowLeft, Download, UserRound } from 'lucide-react'
 import { DAILY_IMAGE_LIMIT, dailyImageUsage, getActiveCharacterStudent, getStudentAvatarGender, getStudentAvatarUpdatedAt } from '@/lib/student-characters'
+import { getRewardsProfile } from '@/lib/rewards'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { isChristmasSeason } from '../christmas-season'
 import { StudentPortalHeader } from '../student-portal-header'
 import { AvatarCreator } from './avatar-creator'
+import { RewardsShelf } from './rewards-shelf'
 
 export const metadata = {
   title: 'My profile | shiksha.studio',
@@ -20,10 +23,14 @@ function initialsOf(name: string) {
 export default async function StudentProfilePage() {
   const student = await getActiveCharacterStudent()
   if (!student) redirect('/student/login')
-  const [usage, avatarUpdatedAt, gender] = await Promise.all([
+  const admin = createAdminClient()
+  const [usage, avatarUpdatedAt, gender, account] = await Promise.all([
     dailyImageUsage(student.id), getStudentAvatarUpdatedAt(student.id), getStudentAvatarGender(student.id).catch(() => null),
+    admin.from('students').select('owner_id').eq('id', student.id).maybeSingle(),
   ])
   const imagesUsed = usage.data?.images ?? 0
+  const ownerId = account.data?.owner_id as string | undefined
+  const rewards = ownerId ? await getRewardsProfile(admin, student.id, ownerId).catch(() => null) : null
 
   return (
     <div className="portal-page profile-page">
@@ -37,7 +44,7 @@ export default async function StudentProfilePage() {
         </header>
         <section className="profile-card" aria-labelledby="profile-card-title">
           <div className="profile-summary">
-            <div className="profile-avatar-preview">
+            <div className="profile-avatar-preview" data-frame={rewards?.equipped.frame ?? 'frame-slate'}>
               {avatarUpdatedAt ? (
                 <Image unoptimized src={`/api/student/avatar?v=${encodeURIComponent(avatarUpdatedAt)}`} alt={`${student.full_name}'s profile picture`} width={176} height={176} priority />
               ) : <span aria-hidden="true">{initialsOf(student.full_name)}</span>}
@@ -65,6 +72,11 @@ export default async function StudentProfilePage() {
             />
           </section>
         </section>
+        {rewards && <RewardsShelf initial={{
+          xp: rewards.xp, stars: rewards.stars, level: rewards.level, levelXp: rewards.levelXp,
+          currentStreak: rewards.currentStreak, longestStreak: rewards.longestStreak, checkedInToday: rewards.checkedInToday,
+          equipped: rewards.equipped, owned: rewards.owned, badges: rewards.badges, catalog: rewards.catalog,
+        }} />}
       </main>
     </div>
   )

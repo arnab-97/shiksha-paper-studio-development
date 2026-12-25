@@ -6,6 +6,7 @@ import { artSchema, blankPage, bookByline, briefSchema, pageSchema, pagesSchema,
 import { storyNode } from '@/lib/storybook-editor'
 import { artBucket, bookCols, bookDb, creditBalance, getActiveStoryStudent, imagePath, libraryBook, noStore, ownBook, readStoryBody, reply, snapshotArt, StoryError, storyError, studentById } from '@/lib/storybook-store'
 import { admitJob, attachVersionedDraft, executeShortJob, moderation, recoverVersionedDraft } from '@/lib/storybook-ai'
+import { notifyStorybookPublished } from '@/lib/portal-notifications'
 
 export const maxDuration = 60
 const version = z.number().int().positive()
@@ -215,6 +216,8 @@ export async function POST(request: Request, context: Context) {
       const { data, error } = await db.from('storybook_books').update({ published: snapshot, published_id: crypto.randomUUID(), published_at: new Date().toISOString(), published_roster: student.owner_id, revision: book.revision + 1 }).eq('id', id).eq('student_id', student.id).eq('revision', book.revision).eq('hidden', false).select(bookCols).maybeSingle()
       if (error) throw error
       if (!data) throw new StoryError('Your saved version changed. Preview it again before publishing.', 409)
+      const publicationId = typeof data.published_id === 'string' ? data.published_id : ''
+      if (publicationId) await notifyStorybookPublished(db, { ownerId: student.owner_id, bookId: id, publicationId, title: snapshot.title }).catch(() => 0)
       return reply({ book: data })
     }
     if (input.action === 'brief') {

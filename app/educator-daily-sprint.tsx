@@ -1,0 +1,86 @@
+'use client'
+
+import { useState } from 'react'
+import useSWR from 'swr'
+import { CalendarClock, RefreshCw, Sparkles, Zap } from 'lucide-react'
+import { ConfirmDialog, requestJson, Toast, type ToastState } from './educator-ui'
+
+type SprintOverview = {
+  date: string
+  classLevel: number
+  set: { id: string; version: number; subject: string; topic: string; nextSubject: string; nextTopic: string; nextDate: string; source: string; model: string | null; createdAt: string; questionCount: number; sample: string[] } | null
+  completion: { started: number; submitted: number; averageScore: number | null }
+}
+type RegenerateResult = SprintOverview & { source: string; version: number }
+
+const createdFormat = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })
+const dateFormat = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
+function errorText(cause: unknown) { return cause instanceof Error ? cause.message : 'Something went wrong. Please try again.' }
+
+export function DailySprintPanel() {
+  const [classLevel, setClassLevel] = useState(7)
+  const { data, error, isLoading, mutate } = useSWR<SprintOverview>(['/api/educator/daily-sprint', classLevel], () => requestJson<SprintOverview>(`/api/educator/daily-sprint?classLevel=${classLevel}`), { shouldRetryOnError: false })
+  const [confirming, setConfirming] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [toast, setToast] = useState<ToastState>(null)
+
+  async function regenerate() {
+    if (busy) return
+    setBusy(true)
+    try {
+      const result = await requestJson<RegenerateResult>('/api/educator/daily-sprint', { body: { classLevel } })
+      await mutate(result, { revalidate: false })
+      setConfirming(false)
+      setToast({ tone: 'success', text: `Created version ${result.version} for Class ${classLevel} (${result.source === 'ai' ? 'AI generated' : 'curated fallback'}).` })
+    } catch (cause) {
+      setToast({ tone: 'error', text: errorText(cause) })
+    } finally { setBusy(false) }
+  }
+
+  return <div className="edu-stack">
+    <section className="module-card">
+      <div className="section-heading">
+        <div><h2>Daily Sprint</h2><p>One AI-generated set of 10 MCQs per class each day, grounded in your syllabus, then textbooks, shared resources and past exams. A curated set is used automatically if AI is unavailable.</p></div>
+        <div className="edu-inline-controls">
+          <label className="edu-inline-field">Class
+            <select value={classLevel} onChange={event => setClassLevel(Number(event.target.value))}>{Array.from({ length: 12 }, (_, index) => <option key={index + 1} value={index + 1}>Class {index + 1}</option>)}</select>
+          </label>
+          <button type="button" className="secondary-button" onClick={() => void mutate()} disabled={isLoading}><RefreshCw size={15} aria-hidden="true" /> Refresh</button>
+        </div>
+      </div>
+      {isLoading && <p role="status" className="assessment-subtle">Checking today&apos;s set for Class {classLevel}…</p>}
+      {error && <div className="paper-library-error" role="alert"><strong>Could not load today&apos;s Daily Sprint.</strong><span>{errorText(error)}</span><button type="button" className="text-button" onClick={() => void mutate()}>Try again</button></div>}
+      {!isLoading && !error && data && !data.set && <div className="module-empty">
+        <span className="empty-icon"><Zap size={20} aria-hidden="true" /></span>
+        <h3>No set yet for Class {classLevel} today</h3>
+        <p>Today&apos;s 10 MCQs are created the first time a student opens Daily Sprint. You can also generate the set now.</p>
+        <button type="button" className="primary-button" onClick={() => setConfirming(true)}><Sparkles size={15} aria-hidden="true" /> Generate today&apos;s set</button>
+      </div>}
+      {!isLoading && !error && data?.set && <>
+        <div className="edu-sprint-grid">
+          <div className="edu-sprint-tile"><span>Today · Class {data.classLevel}</span><strong>{data.set.subject}</strong><p>{data.set.topic}</p></div>
+          <div className="edu-sprint-tile"><span>Next-day reveal (after submission)</span><strong>{data.set.nextSubject}</strong><p>{data.set.nextTopic}</p><small><CalendarClock size={13} aria-hidden="true" /> {dateFormat.format(new Date(`${data.set.nextDate}T00:00:00Z`))}</small></div>
+          <div className="edu-sprint-tile"><span>Source</span><strong>{data.set.source === 'ai' ? 'AI generated' : 'Curated fallback'}</strong><p>Version {data.set.version} · {data.set.questionCount} questions{data.set.model ? ` · ${data.set.model}` : ''}</p><small>Created {createdFormat.format(new Date(data.set.createdAt))}</small></div>
+          <div className="edu-sprint-tile"><span>Completion today</span><strong>{data.completion.submitted} submitted</strong><p>{data.completion.started} started · {data.completion.averageScore === null ? 'no average yet' : `average ${data.completion.averageScore}%`}</p></div>
+        </div>
+        {data.set.sample.length > 0 && <div className="edu-sprint-sample"><h3>First questions</h3><ol>{data.set.sample.map(prompt => <li key={prompt}>{prompt}</li>)}</ol></div>}
+        <div className="edu-toolbar">
+          <button type="button" className="secondary-button" onClick={() => setConfirming(true)}><Sparkles size={15} aria-hidden="true" /> Regenerate today&apos;s set</button>
+          <p className="assessment-subtle">Regenerating creates a new version for every student in Class {classLevel}.</p>
+        </div>
+      </>}
+    </section>
+    <ConfirmDialog
+      open={confirming}
+      title={data?.set ? `Regenerate today’s set for Class ${classLevel}?` : `Generate today’s set for Class ${classLevel}?`}
+      description={data?.set
+        ? 'A new 10-MCQ version replaces today’s set for every student in this class. Students who already submitted today will see the new version as an unfinished sprint. The previous version stays stored for your records.'
+        : 'An AI-generated 10-MCQ set will be created from your current syllabus, textbooks, shared resources and past exams. If AI is unavailable, a curated set is used.'}
+      confirmLabel={data?.set ? 'Regenerate set' : 'Generate set'}
+      busy={busy}
+      onConfirm={() => void regenerate()}
+      onCancel={() => { if (!busy) setConfirming(false) }}
+    />
+    <Toast toast={toast} onDismiss={() => setToast(null)} />
+  </div>
+}

@@ -53,6 +53,66 @@ export async function createPaper(formData: FormData) {
   return { success: true }
 }
 
+export async function duplicatePaper(paperId: string) {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/login')
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(paperId)) return { error: 'The selected paper was not found.' }
+
+  const { data: source, error: sourceError } = await supabase.from('question_papers')
+    .select('title,board,class_level,subject,exam_type,total_marks,duration_minutes')
+    .eq('id', paperId).eq('owner_id', user.id).maybeSingle()
+  if (sourceError || !source) return { error: 'The selected paper was not found.' }
+
+  const { data: sourceQuestions, error: questionsError } = await supabase.from('questions')
+    .select('textbook_id,question_text,question_type,options,correct_answer,explanation,marking_scheme,marks,difficulty,chapter,topic,source_page,source_position,section_heading,learning_objective')
+    .eq('paper_id', paperId).eq('owner_id', user.id).order('source_position', { ascending: true, nullsFirst: false }).order('created_at')
+  if (questionsError) return { error: 'Questions could not be copied. The original paper is unchanged.' }
+
+  const { data: copy, error: copyError } = await supabase.from('question_papers').insert({
+    owner_id: user.id,
+    title: `Copy of ${source.title}`.slice(0, 180),
+    board: source.board,
+    class_level: source.class_level,
+    subject: source.subject,
+    exam_type: source.exam_type,
+    total_marks: source.total_marks,
+    duration_minutes: source.duration_minutes,
+    status: 'draft',
+    question_count: 0,
+  }).select('id').single()
+  if (copyError || !copy) return { error: 'Could not create a copy of this paper.' }
+
+  if (sourceQuestions?.length) {
+    const copiedQuestions = sourceQuestions.map(question => ({
+      ...question,
+      owner_id: user.id,
+      paper_id: copy.id,
+      approval_status: 'pending',
+      verification_status: 'requires_review',
+    }))
+    const { error: insertQuestionsError } = await supabase.from('questions').insert(copiedQuestions)
+    if (insertQuestionsError) {
+      await supabase.from('question_papers').delete().eq('id', copy.id).eq('owner_id', user.id)
+      return { error: 'Could not copy the questions. The original paper is unchanged.' }
+    }
+
+    const totalMarks = sourceQuestions.reduce((sum, question) => sum + Number(question.marks), 0)
+    const { error: updateError } = await supabase.from('question_papers').update({
+      question_count: sourceQuestions.length,
+      total_marks: totalMarks,
+    }).eq('id', copy.id).eq('owner_id', user.id)
+    if (updateError) {
+      await supabase.from('questions').delete().eq('paper_id', copy.id).eq('owner_id', user.id)
+      await supabase.from('question_papers').delete().eq('id', copy.id).eq('owner_id', user.id)
+      return { error: 'Could not finish copying the questions. The original paper is unchanged.' }
+    }
+  }
+
+  revalidatePath('/')
+  return { id: copy.id }
+}
+
 export async function createStudent(_previousState: { error?: string; success?: boolean; studentId?: string; password?: string }, formData: FormData) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()

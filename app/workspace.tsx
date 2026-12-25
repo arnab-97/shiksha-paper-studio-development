@@ -3,9 +3,9 @@
 import { useActionState, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { BookOpen, BrainCircuit, Check, ChevronDown, CircleHelp, Clock3, FileCheck2, FilePlus2, FileText, GraduationCap, Library, PencilRuler, Plus, Search, Settings2, Share2, ShieldCheck, Users, X } from 'lucide-react'
+import { BookOpen, BrainCircuit, Check, ChevronDown, CircleHelp, Clock3, FileCheck2, FileText, GraduationCap, Library, PencilRuler, Plus, Search, Settings2, Share2, ShieldCheck, Users, X } from 'lucide-react'
 import { EducatorShell, sectionHref, workspaceNavigation } from './educator-shell'
-import { StudyDeskArt } from './study-desk-art'
+import { EducatorOverview } from './educator-overview'
 import dynamic from 'next/dynamic'
 import { createPaper, createStudent, deleteStudent, resetStudentPassword, setStudentActive, updateStudent } from './actions'
 import type { SharedResource } from './shared-resources-manager'
@@ -35,7 +35,7 @@ type Paper = { id: string; title: string; subject: string; class_level: number; 
 type Textbook = { id: string; title: string; subject: string; class_level: number; status: string; page_count: number; created_at: string }
 type Student = { id: string; student_id: string; full_name: string; class_level: number; section: string; email: string | null; is_active: boolean; created_at: string }
 type Assessment = { id: string; title: string; paper_id: string; paper_title: string; status: string; starts_at: string | null; ends_at: string | null; access_code_expires_at: string | null; has_access_code: boolean; results_released: boolean; created_at: string; question_pdf_path: string | null; assignment_count: number; assigned_student_ids: string[]; attempts_count: number; paper_class_level: number | null }
-type Props = { email: string; papers: Paper[]; papersCount: number; paperLibrary: Paper[]; paperLibraryCount: number; paperLibraryError: boolean; paperPage: number; paperPageCount: number; paperQuery: string; paperClass: string; paperStatus: string; approvedPapers: { id: string; title: string; class_level: number; status: string }[]; textbooks: Textbook[]; students: Student[]; studentsCount: number; assessmentsCount: number; assessments: Assessment[]; sharedResources: SharedResource[] }
+type Props = { email: string; papers: Paper[]; papersCount: number; paperReviewCount: number; paperLibrary: Paper[]; paperLibraryCount: number; paperLibraryError: boolean; paperPage: number; paperPageCount: number; paperQuery: string; paperClass: string; paperStatus: string; approvedPapers: { id: string; title: string; class_level: number; status: string }[]; textbooks: Textbook[]; students: Student[]; studentsCount: number; assessmentsCount: number; assessments: Assessment[]; sharedResources: SharedResource[] }
 type FormState = { error?: string; success?: boolean }
 
 const initialState: FormState = {}
@@ -78,45 +78,20 @@ function CreatePaperForm({ onClose }: { onClose: () => void }) {
 
 function ArrowIcon() { return <span aria-hidden="true">→</span> }
 
-export function EducatorWorkspace({ community, communityMemberKey, email, papers, papersCount, paperLibrary, paperLibraryCount, paperLibraryError, paperPage, paperPageCount, paperQuery, paperClass, paperStatus, approvedPapers, textbooks, students, studentsCount, assessmentsCount, assessments, sharedResources }: Props & { community: boolean; communityMemberKey: string | null }) {
+export function EducatorWorkspace({ community, communityMemberKey, email, papers, papersCount, paperReviewCount, paperLibrary, paperLibraryCount, paperLibraryError, paperPage, paperPageCount, paperQuery, paperClass, paperStatus, approvedPapers, textbooks, students, studentsCount, assessmentsCount, assessments, sharedResources }: Props & { community: boolean; communityMemberKey: string | null }) {
   const searchParams = useSearchParams()
   const requestedSection = searchParams.get('section')
   const active = workspaceNavigation.find(item => item.label === requestedSection)?.label ?? 'Overview'
   const [modalOpen, setModalOpen] = useState(false)
-  const assessmentsNeedingAttention = assessments.filter(assessment => assessment.status === 'draft' || assessment.status === 'live' || assessment.status === 'scheduled' || (assessment.status === 'closed' && !assessment.results_released)).slice(0, 3)
-  const counts = [
-    { label: 'Question papers', value: papersCount, detail: 'in your workspace', icon: FileText, tone: 'blue' },
-    { label: 'Textbooks', value: textbooks.length, detail: 'in your library', icon: BookOpen, tone: 'green' },
-    { label: 'Students', value: studentsCount, detail: 'across your classes', icon: GraduationCap, tone: 'amber' },
-    { label: 'Assessments', value: assessmentsCount, detail: 'created so far', icon: FileCheck2, tone: 'violet' },
-  ]
 
-  return <><EducatorShell email={email} active={active} community={community}>
+  const assessmentAttentionCount = assessments.filter(assessment => ['draft', 'live', 'scheduled'].includes(assessment.status) || (assessment.status === 'closed' && !assessment.results_released)).length
+  return <><EducatorShell email={email} active={active} community={community} reviewCount={paperReviewCount} attentionCount={assessmentAttentionCount}>
       <div className="page-content">
-        <div className="welcome-row"><div><div className="eyebrow">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: workspaceTimeZone }).toUpperCase()}</div><h1 className="font-serif text-balance">{active === 'Overview' ? 'Educator workspace' : active}</h1><p className="welcome-subtitle">{active === 'Overview' ? 'Manage your papers, class materials and assessments.' : sectionDescription(active)}</p></div>{active === 'Overview' && <button className="primary-button create-button" onClick={() => setModalOpen(true)}><Plus size={17} /> Create a paper</button>}</div>
         {active === 'AI settings' && <>{communityMemberKey && <CommunityReviewSettings key={communityMemberKey} memberKey={communityMemberKey} />}<GeminiKeySettings /></>}
-        {active === 'Overview' ? <>
-          <div className="stat-grid">{counts.map(item => <article className="stat-card" key={item.label}><div className={`stat-icon ${item.tone}`}><item.icon size={18} strokeWidth={1.8} /></div><p>{item.label}</p><div className="stat-bottom"><strong>{item.value}</strong><span>{item.detail}</span></div></article>)}</div>
-          <section className="paper-section"><div className="section-heading"><div><h2>Recent papers</h2><p>Your latest drafts and assessments</p></div><Link className="text-button" href={sectionHref('Question papers')}>View all papers <ArrowIcon /></Link></div>
-            {papers.length ? <div className="paper-table-wrap"><table className="paper-table"><thead><tr><th>Paper</th><th>Class</th><th>Questions</th><th>Status</th><th>Created</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{papers.slice(0, 5).map(paper => <tr key={paper.id}><td><div className="paper-name"><span className="paper-file-icon"><FileText size={16} /></span><div><strong>{paper.title}</strong><small>{paper.subject} · {paper.question_count ? `${paper.total_marks} marks` : 'marks set by question blueprint'}</small></div></div></td><td>Class {paper.class_level}</td><td>{paper.question_count}</td><td><span className={`status-pill status-${paper.status}`}>{paper.status}</span></td><td>{new Date(paper.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: workspaceTimeZone })}</td><td><Link className="text-button table-open-link" href={`/papers/${paper.id}`}>Open <ArrowIcon /></Link></td></tr>)}</tbody></table></div> : <div className="empty-papers"><div className="empty-icon"><FilePlus2 size={19} /></div><div><strong>Your first paper starts here</strong><p>Create a draft, then add chapters and a question blueprint.</p></div><button className="secondary-button" onClick={() => setModalOpen(true)}>Create a draft <ArrowIcon /></button></div>}
-          </section>
-          <section className="paper-section assessment-attention" aria-labelledby="attention-heading">
-            <div className="section-heading"><div><h2 id="attention-heading">Assessments needing attention</h2><p>Pick up the next step for a class.</p></div><Link className="text-button" href={sectionHref('Online assessments')}>All assessments <ArrowIcon /></Link></div>
-            {assessmentsNeedingAttention.length ? <div className="overview-assessment-list">{assessmentsNeedingAttention.map(assessment => {
-              const closed = assessment.status === 'closed'
-              const detail = closed
-                ? assessment.attempts_count ? 'Review submissions and release results when grading is complete.' : 'Waiting for student submissions before results can be released.'
-                : assessment.status === 'draft'
-                  ? 'Finish setup, confirm recipients, then publish when ready.'
-                  : assessment.status === 'scheduled'
-                    ? `Scheduled to open ${assessment.starts_at ? new Date(assessment.starts_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: workspaceTimeZone }) : 'soon'}.`
-                    : 'Monitor student progress and submissions.'
-              return <article className="overview-assessment-row" key={assessment.id}><div className="overview-assessment-copy"><strong>{assessment.title}</strong><span>{assessment.paper_title} · {assessment.assignment_count} assigned · {assessment.attempts_count} attempts</span><p>{detail}</p></div><span className={`status-pill status-${assessment.status}`}>{assessment.status}</span><Link className="text-button" href={closed ? `/assessments/${assessment.id}/results` : assessment.status === 'draft' ? assessmentSectionHref(assessment.id) : `/assessments/${assessment.id}/results`}>{closed ? 'Review results' : assessment.status === 'draft' ? 'Finish setup' : 'Monitor attempts'} <ArrowIcon /></Link></article>
-            })}</div> : <div className="overview-assessment-empty"><strong>No assessment follow-ups right now.</strong><span>New activity will appear here when an assessment needs your attention.</span></div>}
-          </section>
-          <section className="feature-banner"><div className="feature-copy"><p className="studio-kicker">TEXTBOOK LIBRARY</p><h2 className="font-serif text-balance">Start with the source.</h2><p>Upload a chapter, then build a paper around what your class is learning.</p><Link className="feature-button" href={sectionHref('Textbook library')}>Explore your library <ArrowIcon /></Link></div><StudyDeskArt className="educator-desk-art" /></section>
-          <div className="trust-strip"><ShieldCheck size={15} /><span>Questions are always reviewed by an educator before they can be shared with students.</span><span className="trust-divider" /> <span>AI generation is off until your model is configured.</span></div>
-        </> : <SectionContent active={active} papers={papers} paperLibrary={paperLibrary} paperLibraryCount={paperLibraryCount} paperLibraryError={paperLibraryError} paperPage={paperPage} paperPageCount={paperPageCount} paperQuery={paperQuery} paperClass={paperClass} paperStatus={paperStatus} approvedPapers={approvedPapers} textbooks={textbooks} students={students} studentsCount={studentsCount} assessmentsCount={assessmentsCount} assessments={assessments} sharedResources={sharedResources} onCreate={() => setModalOpen(true)} />}
+        {active === 'Overview' ? <EducatorOverview papers={papers} papersCount={papersCount} paperReviewCount={paperReviewCount} textbooks={textbooks} students={students} studentsCount={studentsCount} assessmentsCount={assessmentsCount} assessments={assessments} onCreate={() => setModalOpen(true)} /> : <>
+          <div className="welcome-row"><div><div className="eyebrow">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: workspaceTimeZone }).toUpperCase()}</div><h1 className="font-serif text-balance">{active}</h1><p className="welcome-subtitle">{sectionDescription(active)}</p></div></div>
+          <SectionContent active={active} papers={papers} paperLibrary={paperLibrary} paperLibraryCount={paperLibraryCount} paperLibraryError={paperLibraryError} paperPage={paperPage} paperPageCount={paperPageCount} paperQuery={paperQuery} paperClass={paperClass} paperStatus={paperStatus} approvedPapers={approvedPapers} textbooks={textbooks} students={students} studentsCount={studentsCount} assessmentsCount={assessmentsCount} assessments={assessments} sharedResources={sharedResources} onCreate={() => setModalOpen(true)} />
+        </>}
       </div>
     </EducatorShell>
     {modalOpen && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setModalOpen(false) }}><section className="create-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="modal-header"><div><span className="eyebrow">NEW PAPER DRAFT</span><h2 id="modal-title">Create a paper draft</h2><p>Set the basics. You can refine the blueprint next.</p></div><button className="icon-button" aria-label="Close dialog" onClick={() => setModalOpen(false)}><X size={19} /></button></div><CreatePaperForm onClose={() => setModalOpen(false)} /></section></div>}

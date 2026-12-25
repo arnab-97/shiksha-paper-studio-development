@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   description: 'Your Study Desk for school assessments, class resources, results and creative tools.',
   manifest: '/student/manifest.webmanifest',
   appleWebApp: { capable: true, title: 'Study Desk' },
-  icons: { icon: { url: '/icon.svg', type: 'image/svg+xml' }, apple: '/student/app-icon-192.png' },
+  icons: { icon: [{ url: '/favicon.svg', type: 'image/svg+xml' }, { url: '/favicon-32x32.png', sizes: '32x32', type: 'image/png' }], apple: '/student/app-icon-192.png' },
 }
 
 export const viewport: Viewport = { themeColor: '#161a24' }

@@ -6,7 +6,7 @@ import type { createAdminClient } from '@/lib/supabase/admin'
 
 type Admin = ReturnType<typeof createAdminClient>
 
-export const PORTAL_NOTIFICATION_KINDS = ['storybook_published', 'daily_syllabus_fact', 'missed_exam_alert', 'reward_earned', 'achievement_unlocked', 'level_up'] as const
+export const PORTAL_NOTIFICATION_KINDS = ['storybook_published', 'daily_syllabus_fact', 'missed_exam_alert'] as const
 export type PortalNotificationKind = (typeof PORTAL_NOTIFICATION_KINDS)[number]
 
 export type PortalNotification = {

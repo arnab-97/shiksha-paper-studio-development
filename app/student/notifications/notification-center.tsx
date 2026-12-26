@@ -102,7 +102,6 @@ export function NotificationCenter({ studentId }: { studentId: string }) {
     exams: items.filter(item => item.category === 'exams' && !item.read).length,
     storybooks: items.filter(item => item.category === 'storybooks' && !item.read).length,
     syllabus: items.filter(item => item.category === 'syllabus' && !item.read).length,
-    rewards: items.filter(item => item.category === 'rewards' && !item.read).length,
   }), [items])
 
   return <div className="flex flex-col gap-5">
@@ -111,7 +110,7 @@ export function NotificationCenter({ studentId }: { studentId: string }) {
         <div className="ntf-center-head">
           <div>
             <h2 id="all-notifications-heading" className="text-lg font-semibold">Your notifications</h2>
-            <p className="text-sm text-[color:var(--sp-muted)]">Exam and result releases, published storybooks, daily syllabus facts, missed-exam alerts and reward updates. Items mark themselves as read as you view them, and the bell clears automatically.</p>
+            <p className="text-sm text-[color:var(--sp-muted)]">Exam and result releases, published storybooks, daily syllabus facts and missed-exam alerts. Items mark themselves as read as you view them, and the bell clears automatically.</p>
           </div>
         </div>
         <FilterPills value={filter} onChange={setFilter} counts={counts} />

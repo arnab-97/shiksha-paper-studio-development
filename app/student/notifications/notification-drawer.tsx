@@ -61,7 +61,6 @@ function NotificationDrawer({ onClose }: { onClose: () => void }) {
     exams: items.filter(item => item.category === 'exams' && !item.read).length,
     storybooks: items.filter(item => item.category === 'storybooks' && !item.read).length,
     syllabus: items.filter(item => item.category === 'syllabus' && !item.read).length,
-    rewards: items.filter(item => item.category === 'rewards' && !item.read).length,
   }), [items])
 
   return <div className="ntf-layer">

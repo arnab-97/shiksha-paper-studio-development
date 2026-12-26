@@ -33,10 +33,8 @@ export async function POST(request: Request) {
   try { body = await request.json() } catch { return NextResponse.json({ error: 'Invalid request.' }, { status: 400, headers }) }
   const itemId = body && typeof body === 'object' && typeof (body as { itemId?: unknown }).itemId === 'string' ? (body as { itemId: string }).itemId : ''
   if (!/^[a-z-]{3,40}$/.test(itemId)) return NextResponse.json({ error: 'Choose a reward to redeem.' }, { status: 400, headers })
-  const rawAction = body && typeof body === 'object' ? (body as { action?: unknown }).action : undefined
-  const action = rawAction === 'equip' || rawAction === 'unequip' || rawAction === 'redeem' ? rawAction : undefined
   try {
-    const result = await redeemReward(access.admin, { studentId: access.studentId, ownerId: access.ownerId, itemId, action })
+    const result = await redeemReward(access.admin, { studentId: access.studentId, ownerId: access.ownerId, itemId })
     return NextResponse.json(result, { headers })
   } catch (error) {
     if (error instanceof RewardError) return NextResponse.json({ error: error.message }, { status: error.status, headers })

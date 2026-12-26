@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { BookOpen, ChartNoAxesColumnIncreasing, FolderOpen, Keyboard, LogOut, MessagesSquare, NotebookPen } from 'lucide-react'
+import { BookOpen, ChartNoAxesColumnIncreasing, FolderOpen, Keyboard, LogOut, MessagesSquare, NotebookPen, Trophy } from 'lucide-react'
 import { PortalNotificationBell } from './notifications/notification-drawer'
 import { ShikshaLogo } from '@/components/shiksha-logo'
 import { StudentPortalAvatar } from './profile/profile-reward-preview'
@@ -7,10 +7,8 @@ import { isChristmasSeason } from './christmas-season'
 import { StudentCursor } from './student-cursor'
 import { StudentMoreNav } from './student-more-nav'
 import { getStudentSession } from '@/lib/student-session'
+import { validStudyTheme } from '@/lib/student-cosmetics'
 import { createAdminClient } from '@/lib/supabase/admin'
-
-const FRAME_IDS = new Set(['frame-slate', 'frame-forest', 'frame-marigold', 'frame-gold'])
-const STUDY_THEME_IDS = new Set(['theme-slate', 'theme-forest', 'theme-marigold'])
 
 const PORTAL_GROUPS = [
   { label: 'Study', links: [
@@ -18,6 +16,9 @@ const PORTAL_GROUPS = [
     { id: 'resources', label: 'Resources', compact: 'Resources', href: '/student/resources', icon: FolderOpen },
     { id: 'results', label: 'Results', compact: 'Results', href: '/student/results', icon: ChartNoAxesColumnIncreasing },
     { id: 'community', label: 'Study Circle', compact: 'Study Circle', href: '/student/community', icon: MessagesSquare },
+  ] },
+  { label: 'Class', links: [
+    { id: 'classmates', label: 'Classmates Leaderboard', href: '/student/classmates', icon: Trophy },
   ] },
   { label: 'Create', links: [
     { id: 'storybooks', label: 'Storybook Studio', href: '/student/storybooks', icon: BookOpen },
@@ -45,13 +46,13 @@ function PortalGroupLinks({ group, current }: { group: PortalGroup; current: Por
 
 export async function StudentPortalHeader({ studentName, current, avatarUpdatedAt, equippedFrame: initialFrame, equippedTheme: initialTheme }: { studentName: string; current: PortalSection; avatarUpdatedAt?: string | null; equippedFrame?: string | null; equippedTheme?: string | null }) {
   let equippedFrame = initialFrame ?? 'frame-slate'
-  let equippedTheme = initialTheme && STUDY_THEME_IDS.has(initialTheme) ? initialTheme : 'theme-slate'
-  if (!initialFrame || !STUDY_THEME_IDS.has(initialTheme ?? '')) {
+  let equippedTheme = validStudyTheme(initialTheme)
+  if (!initialFrame || !initialTheme) {
     const session = await getStudentSession()
     if (session) {
       const { data } = await createAdminClient().from('student_progress').select('equipped_frame, equipped_theme').eq('student_id', session.studentId).maybeSingle()
-      if (data?.equipped_frame && FRAME_IDS.has(data.equipped_frame)) equippedFrame = data.equipped_frame
-      if (data?.equipped_theme && STUDY_THEME_IDS.has(data.equipped_theme)) equippedTheme = data.equipped_theme
+      if (!initialFrame && data?.equipped_frame) equippedFrame = data.equipped_frame
+      if (!initialTheme) equippedTheme = validStudyTheme(data?.equipped_theme)
     }
   }
   const [study, ...tools] = PORTAL_GROUPS
@@ -65,9 +66,6 @@ export async function StudentPortalHeader({ studentName, current, avatarUpdatedA
             <span className="field-brand-lockup"><ShikshaLogo variant="full" size={32} /><small>Student portal</small></span>
           </Link>
         </div>
-        <nav aria-label="Student portal" className="field-desktop-nav">
-          {PORTAL_GROUPS.map(group => <PortalGroupLinks key={group.label} group={group} current={current} />)}
-        </nav>
         <div className="field-account">
           <div className="field-account-actions">
             <PortalNotificationBell current={current === 'notifications'} />
@@ -80,6 +78,9 @@ export async function StudentPortalHeader({ studentName, current, avatarUpdatedA
             <button className="field-signout" type="submit"><LogOut size={17} aria-hidden="true" /> Sign out</button>
           </form>
         </div>
+        <nav aria-label="Student portal" className="field-desktop-nav">
+          {PORTAL_GROUPS.map(group => <PortalGroupLinks key={group.label} group={group} current={current} />)}
+        </nav>
         <nav aria-label="Student portal" className="field-bottom-nav">
           {study.links.map(({ id, compact, href, icon: Icon }) => <Link key={id} href={href} className="field-bottom-link" aria-current={id === current ? 'page' : undefined}>
             <Icon size={19} aria-hidden="true" /><span>{compact}</span>

@@ -199,7 +199,7 @@ function RewardCard({
   </li>
 }
 
-export function RewardsShelf({ initial, studentName, avatarUpdatedAt }: { initial: RewardsProfileData; studentName: string; avatarUpdatedAt: string | null }) {
+export function RewardsShelf({ initial, studentName, avatarUpdatedAt, view = 'shop' }: { initial: RewardsProfileData; studentName: string; avatarUpdatedAt: string | null; view?: 'badges' | 'shop' }) {
   const [profile, setProfile] = useState(initial)
   const [busy, setBusy] = useState<string | null>(null)
   const [message, setMessage] = useState('')
@@ -239,13 +239,19 @@ export function RewardsShelf({ initial, studentName, avatarUpdatedAt }: { initia
     return equippedId.theme === item.id
   }
 
+  if (view === 'badges') return <section className="profile-card rewards-card rewards-badge-panel" data-theme={selection.theme} aria-label="Badge shelf">
+    <div className="rewards-body"><BadgeShelf badges={profile.badges} /></div>
+    {message && <p className="rewards-message" role="status">{message}</p>}
+    {error && <p className="form-error" role="alert">{error}</p>}
+  </section>
+
   return <section className="profile-card rewards-card" aria-labelledby="rewards-heading" data-theme={selection.theme}>
     <div className="rewards-body">
       <header className="rewards-head">
         <div>
           <p className="studio-kicker"><Sparkles size={16} aria-hidden="true" /> STUDY REWARDS</p>
-          <h2 id="rewards-heading">Check-ins, streaks &amp; badges</h2>
-          <p>Check in on Study Desk every day and finish Daily Sprints to earn XP, stars and badges. Spend stars on profile frames, banners and study themes.</p>
+          <h2 id="rewards-heading">A little something earned</h2>
+          <p>Spend your stars on profile frames, illustrated banners, and a study theme that feels like yours.</p>
         </div>
         <div className="rewards-level" aria-label={`Level ${profile.level}, ${profile.levelXp} of 100 XP toward the next level`}>
           <span>Level</span>
@@ -274,8 +280,6 @@ export function RewardsShelf({ initial, studentName, avatarUpdatedAt }: { initia
           {previewTheme && <div className="reward-preview-theme" key={selection.theme}><RewardArtwork item={previewTheme} studentName={studentName} avatarUpdatedAt={avatarUpdatedAt} /></div>}
         </div>
       </section>
-
-      <BadgeShelf badges={profile.badges} />
 
       <div className="rewards-catalog">
         {GROUPS.map(group => <section key={group.category} className="reward-group" data-category={group.category} aria-labelledby={`reward-group-${group.category}`}>

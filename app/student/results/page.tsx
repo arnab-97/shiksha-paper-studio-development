@@ -6,6 +6,7 @@ import { resultAnalysisSchema, type ResultAnalysis } from '@/lib/result-analysis
 import { PRACTICE_SET_FIELDS, practiceSetForStudent, type StudentPracticeSet } from '@/lib/student-practice'
 import { StudentPortalHeader } from '../student-portal-header'
 import { StudentResultCard } from './student-result-card'
+import { StudentResultsOverview } from './student-results-overview'
 
 export const metadata = { title: 'My results | shiksha.studio', description: 'Download released assessment reports and review teacher feedback and practice.' }
 
@@ -62,8 +63,11 @@ export default async function StudentResultsPage() {
           <p className="portal-lede">See your marks, read teacher feedback, and find out what to practise next.</p>
         </div>
       </section>
-      {released.length ? <section className="result-reports" aria-labelledby="released-results">
-        <div className="results-list-heading"><h2 id="released-results">Released results</h2><span>{released.length} {released.length === 1 ? 'report' : 'reports'}</span></div>
+      {released.length ? <StudentResultsOverview reports={released.map(attempt => {
+        const assessment = assessmentById.get(attempt.assessment_id)!
+        const paper = paperById.get(assessment.paper_id)
+        return { subject: paper?.subject ?? null, submittedAt: attempt.submitted_at, score: Number(attempt.score), totalMarks: paper?.total_marks ?? null }
+      })}>
         {released.map(attempt => {
           const assessment = assessmentById.get(attempt.assessment_id)!
           const paper = paperById.get(assessment.paper_id)
@@ -83,7 +87,7 @@ export default async function StudentResultsPage() {
             setsUsed={usageError ? null : usageByAttempt.get(attempt.id) ?? 0}
           />
         })}
-      </section> : (
+      </StudentResultsOverview> : (
         <div className="portal-empty">
           <span className="portal-card-icon" aria-hidden="true"><FileCheck2 size={18} /></span>
           <h2>No results released yet</h2>

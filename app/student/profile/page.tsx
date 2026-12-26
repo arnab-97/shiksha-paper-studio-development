@@ -9,6 +9,7 @@ import { StudentPortalHeader } from '../student-portal-header'
 import { AvatarCreator } from './avatar-creator'
 import { RewardsShelf } from './rewards-shelf'
 import { ProfileRewardPreviewProvider, StudentProfileSummary } from './profile-reward-preview'
+import { ProfileTabs } from './profile-tabs'
 import { StudentRewardCelebration } from '../reward-celebration'
 
 export const metadata = {
@@ -29,6 +30,19 @@ export default async function StudentProfilePage() {
   const ownerId = account.data?.owner_id as string | undefined
   const rewards = ownerId ? await getRewardsProfile(admin, student.id, ownerId).catch(() => null) : null
   const initial = rewards?.equipped ?? { frame: 'frame-slate', banner: 'banner-none', theme: 'theme-slate' }
+  const rewardsData = rewards ? {
+    xp: rewards.xp, stars: rewards.stars, level: rewards.level, levelXp: rewards.levelXp,
+    currentStreak: rewards.currentStreak, longestStreak: rewards.longestStreak, checkedInToday: rewards.checkedInToday,
+    equipped: rewards.equipped, owned: rewards.owned, badges: rewards.badges, catalog: rewards.catalog, nextUnlock: rewards.nextUnlock,
+  } : null
+  const earnedBadgeCount = rewardsData?.badges.filter(badge => badge.earnedAt).length ?? 0
+  const badgeCount = `${earnedBadgeCount}/${rewardsData?.badges.length ?? 0}`
+  const avatarPanel = <section id="avatar-settings" tabIndex={-1} aria-label="Avatar settings">
+    <AvatarCreator studentName={student.full_name} initialGender={gender} avatarUpdatedAt={avatarUpdatedAt} imagesRemaining={usage.error ? null : Math.max(0, DAILY_IMAGE_LIMIT - imagesUsed)} imageLimit={DAILY_IMAGE_LIMIT} christmas={isChristmasSeason(new Date())} />
+  </section>
+  const rewardsUnavailable = <section className="profile-card profile-rewards-unavailable"><h2>Rewards are temporarily unavailable</h2><p>Your avatar studio is ready. Please return to rewards in a little while.</p></section>
+  const badgesPanel = rewardsData ? <RewardsShelf initial={rewardsData} studentName={student.full_name} avatarUpdatedAt={avatarUpdatedAt} view="badges" /> : rewardsUnavailable
+  const shopPanel = rewardsData ? <RewardsShelf initial={rewardsData} studentName={student.full_name} avatarUpdatedAt={avatarUpdatedAt} view="shop" /> : rewardsUnavailable
 
   return <ProfileRewardPreviewProvider initial={initial}>
     <div className="portal-page profile-page">
@@ -40,31 +54,20 @@ export default async function StudentProfilePage() {
           <h1 className="font-serif text-balance">My <em>profile.</em></h1>
           <p>Your profile picture appears across your student pages. Create an illustrated avatar or upload a picture you already love.</p>
         </header>
-        <section className="profile-card" aria-labelledby="profile-card-title">
+        <section className="profile-card profile-summary-card" aria-labelledby="profile-card-title">
           <StudentProfileSummary
             name={student.full_name}
             classLabel={`Class ${student.class_level} · Section ${student.section}`}
             studentId={student.student_id}
             avatarUpdatedAt={avatarUpdatedAt}
             earnedBadges={rewards?.badges ?? []}
+            level={rewards?.level ?? 1}
+            levelXp={rewards?.levelXp ?? 0}
+            xp={rewards?.xp ?? 0}
+            stars={rewards?.stars ?? 0}
           />
-          <div className="profile-divider" />
-          <section id="avatar-settings" tabIndex={-1} aria-label="Avatar settings">
-            <AvatarCreator
-              studentName={student.full_name}
-              initialGender={gender}
-              avatarUpdatedAt={avatarUpdatedAt}
-              imagesRemaining={usage.error ? null : Math.max(0, DAILY_IMAGE_LIMIT - imagesUsed)}
-              imageLimit={DAILY_IMAGE_LIMIT}
-              christmas={isChristmasSeason(new Date())}
-            />
-          </section>
         </section>
-        {rewards && <RewardsShelf initial={{
-          xp: rewards.xp, stars: rewards.stars, level: rewards.level, levelXp: rewards.levelXp,
-          currentStreak: rewards.currentStreak, longestStreak: rewards.longestStreak, checkedInToday: rewards.checkedInToday,
-          equipped: rewards.equipped, owned: rewards.owned, badges: rewards.badges, catalog: rewards.catalog, nextUnlock: rewards.nextUnlock,
-        }} studentName={student.full_name} avatarUpdatedAt={avatarUpdatedAt} />}
+        <ProfileTabs badgeCount={badgeCount} avatar={avatarPanel} badges={badgesPanel} rewards={shopPanel} />
         <StudentRewardCelebration />
       </main>
     </div>

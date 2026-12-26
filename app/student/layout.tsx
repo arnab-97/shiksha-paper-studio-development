@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   icons: { icon: [{ url: '/favicon.svg', type: 'image/svg+xml' }], apple: '/student/app-icon-192.png' },
 }
 
-export const viewport: Viewport = { themeColor: '#161a24' }
+export const viewport: Viewport = { colorScheme: 'dark', themeColor: '#0e131f' }
 
 export default function StudentLayout({ children }: { children: ReactNode }) {
   return <StudentAppProvider><div className="student-surface font-sans">{children}</div></StudentAppProvider>

@@ -61,8 +61,8 @@ export function SprintRunner({ view }: { view: SprintView }) {
       const earned = (payload.rewards as SprintRewardSummary) ?? null
       setRewards(earned)
       if (!payload.alreadySubmitted && earned) celebrateStudentReward({
-        title: earned.newBadges.length ? 'Badge earned' : earned.levelUp ? 'Level up' : 'Daily Sprint complete',
-        detail: [...earned.newBadges.map(badge => badge.name), `+${earned.xpAwarded} XP`, `+${earned.starsAwarded} stars`].join(' · '),
+        title: earned.newBadges.length ? 'Badge earned' : earned.levelUp ? `Level ${earned.level ?? ''} unlocked`.trim() : 'Daily Sprint complete',
+        detail: [...earned.newBadges.map(badge => badge.name), ...(earned.levelUp && earned.level ? [`Level ${earned.level}`] : []), `+${earned.xpAwarded} XP`, `+${earned.starsAwarded} stars`].join(' · '),
       })
       setConfirming(false)
       router.refresh()

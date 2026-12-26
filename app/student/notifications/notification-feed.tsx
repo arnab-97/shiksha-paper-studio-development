@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, BookOpen, BookOpenCheck, ChartNoAxesColumnIncreasing, MessagesSquare, Sparkles } from 'lucide-react'
+import { AlertTriangle, BookOpen, BookOpenCheck, ChartNoAxesColumnIncreasing, Gift, MessagesSquare, Sparkles } from 'lucide-react'
 import useSWR from 'swr'
 
 export type InboxNotice = { id: string; kind: 'exam' | 'result'; title: string; created_at: string; read_at: string | null }
-export type PortalNotice = { id: string; kind: 'storybook_published' | 'daily_syllabus_fact' | 'missed_exam_alert'; title: string; body: string; link_href: string | null; metadata: Record<string, unknown>; read_at: string | null; created_at: string }
+export type PortalNotice = { id: string; kind: 'storybook_published' | 'daily_syllabus_fact' | 'missed_exam_alert' | 'reward_earned' | 'achievement_unlocked' | 'level_up'; title: string; body: string; link_href: string | null; metadata: Record<string, unknown>; read_at: string | null; created_at: string }
 export type CommunityNotice = { id: string; thread_id?: string; title: string; created_at: string; read_at: string | null }
 export type DailyFact = { id: string | null; subject: string; fact: string; source: string; date: string }
 
@@ -25,8 +25,8 @@ export type InboxData = {
 }
 
 export type FeedSource = 'release' | 'portal' | 'community'
-export type FeedCategoryKey = 'exams' | 'storybooks' | 'syllabus' | 'community'
-export type FeedFilter = 'all' | 'exams' | 'storybooks' | 'syllabus'
+export type FeedCategoryKey = 'exams' | 'storybooks' | 'syllabus' | 'rewards' | 'community'
+export type FeedFilter = 'all' | 'exams' | 'storybooks' | 'syllabus' | 'rewards'
 export type FeedItem = { key: string; source: FeedSource; id: string; category: FeedCategoryKey; kind: string; label: string; title: string; body: string; href: string; createdAt: string; read: boolean }
 
 export const FEED_FILTERS: { id: FeedFilter; label: string }[] = [
@@ -34,6 +34,7 @@ export const FEED_FILTERS: { id: FeedFilter; label: string }[] = [
   { id: 'exams', label: 'Exams' },
   { id: 'storybooks', label: 'Storybooks' },
   { id: 'syllabus', label: 'Syllabus Facts' },
+  { id: 'rewards', label: 'Rewards' },
 ]
 
 export const inboxEndpoint = '/api/student/notifications'
@@ -69,6 +70,10 @@ export function buildFeed(inbox: InboxData | undefined): FeedItem[] {
       const subject = typeof notice.metadata?.subject === 'string' ? notice.metadata.subject : 'Syllabus'
       if (notice.kind === 'storybook_published') return { key: `portal:${notice.id}`, source: 'portal' as const, id: notice.id, category: 'storybooks' as const, kind: notice.kind, label: 'Storybook published', title: notice.title, body: notice.body, href: notice.link_href || '/student/storybooks', createdAt: notice.created_at, read: Boolean(notice.read_at) }
       if (notice.kind === 'daily_syllabus_fact') return { key: `portal:${notice.id}`, source: 'portal' as const, id: notice.id, category: 'syllabus' as const, kind: notice.kind, label: `Daily fact · ${subject}`, title: notice.title, body: notice.body, href: notice.link_href || '/student/assessments#daily-fact', createdAt: notice.created_at, read: Boolean(notice.read_at) }
+      if (notice.kind === 'reward_earned' || notice.kind === 'achievement_unlocked' || notice.kind === 'level_up') {
+        const label = notice.kind === 'reward_earned' ? 'Reward earned' : notice.kind === 'achievement_unlocked' ? 'Achievement unlocked' : 'Level up'
+        return { key: `portal:${notice.id}`, source: 'portal' as const, id: notice.id, category: 'rewards' as const, kind: notice.kind, label, title: notice.title, body: notice.body, href: notice.link_href || '/student/profile', createdAt: notice.created_at, read: Boolean(notice.read_at) }
+      }
       return { key: `portal:${notice.id}`, source: 'portal' as const, id: notice.id, category: 'exams' as const, kind: notice.kind, label: 'Missed exam', title: notice.title, body: notice.body, href: notice.link_href || '/student/assessments', createdAt: notice.created_at, read: Boolean(notice.read_at) }
     }),
     ...(inbox.communityNotices ?? []).map(notice => ({
@@ -94,6 +99,7 @@ const timeFormat = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'sh
 function FeedIcon({ category }: { category: FeedCategoryKey }) {
   if (category === 'storybooks') return <BookOpen size={18} aria-hidden="true" />
   if (category === 'syllabus') return <Sparkles size={18} aria-hidden="true" />
+  if (category === 'rewards') return <Gift size={18} aria-hidden="true" />
   if (category === 'community') return <MessagesSquare size={18} aria-hidden="true" />
   return <BookOpenCheck size={18} aria-hidden="true" />
 }

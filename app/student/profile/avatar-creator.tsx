@@ -3,9 +3,11 @@
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { Download, Paintbrush2, Snowflake, Trash2, Upload, WandSparkles } from 'lucide-react'
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react'
 import { avatarGenderChoices, isAvatarGender, type AvatarGender } from '@/lib/student-avatar-options'
 import { ManualAvatarCreator } from './manual-avatar-creator'
+import { BannerScene, ProfileFrameAvatar } from './profile-artwork'
+import { useProfileRewardPreview } from './profile-reward-preview'
 
 const styles = [
   { value: 'storybook', label: 'Storybook ink', note: 'Hand-drawn lines, soft colour' },
@@ -27,6 +29,7 @@ type AvatarCreatorProps = {
 
 export function AvatarCreator({ studentName, initialGender, avatarUpdatedAt, imagesRemaining, imageLimit, christmas }: AvatarCreatorProps) {
   const router = useRouter()
+  const { selection } = useProfileRewardPreview()
   const [gender, setGender] = useState<AvatarGender>(initialGender ?? 'unspecified')
   const [savedGender, setSavedGender] = useState(initialGender)
   const [savingGender, setSavingGender] = useState(false)
@@ -54,6 +57,13 @@ export function AvatarCreator({ studentName, initialGender, avatarUpdatedAt, ima
   const [uploadingImage, setUploadingImage] = useState(false)
   const [uploadError, setUploadError] = useState('')
   const [uploadStatus, setUploadStatus] = useState('')
+  const [uploadPreview, setUploadPreview] = useState<string | null>(null)
+  const [draggingFile, setDraggingFile] = useState(false)
+
+  useEffect(() => {
+    if (!uploadPreview) return
+    return () => URL.revokeObjectURL(uploadPreview)
+  }, [uploadPreview])
 
   async function saveGender(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -88,14 +98,9 @@ export function AvatarCreator({ studentName, initialGender, avatarUpdatedAt, ima
     router.refresh()
   }
 
-  async function uploadProfileImage(event: ChangeEvent<HTMLInputElement>) {
-    const input = event.currentTarget
-    const file = input.files?.[0]
-    if (!file) return
-    input.value = ''
+  async function uploadFile(file: File) {
     setUploadError('')
     setUploadStatus('')
-
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
       setUploadError('Choose a PNG, JPG, or WebP image.')
       return
@@ -105,6 +110,7 @@ export function AvatarCreator({ studentName, initialGender, avatarUpdatedAt, ima
       return
     }
 
+    setUploadPreview(URL.createObjectURL(file))
     setUploadingImage(true)
     try {
       const response = await fetch('/api/student/avatar/upload', {
@@ -122,6 +128,20 @@ export function AvatarCreator({ studentName, initialGender, avatarUpdatedAt, ima
     } finally {
       setUploadingImage(false)
     }
+  }
+
+  function uploadProfileImage(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget
+    const file = input.files?.[0]
+    input.value = ''
+    if (file) void uploadFile(file)
+  }
+
+  function handleImageDrop(event: DragEvent<HTMLLabelElement>) {
+    event.preventDefault()
+    setDraggingFile(false)
+    const file = event.dataTransfer.files[0]
+    if (file) void uploadFile(file)
   }
 
   async function deleteAvatar() {
@@ -177,6 +197,16 @@ export function AvatarCreator({ studentName, initialGender, avatarUpdatedAt, ima
 
   return (
     <div className="avatar-builder">
+      <aside className="avatar-studio-preview" data-theme={selection.theme} aria-label="Live profile preview">
+        <div className="avatar-studio-preview-banner" aria-hidden="true" key={selection.banner}><BannerScene id={selection.banner} featured /></div>
+        <div className="avatar-studio-preview-content">
+          <ProfileFrameAvatar frame={selection.frame} name={studentName} avatarUpdatedAt={avatarVersion} compact />
+          <p className="avatar-studio-preview-kicker">Live preview</p>
+          <strong>{studentName}</strong>
+          <span className="avatar-studio-preview-theme">{selection.theme === 'theme-forest' ? 'Deep Forest' : selection.theme === 'theme-marigold' ? 'Marigold' : 'Slate'} theme</span>
+        </div>
+      </aside>
+      <div className="avatar-studio-content">
       <div className="avatar-builder-heading">
         <div>
           <p className="studio-kicker">PROFILE PLAYGROUND</p>
@@ -212,24 +242,26 @@ export function AvatarCreator({ studentName, initialGender, avatarUpdatedAt, ima
               </div>
             </div>
           )}
-          <div className="avatar-upload-panel">
-            <div className="avatar-upload-copy">
-              <strong>Use your own picture</strong>
-              <p id="profile-picture-help">Choose a PNG, JPG, or WebP image up to 5 MB. Saving replaces your current picture.</p>
-            </div>
-            <label className="portal-button portal-button-secondary avatar-upload-label">
-              <Upload size={16} aria-hidden="true" /> {uploadingImage ? 'Uploading…' : 'Upload picture'}
-              <input
-                className="sr-only"
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                aria-label="Choose a profile picture"
-                aria-describedby="profile-picture-help"
-                onChange={uploadProfileImage}
-                disabled={uploadingImage}
-              />
-            </label>
-          </div>
+          <label
+            className="avatar-dropzone"
+            data-dragging={draggingFile}
+            data-uploading={uploadingImage}
+            aria-busy={uploadingImage}
+            onDragEnter={event => { event.preventDefault(); setDraggingFile(true) }}
+            onDragOver={event => { event.preventDefault(); setDraggingFile(true) }}
+            onDragLeave={() => setDraggingFile(false)}
+            onDrop={handleImageDrop}
+          >
+            <span className="avatar-drop-preview">
+              {uploadPreview ? <Image unoptimized src={uploadPreview} alt="Selected profile picture preview" width={64} height={64} /> : <Upload size={22} aria-hidden="true" />}
+            </span>
+            <span className="avatar-drop-copy">
+              <strong>{uploadingImage ? 'Saving your picture…' : draggingFile ? 'Drop it here' : 'Drop a picture or browse'}</strong>
+              <span id="profile-picture-help">PNG, JPG, or WebP · up to 5 MB. Saving replaces your current picture.</span>
+            </span>
+            <span className="portal-button portal-button-secondary avatar-drop-browse">{uploadingImage ? 'Uploading…' : 'Choose picture'}</span>
+            <input className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose a profile picture" aria-describedby="profile-picture-help" onChange={uploadProfileImage} disabled={uploadingImage} />
+          </label>
           {uploadError && <p className="character-error" role="alert">{uploadError}</p>}
           {uploadStatus && <p className="character-help" role="status">{uploadStatus}</p>}
           {deleteError && <p className="character-error" role="alert">{deleteError}</p>}
@@ -323,6 +355,7 @@ export function AvatarCreator({ studentName, initialGender, avatarUpdatedAt, ima
           </fieldset>
           <p id="avatar-privacy-note" className="character-help">Cloudflare Workers AI receives your idea and avatar gender preference to create the picture. Your image is stored privately for your profile. Don&apos;t include your full name, school, contact details, or anything private.</p>
           <label className="character-consent"><input type="checkbox" checked={consented} onChange={event => setConsented(event.target.checked)} required disabled={!canGenerate} /><span>I understand and want to use AI for this avatar.</span></label>
+          {busy && <p className="avatar-generating" role="status"><WandSparkles size={17} aria-hidden="true" /> Ink is finding its shape. Your picture will appear here when it&apos;s ready.</p>}
           <button className="portal-button" type="submit" disabled={!canGenerate || !consented || description.trim().length < 3}>
             <WandSparkles size={17} aria-hidden="true" /> {busy ? 'Creating your avatar…' : 'Create my avatar'}
           </button>
@@ -332,6 +365,7 @@ export function AvatarCreator({ studentName, initialGender, avatarUpdatedAt, ima
           {status && <p className="character-help" role="status">{status}</p>}
         </form>
       )}
+      </div>
     </div>
   )
 }

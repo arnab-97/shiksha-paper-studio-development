@@ -26,67 +26,74 @@ function ResultDisclosure({ label, icon: Icon, children, initiallyOpen }: {
   children: ReactNode
   initiallyOpen?: boolean
 }) {
-  return (
-    <details className="result-disclosure" open={initiallyOpen || undefined}>
-      <summary>
-        <Icon size={18} aria-hidden="true" />
-        <span>{label}</span>
-        <ChevronDown className="result-disclosure-chevron" size={18} aria-hidden="true" />
-      </summary>
-      <div className="result-disclosure-body">{children}</div>
-    </details>
-  )
+  return <details className="result-disclosure" open={initiallyOpen || undefined}>
+    <summary><Icon size={18} aria-hidden="true" /><span>{label}</span><ChevronDown className="result-disclosure-chevron" size={18} aria-hidden="true" /></summary>
+    <div className="result-disclosure-body">{children}</div>
+  </details>
+}
+
+function ScoreRing({ percent, subject }: { percent: number | null; subject: string | null }) {
+  if (percent === null) return <span className="result-score-unavailable">Score recorded</span>
+  const mastery = percent >= 80 ? 'high' : percent >= 40 ? 'developing' : 'needs-work'
+  return <span className="result-score-ring" data-mastery={mastery} role="img" aria-label={`${subject ?? 'Assessment'} score: ${percent}%`}>
+    <svg viewBox="0 0 44 44" aria-hidden="true">
+      <circle className="result-score-ring-track" cx="22" cy="22" r="17" pathLength="100" />
+      <circle className="result-score-ring-value" cx="22" cy="22" r="17" pathLength="100" style={{ strokeDasharray: `${percent} 100` }} />
+    </svg>
+    <strong>{percent}%</strong>
+  </span>
 }
 
 export function StudentResultCard({ attemptId, title, subject, submittedAt, score, totalMarks, insight, questions, practice, setsUsed }: Props) {
   const date = submittedAt ? new Date(submittedAt).toLocaleDateString('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' }) : null
-  const percent = totalMarks && totalMarks > 0 ? Math.round(score * 100 / totalMarks) : null
+  const percent = totalMarks && totalMarks > 0 ? Math.max(0, Math.min(100, Math.round(score * 100 / totalMarks))) : null
   const hasMistakes = questions.some(question => Number(question.marks) > Number(question.response?.awarded_marks ?? 0))
   const hasPractice = Boolean(insight && (hasMistakes || practice))
   const practiceInProgress = Boolean(practice && !practice.completedAt)
 
-  return (
-    <article className="result-report" aria-labelledby={`result-${attemptId}`}>
-      <header className="result-report-header">
-        <div className="result-report-identity">
-          <span className="portal-card-icon"><FileCheck2 size={20} aria-hidden="true" /></span>
-          <div className="result-report-title">
-            <h3 id={`result-${attemptId}`} className="text-balance">{title}</h3>
-            <p>{[subject, date && `Submitted ${date}`].filter(Boolean).join(' · ') || 'Released assessment'}</p>
+  return <article className="result-report" aria-labelledby={`result-${attemptId}`}>
+    <header className="result-report-header">
+      <details className="result-report-disclosure">
+        <summary className="result-report-summary">
+          <span className="portal-card-icon" aria-hidden="true"><FileCheck2 size={20} /></span>
+          <span className="result-report-title">
+            <span className="result-report-subject">{subject ?? 'Assessment'}</span>
+            <h3 id={`result-${attemptId}`} className="result-report-name">{title}</h3>
+            <span className="result-report-date">{date ? `Submitted ${date}` : 'Released assessment'}</span>
             <span className="result-report-status">{insight ? 'Teacher reviewed' : 'Marks released'}</span>
-          </div>
+          </span>
+          <ScoreRing percent={percent} subject={subject} />
+          <span className="result-report-expand">Review report <ChevronDown size={17} aria-hidden="true" /></span>
+        </summary>
+        <div className="result-report-body">
+          <section className="result-report-score" aria-label="Assessment score">
+            <div className="result-report-marks"><span>Marks awarded</span><strong>{score}{totalMarks !== null && <small> / {totalMarks}</small>}</strong></div>
+            {percent !== null && <div className="result-report-percentage"><div><span>Overall score</span><strong>{percent}%</strong></div><progress aria-label="Overall score" value={percent} max={100} /></div>}
+          </section>
+          {(questions.length > 0 || insight || hasPractice) && <div className="result-report-sections">
+            {questions.length > 0 && <ResultDisclosure label="Question-by-question marks" icon={ClipboardList}>
+              <ol className="result-question-list">{questions.map((question, index) => <li key={question.id}>
+                <details className="result-question">
+                  <summary className="result-question-top">
+                    <h4>Question {index + 1}</h4>
+                    <span className="result-question-score">{question.response?.awarded_marks ?? '—'} / {question.marks}</span>
+                    <ChevronDown className="result-question-chevron" size={16} aria-hidden="true" />
+                  </summary>
+                  <div className="result-question-body">
+                    <p className="result-question-copy"><QuestionText text={formatReportQuestion(question.question_text)} /></p>
+                    {question.response?.feedback && <p className="result-question-feedback"><strong>Feedback: </strong><QuestionText text={question.response.feedback} /></p>}
+                  </div>
+                </details>
+              </li>)}</ol>
+            </ResultDisclosure>}
+            {insight && <ResultDisclosure label="Teacher feedback" icon={BookOpenCheck}><StudentResultInsights analysis={insight.analysis} teacherNote={insight.teacherNote} /></ResultDisclosure>}
+            {hasPractice && <ResultDisclosure label={practiceInProgress ? 'Practice in progress' : 'Targeted practice'} icon={PencilLine} initiallyOpen={practiceInProgress}>
+              <PracticeSetPanel attemptId={attemptId} initialSet={practice} initialSetsUsed={setsUsed} canGenerate={hasMistakes} />
+            </ResultDisclosure>}
+          </div>}
         </div>
-        <a className="portal-button portal-button-secondary result-report-download" href={`/api/student/results/${attemptId}/pdf`} download aria-label={`Download PDF report for ${title}`}><Download size={17} aria-hidden="true" /> Download PDF</a>
-      </header>
-
-      <section className="result-report-score" aria-label="Assessment score">
-        <div className="result-report-marks">
-          <span>Marks awarded</span>
-          <strong>{score}{totalMarks !== null && <small> / {totalMarks}</small>}</strong>
-        </div>
-        {percent !== null && <div className="result-report-percentage"><div><span>Overall score</span><strong>{percent}%</strong></div><progress aria-label="Overall score" value={Math.min(100, Math.max(0, percent))} max={100} /></div>}
-      </section>
-
-      {(questions.length > 0 || insight || hasPractice) && (
-        <div className="result-report-sections">
-          {questions.length > 0 && <ResultDisclosure label="Question-by-question marks" icon={ClipboardList}>
-            <ol className="result-question-list">{questions.map((question, index) => <li key={question.id}>
-              <header className="result-question-top">
-                <h4>Question {index + 1}</h4>
-                <span className="result-question-score">{question.response?.awarded_marks ?? '—'} / {question.marks} {Number(question.marks) === 1 ? 'mark' : 'marks'}</span>
-              </header>
-              <p className="result-question-copy"><QuestionText text={formatReportQuestion(question.question_text)} /></p>
-              {question.response?.feedback && <p className="result-question-feedback"><strong>Feedback: </strong><QuestionText text={question.response.feedback} /></p>}
-            </li>)}</ol>
-          </ResultDisclosure>}
-          {insight && <ResultDisclosure label="Teacher feedback" icon={BookOpenCheck}>
-            <StudentResultInsights analysis={insight.analysis} teacherNote={insight.teacherNote} />
-          </ResultDisclosure>}
-          {hasPractice && <ResultDisclosure label={practiceInProgress ? 'Practice in progress' : 'Targeted practice'} icon={PencilLine} initiallyOpen={practiceInProgress}>
-            <PracticeSetPanel attemptId={attemptId} initialSet={practice} initialSetsUsed={setsUsed} canGenerate={hasMistakes} />
-          </ResultDisclosure>}
-        </div>
-      )}
-    </article>
-  )
+      </details>
+      <a className="portal-button portal-button-secondary result-report-download" href={`/api/student/results/${attemptId}/pdf`} download aria-label={`Download PDF report for ${title}`}><Download size={17} aria-hidden="true" /> Download PDF</a>
+    </header>
+  </article>
 }

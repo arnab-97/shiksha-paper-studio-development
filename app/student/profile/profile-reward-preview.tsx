@@ -68,7 +68,7 @@ export function StudentPortalAvatar({ name, version, initialFrame }: { name: str
   </span>
 }
 
-export function StudentProfileSummary({ name, classLabel, studentId, avatarUpdatedAt, earnedBadges }: { name: string; classLabel: string; studentId: string; avatarUpdatedAt: string | null; earnedBadges: EarnedBadge[] }) {
+export function StudentProfileSummary({ name, classLabel, studentId, avatarUpdatedAt, earnedBadges, level, levelXp, xp, stars }: { name: string; classLabel: string; studentId: string; avatarUpdatedAt: string | null; earnedBadges: EarnedBadge[]; level: number; levelXp: number; xp: number; stars: number }) {
   const { selection } = useProfileRewardPreview()
   const earned = earnedBadges.filter(badge => badge.earnedAt)
   const visibleBadges = earned.slice(0, 5)
@@ -83,6 +83,11 @@ export function StudentProfileSummary({ name, classLabel, studentId, avatarUpdat
         <h2 id="profile-card-title">{name}</h2>
         <p>{classLabel}</p>
         <p>Student ID: {studentId}</p>
+        <div className="profile-progress" aria-label={`Level ${level}, ${levelXp} of 100 XP, ${stars} stars`}>
+          <div className="profile-progress-heading"><strong>Level {level}</strong><span>{levelXp} / 100 XP</span></div>
+          <progress value={Math.min(100, levelXp)} max={100} aria-label={`${levelXp} of 100 XP toward the next level`} />
+          <div className="profile-progress-meta"><span>{xp} total XP</span><strong>{stars} stars</strong></div>
+        </div>
         {visibleBadges.length > 0 && <div className="profile-earned-badges" aria-label="Earned badges">
           {visibleBadges.map(badge => <details className="profile-earned-badge" key={badge.id}>
             <summary aria-label={`${badge.tier} ${badge.name}, earned ${badge.earnedAt ? badgeDateFormat.format(new Date(badge.earnedAt)) : ''}`}>

@@ -23,7 +23,7 @@ export default async function StudentCommunityPage({ searchParams }: { searchPar
   if (access.status !== 'ready' && target.data) notFound()
   return <div className="portal-page profile-page">
     <StudentPortalHeader studentName={student.full_name} current="community" />
-    <main id="student-main" tabIndex={-1} className="portal-container profile-container">
+    <main id="student-main" tabIndex={-1} className="portal-container profile-container community-container">
       {access.status === 'ready'
         ? <StudyCommunity key={access.member.cacheKey} member={access.member} thread={target.data} view={params.view} />
         : <CommunityAvailability status={access.status} role="student" />}

@@ -30,6 +30,7 @@ export function StudyDeskToday({ rewards, fact, sprint }: { rewards: DeskRewards
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [newBadges, setNewBadges] = useState<string[]>([])
+  const sprintPercent = Math.max(0, Math.min(100, sprint.score ?? 0))
 
   async function checkIn() {
     if (checking) return
@@ -67,7 +68,7 @@ export function StudyDeskToday({ rewards, fact, sprint }: { rewards: DeskRewards
         <div><dt>Stars</dt><dd><AnimatedNumber value={profile.stars} /></dd></div>
         <div><dt>Streak</dt><dd><AnimatedNumber value={profile.currentStreak} />d</dd></div>
       </dl>
-      {profile.nextUnlock && <div className="desk-next-unlock" aria-label={`Next reward: ${profile.nextUnlock.name}`}><span>Next unlock</span><strong>{profile.nextUnlock.name}</strong><small>{profile.nextUnlock.starsNeeded > 0 ? `${profile.nextUnlock.starsNeeded} stars to go` : 'Mastery milestone in progress'}</small><Link href="/student/profile#rewards-heading">View rewards <ArrowRight size={14} aria-hidden="true" /></Link></div>}
+      {profile.nextUnlock && <div className="desk-next-unlock" aria-label={`Next reward: ${profile.nextUnlock.name}`}><span>Next unlock</span><strong>{profile.nextUnlock.name}</strong><progress value={Math.min(profile.stars, profile.nextUnlock.cost)} max={Math.max(1, profile.nextUnlock.cost)} aria-label={`${Math.min(profile.stars, profile.nextUnlock.cost)} of ${profile.nextUnlock.cost} stars toward ${profile.nextUnlock.name}`} /><small>{profile.nextUnlock.starsNeeded > 0 ? `${profile.nextUnlock.starsNeeded} stars to go` : 'Mastery milestone in progress'}</small><Link href="/student/profile#rewards-heading">View rewards <ArrowRight size={14} aria-hidden="true" /></Link></div>}
       {profile.checkedInToday
         ? <p className="desk-checkin-done"><Check size={16} aria-hidden="true" /> Checked in today</p>
         : <button type="button" className="portal-button desk-checkin-button" disabled={checking} onClick={() => void checkIn()}>{checking ? 'Checking in…' : 'Check in for today'}</button>}
@@ -81,7 +82,7 @@ export function StudyDeskToday({ rewards, fact, sprint }: { rewards: DeskRewards
         <span className="desk-today-icon desk-today-icon-green"><Sparkles size={18} aria-hidden="true" /></span>
         <div><h2 id="desk-fact-heading">Daily fact</h2><p>{fact ? `${fact.subject} · ${fact.source === 'ai' ? 'Curriculum-grounded' : 'Curated'}` : 'Syllabus fact of the day'}</p></div>
       </div>
-      {fact ? <p className="desk-fact-text">{fact.fact}</p> : <p className="desk-fact-text">Today&apos;s syllabus fact is being prepared. Check back shortly.</p>}
+      <blockquote className="desk-fact-quote">{fact ? fact.fact : 'Today’s syllabus fact is being prepared. Check back shortly.'}</blockquote>
       <p className="desk-today-foot"><span className="sr-only">Also delivered to your</span><Link href="/student/notifications">Notification centre <ArrowRight size={14} aria-hidden="true" /></Link></p>
     </article>
 
@@ -94,8 +95,15 @@ export function StudyDeskToday({ rewards, fact, sprint }: { rewards: DeskRewards
         <p className="desk-sprint-topic">{sprint.topic}</p>
         {sprint.submitted
           ? <>
-            <p className="desk-sprint-result"><Target size={16} aria-hidden="true" /> Complete · {sprint.score ?? 0}% ({sprint.correctCount ?? 0}/{sprint.total ?? 10})</p>
-            {sprint.nextPreview && <p className="desk-sprint-next"><Clock3 size={15} aria-hidden="true" /> Tomorrow: <strong>{sprint.nextPreview.subject}</strong> · {sprint.nextPreview.topic}</p>}
+            <div className="desk-sprint-completion">
+              <div className="desk-sprint-ring" role="img" aria-label={`${sprintPercent}% score`} style={{ background: `conic-gradient(var(--sp-success) ${sprintPercent}%, var(--sp-line) 0)` }}>
+                <span><strong>{sprintPercent}%</strong><small>score</small></span>
+              </div>
+              <div className="desk-sprint-completion-copy">
+                <p className="desk-sprint-result"><Target size={16} aria-hidden="true" /> Complete · {sprint.correctCount ?? 0}/{sprint.total ?? 10}</p>
+                {sprint.nextPreview && <p className="desk-sprint-next"><Clock3 size={15} aria-hidden="true" /> Tomorrow: <strong>{sprint.nextPreview.subject}</strong> · {sprint.nextPreview.topic}</p>}
+              </div>
+            </div>
             <Link className="portal-button portal-button-secondary desk-sprint-link" href="/student/sprint">Review answers <ArrowRight size={16} aria-hidden="true" /></Link>
           </>
           : <><p className="desk-sprint-meta"><Star size={15} aria-hidden="true" /> Earn XP and stars for finishing today&apos;s set.</p><Link className="portal-button desk-sprint-link" href="/student/sprint">Start today&apos;s sprint <ArrowRight size={16} aria-hidden="true" /></Link></>}

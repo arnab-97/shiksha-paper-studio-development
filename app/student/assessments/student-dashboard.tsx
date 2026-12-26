@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import Image from 'next/image'
 import { ArrowRight, ArrowUpRight, BookOpen, CalendarDays, Check, ClipboardList, Keyboard, TreePine, Zap } from 'lucide-react'
 import { LazyCharacterSays } from '../lazy-character'
 import { christmasSeasonLabel, isChristmasSeason } from '../christmas-season'
@@ -46,7 +47,7 @@ export function StudentDashboard({ studentId, studentName, assessments, date, re
               : ready ? <ReadyAssessmentLink assessmentId={ready.id} />
                 : <Link className="portal-button field-next-action" href="/student/resources">Browse resources <ArrowRight size={17} aria-hidden="true" /></Link>}
           </div>
-          {christmas ? <ChristmasDeskArt /> : <div className="field-next-mark" aria-hidden="true"><span>{next ? <ClipboardList /> : <Check />}</span></div>}
+          {christmas ? <ChristmasDeskArt /> : <div className="field-next-mark" aria-hidden="true"><Image src="/study-nook.png" alt="" width={210} height={210} /><span>{next ? <ClipboardList /> : <Check />}</span></div>}
         </section>
         <StudyDeskToday rewards={rewards} fact={dailyFact} sprint={sprint} />
         <div className="field-desk-work">

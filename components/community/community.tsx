@@ -36,7 +36,7 @@ function TeacherNameForm({ member, save }: { member: Member; save: SaveTeacherNa
   </details>
 }
 
-export function StudyCommunity({ member, thread, view, privateName, saveTeacherName }: { member: Member; thread?: string; view?: string; privateName?: string; saveTeacherName?: SaveTeacherName }) {
+export function StudyCommunity({ member, thread, view, saveTeacherName }: { member: Member; thread?: string; view?: string; saveTeacherName?: SaveTeacherName }) {
   const [retryAt, setRetryAt] = useState(member.retryAt)
   const [message, setMessage] = useState('')
   const nav = [
@@ -65,10 +65,9 @@ export function StudyCommunity({ member, thread, view, privateName, saveTeacherN
         <p>Ask a question, swap study tips, or help someone understand a topic.</p>
       </div>
       <div className="sc-posting-group">
-        {member.role === 'student' && privateName && <p className="sc-private-name">Signed in as <bdi>{privateName}</bdi> <span>· Only you can see this here</span></p>}
         <div className="sc-posting">
           <MemberAvatar member={member} size="sm" />
-          <span className="sc-posting-copy">Posting as <bdi>{communityDisplayName(member)}</bdi></span>
+          <span className="sc-posting-copy">Posting as {member.profileId ? <Link className="sc-profile-author" href="/student/profile"><bdi>{communityDisplayName(member)}</bdi></Link> : <bdi>{communityDisplayName(member)}</bdi>}</span>
           <span className="sc-role">{member.role === 'teacher' ? 'Teacher' : 'Student'}</span>
         </div>
         {member.role === 'teacher' && saveTeacherName && <TeacherNameForm member={member} save={saveTeacherName} />}

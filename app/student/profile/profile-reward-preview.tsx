@@ -76,7 +76,7 @@ export function StudentProfileSummary({ name, classLabel, studentId, avatarUpdat
   const visibleBadges = earned.slice(0, 5)
   const hiddenCount = Math.max(0, earned.length - visibleBadges.length)
 
-  return <section className="profile-header-hero" aria-labelledby="profile-card-title" data-theme={selection.theme}>
+  return <section className="profile-header-hero roster-owner-hero" aria-labelledby="profile-card-title" data-theme={selection.theme}>
     <div className="profile-live-banner" key={selection.banner} aria-hidden="true"><BannerScene id={selection.banner} /></div>
     <div className="profile-summary" data-theme={selection.theme}>
       <ProfileFrameAvatar frame={selection.frame} name={name} avatarUpdatedAt={avatarUpdatedAt} alt={`${name}'s profile picture`} />

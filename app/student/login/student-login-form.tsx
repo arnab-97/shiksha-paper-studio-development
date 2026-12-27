@@ -4,7 +4,7 @@ import { FormEvent, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowRight, LockKeyhole } from 'lucide-react'
 
-export function StudentLoginForm() {
+export function StudentLoginForm({ destination }: { destination: string }) {
   const router = useRouter()
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
@@ -18,7 +18,7 @@ export function StudentLoginForm() {
       const response = await fetch('/api/student/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ studentId: form.get('student_id'), password: form.get('password') }) })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) { setError(typeof data.error === 'string' ? data.error : 'Sign-in could not be completed.'); return }
-      router.replace('/student/assessments')
+      router.replace(destination)
       router.refresh()
     } catch {
       setError('Check your connection and try signing in again.')

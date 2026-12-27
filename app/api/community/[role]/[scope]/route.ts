@@ -76,6 +76,9 @@ export async function GET(request: Request, context: Context) {
         'Cross-Origin-Resource-Policy': 'same-origin',
       } })
     }
+    if (member.role === 'student' && ['feed','thread','replies','mine'].includes(scope)) {
+      return communityJson(await communityRpc<object>('read_roster', { p_account: member.account, p_scope: scope, p_target: id ?? null, p_offset: offset }))
+    }
     const result = scope === 'draft'
       ? await forMember<object>('draft', member, { p_context: id ?? null, p_payload: null })
       : ['feed','thread','replies','mine','queue','reports','safeguarding'].includes(scope)

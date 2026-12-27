@@ -138,7 +138,7 @@
 .classmate-avatar-trigger { display: grid; place-items: center; min-block-size: 44px; min-inline-size: 44px; border-radius: 50%; }
 .classmate-avatar-trigger .profile-avatar-bezel { width: 46px; }
 .classmate-name { min-width: 0; }
-.classmate-name > span, .classmate-preview-heading p, .classmate-public-heading p { display: block; margin: 0; color: var(--sp-body); font-size: 14px; }
+.classmate-name > span, .classmate-preview-heading p { display: block; margin: 0; color: var(--sp-body); font-size: 14px; }
 .classmate-profile-link { color: var(--sp-ink); font-weight: 720; overflow-wrap: anywhere; text-underline-offset: .18em; }
 .classmate-profile-link:hover { color: var(--sp-brand-hover); text-decoration: underline; }
 .classmate-row :is(.classmate-stats, .classmate-row-badges) { grid-column: 2 / -1; }
@@ -152,17 +152,11 @@
 .classmate-badges li svg { flex: none; color: var(--sp-brand-hover); }
 .classmate-preview-positioner { z-index: 35; }
 .classmate-preview.student-space-theme { width: min(310px, calc(100vw - 24px)); max-height: var(--available-height); min-height: 0; overflow: auto; border: 1px solid var(--sp-line); border-radius: 14px; color: var(--sp-ink); background: var(--sp-surface); box-shadow: 0 16px 52px #0008; }
-.classmate-preview > .reward-banner-scene, .classmate-public-banner .reward-banner-scene { border: 0; border-radius: 0; }
-.classmate-preview .banner-scene-copy, .classmate-public-banner .banner-scene-copy { display: none; }
-.classmate-preview-content, .classmate-public-content { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; padding: 16px; }
-.classmate-preview-heading, .classmate-public-heading { display: flex; align-items: center; gap: 12px; max-width: 100%; overflow-wrap: anywhere; }
+.classmate-preview > .reward-banner-scene { border: 0; border-radius: 0; }
+.classmate-preview .banner-scene-copy { display: none; }
+.classmate-preview-content { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; padding: 16px; }
+.classmate-preview-heading { display: flex; align-items: center; gap: 12px; max-width: 100%; overflow-wrap: anywhere; }
 .classmate-preview-heading .profile-avatar-bezel { width: 58px; }
-.classmate-public-card.student-space-theme { overflow: clip; min-height: 0; }
-.classmate-public-banner .reward-banner-scene { min-height: clamp(105px, 22vw, 184px); }
-.classmate-public-content { padding: clamp(16px, 4vw, 30px); }
-.classmate-public-heading .profile-avatar-bezel { width: clamp(64px, 18vw, 100px); }
-.classmate-public-heading h1 { margin: 0; font-size: clamp(24px, 5vw, 44px); line-height: 1.12; }
-.classmate-public-badges { display: flex; flex-direction: column; gap: 10px; }
 .classmate-page .profile-back { margin: 0; }
 @media (min-width: 680px) {
   .classmate-row { grid-template-columns: 32px 48px minmax(120px, 1fr) max-content minmax(120px, 1.2fr); }
@@ -171,4 +165,73 @@
 @media (min-width: 900px) and (max-width: 1040px) {
   .classmate-row { grid-template-columns: 25px 46px minmax(0, 1fr) max-content; }
   .classmate-row .classmate-row-badges { grid-column: 3 / -1; }
+}
+
+.roster-profile-page { display: flex; flex-direction: column; gap: 18px; min-height: 0; border-radius: 22px; }
+.roster-profile-nav { display: flex; flex-wrap: wrap; gap: 14px; }
+.roster-profile-page .profile-card, .roster-profile-section, .roster-owner-hero { --roster-metal: #e8b873; --roster-metal-ink: #32251a; }
+.roster-hero { overflow: hidden; border-color: var(--sp-line); background: var(--sp-surface); }
+.roster-hero-banner, .profile-header-hero.roster-owner-hero .profile-live-banner { overflow: hidden; isolation: isolate; }
+.roster-hero-banner .reward-banner-scene { min-height: clamp(122px, 27vw, 218px); border: 0; border-radius: 0; }
+.roster-hero-banner .banner-scene-copy, .roster-owner-hero .banner-scene-copy { display: none; }
+.roster-hero-banner .reward-banner-scene[data-banner='banner-none'] .banner-artwork,
+.roster-owner-hero .reward-banner-scene[data-banner='banner-none'] .banner-artwork {
+  background: repeating-linear-gradient(132deg, transparent 0 17px, color-mix(in srgb, var(--theme-accent) 14%, transparent) 18px 19px, transparent 20px 32px), linear-gradient(105deg, var(--theme-surface), var(--theme-card) 52%, color-mix(in srgb, var(--theme-accent) 28%, var(--theme-card)));
+}
+.roster-hero-body { display: flex; align-items: center; gap: clamp(12px, 4vw, 30px); padding: clamp(16px, 4vw, 32px); }
+.roster-hero-body > .profile-avatar-bezel { width: clamp(68px, 18vw, 124px); flex: none; }
+.roster-hero-name { min-width: 0; overflow-wrap: anywhere; }
+.roster-hero-name h1 { margin: 3px 0 4px; color: var(--sp-ink); font-size: clamp(30px, 7vw, 60px); line-height: 1.04; }
+.roster-handle { margin: 0; font-size: 15px; color: var(--sp-brand-hover); }
+.roster-profile-facts { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 12px; }
+.roster-profile-facts span { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--sp-line); border-radius: 999px; padding: 5px 9px; color: var(--sp-ink); font-size: 14px; }
+.roster-profile-facts svg { color: var(--sp-brand-hover); flex: none; }
+.roster-hero-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; border-top: 1px solid var(--sp-line); padding: 12px clamp(16px, 4vw, 32px); }
+.roster-privacy { display: flex; align-items: center; gap: 7px; margin: 0; color: var(--sp-body); font-size: 14px; }
+.roster-privacy svg { flex: none; }
+.roster-profile-section { display: flex; flex-direction: column; gap: 16px; padding: clamp(16px, 4vw, 28px); scroll-margin-top: 96px; }
+.roster-section-head { display: flex; align-items: flex-start; gap: 12px; }
+.roster-section-icon { width: 42px; height: 42px; display: grid; place-items: center; flex: none; border: 1px solid var(--sp-line); border-radius: 12px; color: var(--sp-brand-hover); background: var(--sp-brand-soft); }
+.roster-section-head h2 { margin: 0; font-size: clamp(22px, 4vw, 32px); line-height: 1.15; color: var(--sp-ink); }
+.roster-section-head p, .profile-username-form p { margin: 3px 0 0; color: var(--sp-body); font-size: 14px; }
+.profile-username-form { display: flex; flex-direction: column; gap: 8px; }
+.profile-username-form label { color: var(--sp-ink); font-weight: 650; }
+.profile-username-row, .profile-link-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.profile-username-input { display: flex; align-items: center; gap: 8px; flex: 1 1 180px; max-width: 380px; color: var(--sp-brand-hover); border: 1px solid var(--sp-line); border-radius: 8px; padding-inline: 12px; background: var(--sp-canvas); }
+.profile-username-input svg { flex: none; }
+.profile-username-input input { width: 100%; min-width: 0; min-height: 42px; border: 0; padding: 0; background: transparent; color: var(--sp-ink); }
+.profile-username-input input:focus-visible { outline: none; }
+.profile-username-input:focus-within { outline: 2px solid var(--sp-focus); outline-offset: 2px; }
+.profile-copy-link { display: flex; align-items: flex-start; flex-direction: column; gap: 5px; min-width: 0; }
+.profile-copy-link button, .profile-username-row button { min-height: 44px; white-space: normal; text-align: start; }
+.profile-copy-link a { text-decoration: underline; text-underline-offset: 3px; }
+.profile-link-status { color: var(--sp-ink); font-size: 14px; }
+.profile-link-status:empty { position: absolute; }
+.roster-books-grid, .roster-badge-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.roster-book { display: flex; min-width: 0; align-items: center; gap: 11px; height: 100%; padding: 10px; border: 1px solid var(--sp-line); border-radius: 12px; background: var(--sp-canvas); color: var(--sp-ink); text-decoration: none; transition: border-color 160ms ease, transform 160ms ease; }
+.roster-book:is(:hover, :focus-visible) { border-color: var(--sp-brand); transform: translateY(-2px); }
+.roster-book .story-cover { width: 42px; min-height: 52px; height: 52px; display: grid; place-items: center; flex: none; overflow: hidden; border-radius: 4px 7px 7px 4px; background: var(--sp-brand-soft); color: var(--sp-ink); }
+.roster-book .story-cover img { width: 100%; height: 100%; object-fit: cover; }
+.roster-book .story-cover span { display: none; }
+.roster-book .story-cover svg { width: 20px; }
+.roster-book > svg { flex: none; color: var(--sp-brand-hover); }
+.roster-book-copy { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.roster-book-copy > span, .roster-empty { margin: 0; color: var(--sp-body); font-size: 14px; }
+.roster-empty { border: 1px dashed var(--sp-line); padding: 15px; border-radius: 12px; }
+.roster-medal { --medal-tone: var(--roster-metal); display: flex; align-items: center; gap: 13px; padding: 13px; border: 1px solid var(--sp-line); border-radius: 14px; background: var(--sp-canvas); }
+.roster-medal[data-tier='silver'] { --medal-tone: color-mix(in srgb, var(--sp-ink) 82%, var(--theme-accent)); }
+.roster-medal[data-tier='bronze'] { --medal-tone: color-mix(in srgb, var(--roster-metal) 84%, var(--roster-metal-ink)); }
+.roster-medal[data-featured='true'] { border-color: var(--roster-metal); }
+.roster-medal-face { display: grid; flex: none; place-items: center; width: 56px; height: 56px; border-radius: 50%; border: 3px double var(--roster-metal-ink); color: var(--roster-metal-ink); background: linear-gradient(140deg, color-mix(in srgb, var(--medal-tone) 56%, var(--sp-ink)), var(--medal-tone) 52%, color-mix(in srgb, var(--medal-tone) 75%, var(--roster-metal-ink))); box-shadow: 0 4px 0 var(--roster-metal-ink), inset 0 0 0 3px var(--medal-tone); transition: transform 240ms ease; }
+.roster-medal:hover .roster-medal-face { transform: perspective(150px) rotateY(-18deg) rotateX(10deg) translateY(-2px); }
+.roster-medal > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; color: var(--sp-ink); }
+.roster-medal > div > span { color: var(--sp-body); font-size: 14px; }
+.roster-medal bdi, .badge-nameplate { color: var(--sp-brand-hover); font-size: 14px; font-weight: 650; }
+.badge-nameplate { align-self: flex-start; display: inline-block; overflow-wrap: anywhere; border-block: 1px solid var(--sp-line); padding: 3px 0; }
+.roster-hero-body, .roster-owner-hero .profile-summary { animation: roster-profile-reveal 460ms cubic-bezier(.2,.7,.2,1) both; }
+@keyframes roster-profile-reveal { from { opacity: .65; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .roster-hero-body, .roster-owner-hero .profile-summary { animation: none; }
+  .roster-book, .roster-medal-face { transition: none; }
+  .roster-book:is(:hover, :focus-visible), .roster-medal:hover .roster-medal-face { transform: none; }
 }

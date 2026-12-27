@@ -1,9 +1,9 @@
 'use client'
 
-import { useState } from 'react'
+import { useActionState, useEffect, useState } from 'react'
 import Link from 'next/link'
+import { useSWRConfig } from 'swr'
 import { Bell, ClipboardCheck, Flag, MessageCircle, MessagesSquare, NotebookPen, ShieldCheck } from 'lucide-react'
-import { cn } from '@/lib/utils'
 import { communityDisplayName, communityName, type Member, type OnSubmitted } from '@/lib/community/types'
 import { CommunityInbox } from './notices'
 import { CommunityModeration, TeacherReviewQueue } from './moderation'
@@ -12,7 +12,31 @@ import { Submissions } from './submissions'
 import { MemberAvatar } from './avatar'
 import { communityPath } from './request'
 
-export function StudyCommunity({ member, thread, view }: { member: Member; thread?: string; view?: string }) {
+type NameState = { message: string; saved: boolean }
+type SaveTeacherName = (previous: NameState, data: FormData) => Promise<NameState>
+
+function TeacherNameForm({ member, save }: { member: Member; save: SaveTeacherName }) {
+  const [state, action, pending] = useActionState(save, { message: '', saved: false })
+  const { mutate } = useSWRConfig()
+  useEffect(() => {
+    if (state.saved) void mutate(key => Array.isArray(key) && key[0] === member.cacheKey)
+  }, [member.cacheKey, mutate, state])
+
+  return <details className="sc-details sc-name-settings">
+    <summary>{member.displayName ? 'Edit display name' : 'Set your teacher name'}</summary>
+    <form action={action} className="sc-details-body">
+      <label className="sc-field">
+        <span>Teacher display name</span>
+        <input className="sc-input" name="displayName" defaultValue={member.displayName ?? ''} maxLength={120} autoComplete="name" required />
+      </label>
+      <p className="sc-muted">Signed-in members see this name on your posts and replies, not your login username.</p>
+      <button type="submit" className="sc-btn sc-btn-outline" disabled={pending}>{pending ? 'Saving…' : 'Save display name'}</button>
+      {state.message && <p role={state.saved ? 'status' : 'alert'} className={state.saved ? 'sc-muted' : 'sc-error'}>{state.message}</p>}
+    </form>
+  </details>
+}
+
+export function StudyCommunity({ member, thread, view, privateName, saveTeacherName }: { member: Member; thread?: string; view?: string; privateName?: string; saveTeacherName?: SaveTeacherName }) {
   const [retryAt, setRetryAt] = useState(member.retryAt)
   const [message, setMessage] = useState('')
   const nav = [
@@ -40,10 +64,14 @@ export function StudyCommunity({ member, thread, view }: { member: Member; threa
         <h1>{communityName}</h1>
         <p>Ask a question, swap study tips, or help someone understand a topic.</p>
       </div>
-      <div className="sc-posting">
-        <MemberAvatar member={member} size="sm" />
-        <span className="sc-posting-copy">Posting as <bdi>{communityDisplayName(member)}</bdi></span>
-        <span className="sc-role">{member.role === 'teacher' ? 'Teacher' : 'Student'}</span>
+      <div className="sc-posting-group">
+        {member.role === 'student' && privateName && <p className="sc-private-name">Signed in as <bdi>{privateName}</bdi> <span>· Only you can see this here</span></p>}
+        <div className="sc-posting">
+          <MemberAvatar member={member} size="sm" />
+          <span className="sc-posting-copy">Posting as <bdi>{communityDisplayName(member)}</bdi></span>
+          <span className="sc-role">{member.role === 'teacher' ? 'Teacher' : 'Student'}</span>
+        </div>
+        {member.role === 'teacher' && saveTeacherName && <TeacherNameForm member={member} save={saveTeacherName} />}
       </div>
     </header>
     <nav aria-label={communityName} className="sc-tabs">
@@ -52,7 +80,7 @@ export function StudyCommunity({ member, thread, view }: { member: Member; threa
         href={tab === 'feed' ? base : `${base}?view=${tab}`}
         onClick={() => setMessage('')}
         aria-current={active === tab ? 'page' : undefined}
-        className={cn('sc-tab')}
+        className="sc-tab"
       ><Icon size={16} aria-hidden="true" />{name}</Link>)}
     </nav>
     <div role="status" className={message ? 'sc-toast' : 'sr-only'}>{message}</div>

@@ -9,8 +9,12 @@ export const postKinds = ['Question', 'Study idea', 'Study tip'] as const
 export type Subject = typeof subjects[number]
 export type PostKind = typeof postKinds[number]
 export type Role = 'student' | 'teacher'
-type NamedAuthor = { alias?: string | null }
-export const communityDisplayName = (author: NamedAuthor) => author.alias || 'Study Circle member'
+type NamedAuthor = { alias?: string | null; displayName?: string | null; role?: Role }
+export const communityDisplayName = (author: NamedAuthor) => {
+  if (author.role === 'teacher') return author.displayName || 'Teacher'
+  if (author.role === 'student') return author.alias || 'Study Circle member'
+  return author.displayName || author.alias || 'Study Circle member'
+}
 export type Member = NamedAuthor & { cacheKey: string; role: Role; moderator: boolean; safeguarding: boolean; retryAt: string | null }
 export type Post = Presentation & NamedAuthor & {
   id: string; depth: 0 | 1 | 2; title: string | null; body: string; subject: Subject | null; kind: PostKind | null;

@@ -40,10 +40,10 @@ function playChime() {
 export function useNotificationChime(unread: number | undefined) {
   const previous = useRef<number | undefined>(undefined)
   useEffect(() => {
-    window.addEventListener('pointerup', unlockAudio)
+    window.addEventListener('click', unlockAudio)
     window.addEventListener('keydown', unlockAudio)
     return () => {
-      window.removeEventListener('pointerup', unlockAudio)
+      window.removeEventListener('click', unlockAudio)
       window.removeEventListener('keydown', unlockAudio)
     }
   }, [])

@@ -14,11 +14,12 @@ function initialsOf(name: string) {
 }
 
 export function StudentAvatarImage({ name, version }: { name: string; version?: string | null }) {
-  const [unavailable, setUnavailable] = useState(false)
-
-  if (unavailable || version === null) return <span>{initialsOf(name)}</span>
-
+  const [state, setState] = useState<'loading' | 'ready' | 'unavailable'>('loading')
   const src = `/api/student/avatar${version ? `?v=${encodeURIComponent(version)}` : ''}`
+  const showFallback = version === null || state !== 'ready'
 
-  return <Image unoptimized src={src} alt="" width={34} height={34} onError={() => setUnavailable(true)} />
+  return <>
+    {showFallback && <span aria-hidden="true" className="field-avatar-initials">{initialsOf(name)}</span>}
+    {version !== null && state !== 'unavailable' && <Image unoptimized src={src} alt="" width={34} height={34} loading="eager" className={showFallback ? 'field-avatar-pending' : undefined} onLoad={event => setState(event.currentTarget.naturalWidth ? 'ready' : 'unavailable')} onError={() => setState('unavailable')} />}
+  </>
 }

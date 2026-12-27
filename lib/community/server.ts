@@ -65,8 +65,8 @@ export async function communityMember(role: Role, knownAccount?: string) {
   const identity = knownAccount ? { role, account: knownAccount } : await getCommunityIdentity(role)
   if (!identity) return null
   try {
-    const { alias, cacheKey, role, moderator, safeguarding, retryAt } = await forMember<Member>('join', identity)
-    return { alias, cacheKey, role, moderator, safeguarding, retryAt }
+    const { alias, displayName, cacheKey, role, moderator, safeguarding, retryAt } = await forMember<Member>('join', identity)
+    return { alias, displayName: role === 'teacher' ? displayName : null, cacheKey, role, moderator, safeguarding, retryAt }
   }
   catch (error) {
     if (error instanceof CommunityError && error.status === 403) return null

@@ -76,8 +76,6 @@ self.addEventListener('push', event => {
       body: isResult ? 'Open Study Desk to see your result.' : 'Open Study Desk to see your assigned exam.',
       icon,
       tag: data.id,
-      silent: false,
-      vibrate: [130, 60, 130],
       data: { id: data.id, path: isResult ? results : desk },
     }),
     pingStudentWindows(),

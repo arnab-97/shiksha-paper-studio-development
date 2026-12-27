@@ -41,30 +41,15 @@ function FeedSkeleton() {
 
 type ReviewNotice = { id: string; status: Submission['status']; reason?: string | null; label: string }
 
-type FeedFilter = 'all' | 'tip' | 'doubt' | 'other'
-const FEED_FILTERS: { id: FeedFilter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'tip', label: 'Study tip' },
-  { id: 'doubt', label: 'Doubt' },
-  { id: 'other', label: 'Other' },
-]
-
 export function Discussion({ member, thread, retryAt, onSubmitted }: { member: Member; thread?: string; retryAt: string | null; onSubmitted: OnSubmitted }) {
   const router = useRouter()
   const [removed, setRemoved] = useState(false)
-  const [feedFilter, setFeedFilter] = useState<FeedFilter>('all')
   const [page, setPage] = useState(0)
   const [composer, setComposer] = useState(false)
   const [review, setReview] = useState<ReviewNotice | null>(null)
   const scope = thread ? `thread?id=${thread}&offset=${page * 20}` : `feed?offset=${page * 20}`
   const { data, error, isLoading, mutate } = useSWR([member.cacheKey, scope], () => communityRequest<Listing<Post>>(member.role, scope), { shouldRetryOnError: false })
   const limit = [retryAt, data?.retryAt].filter((value): value is string => !!value).sort().at(-1) ?? null
-  const visiblePosts = (data?.rows ?? []).slice(0, 20).filter(post => {
-    if (feedFilter === 'tip') return post.kind === 'Study tip'
-    if (feedFilter === 'doubt') return post.kind === 'Question'
-    if (feedFilter === 'other') return post.subject === 'Other'
-    return true
-  })
 
   const refreshPublished = useCallback((status: Submission['status']) => {
     if (status !== 'published') return
@@ -97,9 +82,6 @@ export function Discussion({ member, thread, retryAt, onSubmitted }: { member: M
         <div className="sc-section-title"><h2>Latest discussions</h2><p>Questions, ideas, and study tips from your school community</p></div>
         {!composer && <button type="button" className="sc-btn sc-btn-primary" onClick={() => setComposer(true)}><Plus size={16} aria-hidden="true" /> New post</button>}
       </div>}
-    {!thread && <div className="sc-feed-filters" role="group" aria-label="Filter discussions">
-      {FEED_FILTERS.map(option => <button key={option.id} type="button" aria-pressed={feedFilter === option.id} onClick={() => setFeedFilter(option.id)}>{option.label}</button>)}
-    </div>}
     {!thread && composer && <Composer member={member} retryAt={limit} onSubmitted={submitted} onClose={() => setComposer(false)} />}
     {review && <ReviewProgressPanel
       key={review.id}
@@ -122,12 +104,12 @@ export function Discussion({ member, thread, retryAt, onSubmitted }: { member: M
       </div>
       {composer && <Composer member={member} retryAt={limit} target={data.target} onSubmitted={submitted} />}
     </>}
-    {!error && data && (!data.rows.length || (!thread && visiblePosts.length === 0)) && <div className="sc-empty">
+    {!error && data && !data.rows.length && <div className="sc-empty">
       <span className="sc-empty-icon"><MessagesSquare size={20} aria-hidden="true" /></span>
-      <h3>{thread ? 'No comments yet' : data.rows.length ? 'Nothing in this filter yet' : 'No discussions yet'}</h3>
-      <p>{thread ? 'Add a helpful explanation or ask a follow-up question.' : data.rows.length ? 'Try another discussion filter to see more from your school community.' : 'Start with a question about something you’re learning.'}</p>
+      <h3>{thread ? 'No comments yet' : 'No discussions yet'}</h3>
+      <p>{thread ? 'Add a helpful explanation or ask a follow-up question.' : 'Start with a question about something you’re learning.'}</p>
     </div>}
-    {!error && (thread ? (data?.rows ?? []).slice(0, 20) : visiblePosts).map(post => thread
+    {!error && data?.rows.slice(0, 20).map(post => thread
       ? <Comment key={post.id} post={post} member={member} retryAt={limit} onSubmitted={(retry, label) => { onSubmitted(retry, label); void mutate() }} />
       : <PostCard key={post.id} post={post} member={member} feed changed={() => void mutate()} deleted={id => void deleted(id)} />)}
     {!error && <CommunityPager page={page} hasMore={(data?.rows.length ?? 0) > 20} setPage={setPage} />}

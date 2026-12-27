@@ -28,6 +28,7 @@ export function NotificationCenter({ studentId }: { studentId: string }) {
   const [permission, setPermission] = useState<NotificationPermission | 'checking' | 'unsupported'>('checking')
   const [subscribed, setSubscribed] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
+  const [testing, setTesting] = useState(false)
   const [message, setMessage] = useState('')
   const [actionError, setActionError] = useState('')
   const [feedError, setFeedError] = useState('')
@@ -47,10 +48,12 @@ export function NotificationCenter({ studentId }: { studentId: string }) {
     window.addEventListener('focus', updatePermission)
     document.addEventListener('visibilitychange', refreshOnReturn)
     navigator.serviceWorker?.addEventListener('message', refresh)
+    navigator.serviceWorker?.addEventListener('controllerchange', updatePermission)
     return () => {
       window.removeEventListener('focus', updatePermission)
       document.removeEventListener('visibilitychange', refreshOnReturn)
       navigator.serviceWorker?.removeEventListener('message', refresh)
+      navigator.serviceWorker?.removeEventListener('controllerchange', updatePermission)
     }
   }, [mutate, globalMutate])
 
@@ -99,6 +102,25 @@ export function NotificationCenter({ studentId }: { studentId: string }) {
     finally { setBusy(false); void mutate() }
   }
 
+  async function testDeviceAlert() {
+    if (!active || busy || testing) return
+    setActionError('')
+    setMessage('')
+    setTesting(true)
+    try {
+      const registration = await navigator.serviceWorker.getRegistration('/student/notifications')
+      if (!registration?.active || Notification.permission !== 'granted') throw new Error('Device alerts are not ready.')
+      await registration.showNotification('Study Desk test alert', {
+        body: 'This is a test of your device notification settings.',
+        icon: '/student/app-icon-192.png',
+        tag: 'study-desk-test-alert',
+      })
+      setMessage('Test alert requested. If it was silent, check whether this app or browser can play notification sounds and whether Do Not Disturb is on.')
+    } catch {
+      setActionError('Could not show a test alert. Check notification permissions and try reconnecting device alerts.')
+    } finally { setTesting(false) }
+  }
+
   const markRead = useCallback(async (batch: FeedItem[]) => {
     if (!batch.length) return
     const readAt = new Date().toISOString()
@@ -142,11 +164,14 @@ export function NotificationCenter({ studentId }: { studentId: string }) {
     <section className="profile-card" aria-labelledby="device-alerts-heading">
       <div className="flex flex-col items-start gap-3 p-5 sm:p-6">
         <h2 id="device-alerts-heading" className="text-lg font-semibold">Device alerts</h2>
-        <p className="text-sm text-[color:var(--sp-muted)]">Get a browser alert when an exam or result is released. After you interact with Study Desk, new alerts can play its chime while the tab is active. Background alerts use your device&apos;s notification sound.</p>
-        {permission === 'unsupported' && <p className="text-sm text-[color:var(--sp-muted)]">This browser does not support alerts here. On iPhone or iPad, install Study Desk from Safari first.</p>}
-        {permission === 'denied' && <p className="text-sm text-[color:var(--sp-muted)]">Alerts are blocked. To enable them, allow notifications in your browser settings.</p>}
+        <p className="text-sm text-[color:var(--sp-muted)]">Device alerts are sent for new exams and results. Your phone or browser decides whether they play its default sound. The in-app chime is separate and works while Study Desk is open and active.</p>
+        {permission === 'unsupported' && <p className="text-sm text-[color:var(--sp-muted)]">Open Study Desk directly in a supported browser. On iPhone or iPad, add it to your Home Screen from Safari and open it from there before enabling notifications.</p>}
+        {permission === 'denied' && <p className="text-sm text-[color:var(--sp-muted)]">Alerts are blocked. Allow notifications for Study Desk or your browser in your device settings.</p>}
         {permission !== 'checking' && permission !== 'unsupported' && permission !== 'denied' && data && <p className="text-sm" role="status">{active ? 'Enabled on this device' : data.deviceEnabled && subscribed === false ? 'Not connected on this device' : 'Off on this device'}</p>}
-        {(permission === 'default' || permission === 'granted' || (permission === 'denied' && data?.deviceEnabled)) && <button type="button" className="portal-button" disabled={!data || busy || (permission === 'granted' && subscribed === null)} onClick={() => void toggleDevice()}><Bell size={17} aria-hidden="true" /> {busy ? 'Updating device alerts…' : active || permission === 'denied' ? 'Turn off device alerts' : data?.deviceEnabled ? 'Reconnect device alerts' : 'Enable device alerts'}</button>}
+        <div className="flex flex-wrap gap-2">
+          {(permission === 'default' || permission === 'granted' || (permission === 'denied' && data?.deviceEnabled)) && <button type="button" className="portal-button" disabled={!data || busy || testing || (permission === 'granted' && subscribed === null)} onClick={() => void toggleDevice()}><Bell size={17} aria-hidden="true" /> {busy ? 'Updating device alerts…' : active || permission === 'denied' ? 'Turn off device alerts' : data?.deviceEnabled ? 'Reconnect device alerts' : 'Enable device alerts'}</button>}
+          {active && <button type="button" className="portal-button portal-button-secondary" disabled={busy || testing} onClick={() => void testDeviceAlert()}>{testing ? 'Showing test alert…' : 'Test device alert'}</button>}
+        </div>
         <NotificationSoundControl />
         <StudentInstallControl />
         <p role="status" className="text-sm text-[color:var(--sp-muted)]">{message}</p>

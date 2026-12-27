@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import type { ReactNode } from 'react'
 import { StudentAppProvider } from './student-app-provider'
 import './student-portal.css'
+import './student-cosmetics.css'
 
 export const metadata: Metadata = {
   title: 'Student portal | shiksha.studio',

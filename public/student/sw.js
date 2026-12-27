@@ -69,28 +69,60 @@ self.addEventListener('fetch', event => {
 self.addEventListener('push', event => {
   let data
   try { data = event.data?.json() } catch { return }
-  if (!data || !['exam', 'result'].includes(data.kind) || !/^[a-f0-9-]{36}$/.test(data.id)) return
+  if (!data || !['exam', 'result'].includes(data.kind) || !noticeId.test(data.id)) return
   const isResult = data.kind === 'result'
   event.waitUntil(Promise.all([
     self.registration.showNotification(isResult ? 'Exam result released' : 'New exam released', {
       body: isResult ? 'Open Study Desk to see your result.' : 'Open Study Desk to see your assigned exam.',
       icon,
       tag: data.id,
-      data: { path: isResult ? results : desk },
+      silent: false,
+      vibrate: [130, 60, 130],
+      data: { id: data.id, path: isResult ? results : desk },
     }),
-    self.clients.matchAll({ type: 'window' }).then(windows => windows.forEach(client => client.postMessage({ type: 'student-release' }))).catch(() => {}),
+    pingStudentWindows(),
   ]))
 })
 
+const noticeId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
+
+async function studentWindows() {
+  return (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).filter(client => {
+    const url = new URL(client.url)
+    return url.origin === self.location.origin && isStudentPath(url.pathname)
+  })
+}
+
+async function pingStudentWindows() {
+  try { (await studentWindows()).forEach(client => client.postMessage({ type: 'student-release' })) } catch {}
+}
+
 self.addEventListener('notificationclick', event => {
   event.notification.close()
-  const destination = event.notification.data?.path
-  const path = destination === results || destination === inbox ? destination : desk
+  const { id, path: previousPath } = event.notification.data ?? {}
   event.waitUntil((async () => {
-    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-    const exact = windows.find(client => new URL(client.url).pathname === path)
+    let path = [results, desk].includes(previousPath) ? previousPath : inbox
+    if (noticeId.test(id)) {
+      try {
+        const response = await fetch('/api/student/notifications', {
+          method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, kind: 'release' }), signal: AbortSignal.timeout(3000),
+        })
+        const href = response.ok ? (await response.json()).href : null
+        if (typeof href === 'string' && /^\/student\/(?:results#assessment-result-|assessments#assessment-access-)[a-f0-9-]{36}$/i.test(href)) path = href
+        else if (response.status === 404) path = inbox
+      } catch {}
+    }
+    const destination = new URL(path, self.location.origin)
+    const windows = await studentWindows()
+    windows.forEach(client => client.postMessage({ type: 'student-release' }))
+    const exact = windows.find(client => client.url === destination.href)
     if (exact) return exact.focus()
-    return self.clients.openWindow(path)
+    const existing = windows.find(client => !/^\/student\/assessments\//.test(new URL(client.url).pathname))
+    if (existing) {
+      try { const navigated = await existing.navigate(destination.href); if (navigated) return navigated.focus() } catch {}
+    }
+    return self.clients.openWindow(destination.href)
   })())
 })
 

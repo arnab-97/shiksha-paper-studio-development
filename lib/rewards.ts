@@ -1,5 +1,6 @@
 import 'server-only'
-import { indiaDate, shiftDate } from '@/lib/portal-time'
+import { indiaDate, studentMonth } from '@/lib/portal-time'
+import { animatedBanners, animatedFrames, animatedThemes } from '@/lib/student-cosmetics'
 import type { createAdminClient } from '@/lib/supabase/admin'
 
 type Admin = ReturnType<typeof createAdminClient>
@@ -23,6 +24,13 @@ export const REWARD_CATALOG: RewardItem[] = [
   { id: 'theme-forest', category: 'theme', name: 'Deep Forest', cost: 80, description: 'Calming pine-emerald accents and mint progress.', swatch: '#2f6b52', rarity: 'Epic' },
   { id: 'theme-marigold', category: 'theme', name: 'Marigold', cost: 200, description: 'A gilded amber palette reserved for subject masters.', swatch: '#c98a1e', rarity: 'Prestige' },
 ]
+
+const animatedRarities = ['Rare', 'Epic', 'Epic', 'Prestige'] as const
+for (const [category, items] of [['frame', animatedFrames], ['banner', animatedBanners], ['theme', animatedThemes]] as const) {
+  items.forEach(({ id, name, cost, description, swatch }, index) => {
+    REWARD_CATALOG.push({ id, name, cost, description, swatch, category, rarity: animatedRarities[index] })
+  })
+}
 
 export const DEFAULT_OWNED = ['frame-slate', 'banner-none', 'theme-slate'] as const
 
@@ -88,8 +96,10 @@ async function ensureProgress(admin: Admin, studentId: string, ownerId: string):
 
 type SprintCounts = { sprintCount: number; clean10Count: number; sharpScoreCount: number; subjectSpecialistCount: number; strongestSubject: string | null }
 
-async function getSprintCounts(admin: Admin, studentId: string): Promise<SprintCounts> {
-  const { data: attempts, error } = await admin.from('daily_sprint_attempts').select('set_id,correct_count,total_count,status').eq('student_id', studentId).eq('status', 'submitted')
+async function getSprintCounts(admin: Admin, studentId: string, period?: ReturnType<typeof studentMonth>): Promise<SprintCounts> {
+  const query = admin.from('daily_sprint_attempts').select('set_id,correct_count,total_count').eq('student_id', studentId).eq('status', 'submitted')
+  if (period) query.gte('submitted_at', period.startAt).lt('submitted_at', period.nextAt)
+  const { data: attempts, error } = await query
   if (error) throw new Error('Study milestones could not be loaded.')
   const rows = attempts ?? []
   const setIds = [...new Set(rows.map(row => row.set_id as string))]
@@ -132,23 +142,27 @@ function badgeProgressLabel(id: BadgeId, target: number, current: number, subjec
 }
 
 export async function getRewardsProfile(admin: Admin, studentId: string, ownerId: string) {
-  const [progress, badgeRows, sprintCounts] = await Promise.all([
+  const period = studentMonth()
+  const [progress, badgeRows, sprintCounts, monthlyCounts] = await Promise.all([
     ensureProgress(admin, studentId, ownerId),
-    admin.from('student_badges').select('badge_id,earned_at').eq('student_id', studentId),
+    admin.from('student_badge_history').select('badge_id,earned_at,month_start').eq('student_id', studentId),
     getSprintCounts(admin, studentId),
+    getSprintCounts(admin, studentId, period),
   ])
   if (badgeRows.error) throw new Error('Study badges could not be loaded.')
-  const earned = new Map((badgeRows.data ?? []).map(row => [row.badge_id as string, row.earned_at as string]))
+  const earned = new Map((badgeRows.data ?? []).filter(row => row.month_start === period.start).map(row => [row.badge_id as string, row.earned_at as string]))
+  const historic = new Set((badgeRows.data ?? []).map(row => row.badge_id as string))
   const owned = new Set<string>([...DEFAULT_OWNED, ...((progress.owned_items as string[] | null) ?? [])])
   const xp = progress.xp ?? 0
   const longestStreak = progress.longest_streak ?? 0
-  const checkedIn = Boolean(progress.last_checkin_date)
+  const checkedIn = Boolean(progress.last_checkin_date && progress.last_checkin_date >= period.start)
   const badgeList = BADGES.map(badge => {
-    const current = badgeProgressCount(badge.id, sprintCounts, longestStreak, checkedIn)
-    return { ...badge, earnedAt: earned.get(badge.id) ?? null, progressLabel: badgeProgressLabel(badge.id, badge.target, current, sprintCounts.strongestSubject), progressPercent: Math.min(100, Math.round((current / badge.target) * 100)) }
+    const earnedAt = earned.get(badge.id) ?? null
+    const current = badgeProgressCount(badge.id, monthlyCounts, checkedIn ? progress.current_streak : 0, checkedIn)
+    return { ...badge, earnedAt, expiresAt: earnedAt ? period.nextAt : null, wasEarned: historic.has(badge.id), progressLabel: badgeProgressLabel(badge.id, badge.target, current, monthlyCounts.strongestSubject), progressPercent: Math.min(100, Math.round((current / badge.target) * 100)) }
   })
-  const streakBadge = earned.has('streak-keeper')
-  const subjectBadge = earned.has('subject-specialist')
+  const streakBadge = historic.has('streak-keeper')
+  const subjectBadge = historic.has('subject-specialist')
   const catalog = REWARD_CATALOG.map(item => {
     let milestone: RewardMilestone | undefined
     if (item.id === 'frame-gold') milestone = { mode: 'any', checks: [
@@ -188,42 +202,20 @@ export type RewardsProfile = Awaited<ReturnType<typeof getRewardsProfile>>
 
 async function awardBadges(admin: Admin, studentId: string, ownerId: string, ids: BadgeId[]) {
   if (!ids.length) return []
-  const { data: inserted, error } = await admin.from('student_badges')
-    .upsert(ids.map(badgeId => ({ student_id: studentId, badge_id: badgeId })), { onConflict: 'student_id,badge_id', ignoreDuplicates: true })
-    .select('badge_id')
+  const { data, error } = await admin.rpc('award_monthly_student_badges', { p_student: studentId, p_owner: ownerId, p_badges: ids })
   if (error) throw new Error('Study badge could not be saved.')
-  const insertedIds = new Set((inserted ?? []).map(row => row.badge_id as string))
-  const newlyEarned = BADGES.filter(badge => insertedIds.has(badge.id))
-  const bonusStars = newlyEarned.reduce((total, badge) => total + badge.stars, 0)
-  if (bonusStars > 0) {
-    const progress = await ensureProgress(admin, studentId, ownerId)
-    const { error: rewardError } = await admin.from('student_progress').update({ stars: (progress.stars ?? 0) + bonusStars, updated_at: new Date().toISOString() }).eq('student_id', studentId)
-    if (rewardError) throw new Error('Badge star reward could not be saved.')
-  }
-  return newlyEarned.map(badge => ({ ...badge, earnedAt: new Date().toISOString() }))
+  const earned = new Map<string, string>((data ?? []).map((row: { badge_id: string; earned_at: string }) => [row.badge_id, row.earned_at]))
+  return BADGES.flatMap(badge => {
+    const earnedAt = earned.get(badge.id)
+    return earnedAt ? [{ ...badge, earnedAt, expiresAt: studentMonth(new Date(earnedAt)).nextAt }] : []
+  })
 }
 
 export async function dailyCheckIn(admin: Admin, input: { studentId: string; ownerId: string }) {
-  const date = indiaDate()
-  const progress = await ensureProgress(admin, input.studentId, input.ownerId)
-  const { error } = await admin.from('student_checkins').insert({ student_id: input.studentId, checkin_date: date, xp_awarded: 10 })
-  if (error?.code === '23505') return { alreadyCheckedIn: true, awarded: { xp: 0, stars: 0 }, newBadges: [], profile: await getRewardsProfile(admin, input.studentId, input.ownerId) }
+  const { data, error } = await admin.rpc('record_reward_checkin', { p_student: input.studentId, p_owner: input.ownerId })
   if (error) throw new Error('Check-in could not be saved.')
-
-  const streak = progress.last_checkin_date === date
-    ? progress.current_streak
-    : progress.last_checkin_date === shiftDate(date, -1) ? progress.current_streak + 1 : 1
-  const streakBonus = streak >= 7 ? 6 : streak >= 5 ? 4 : streak >= 3 ? 3 : 0
-  const baseStars = 4 + streakBonus
-  const { error: updateError } = await admin.from('student_progress').update({
-    xp: (progress.xp ?? 0) + 10,
-    stars: (progress.stars ?? 0) + baseStars,
-    current_streak: streak,
-    longest_streak: Math.max(progress.longest_streak ?? 0, streak),
-    last_checkin_date: date,
-    updated_at: new Date().toISOString(),
-  }).eq('student_id', input.studentId)
-  if (updateError) throw new Error('Check-in reward could not be saved.')
+  const credited = data?.[0] as { streak: number; stars_awarded: number; previous_xp: number } | undefined
+  const streak = credited?.streak ?? (await ensureProgress(admin, input.studentId, input.ownerId)).current_streak
 
   const milestone: BadgeId[] = ['first-spark']
   if (streak >= 7) milestone.push('streak-keeper')
@@ -232,22 +224,17 @@ export async function dailyCheckIn(admin: Admin, input: { studentId: string; own
   const newBadges = await awardBadges(admin, input.studentId, input.ownerId, milestone)
   const badgeStars = newBadges.reduce((total, badge) => total + badge.stars, 0)
   const nextProfile = await getRewardsProfile(admin, input.studentId, input.ownerId)
-  return { alreadyCheckedIn: false, awarded: { xp: 10, stars: baseStars + badgeStars }, newBadges, levelUp: nextProfile.level > 1 + Math.floor((progress.xp ?? 0) / 100), profile: nextProfile }
+  return { alreadyCheckedIn: !credited, awarded: { xp: credited ? 10 : 0, stars: (credited?.stars_awarded ?? 0) + badgeStars }, newBadges, levelUp: credited ? nextProfile.level > 1 + Math.floor(credited.previous_xp / 100) : false, profile: nextProfile }
 }
 
-export async function recordSprintRewards(admin: Admin, input: { studentId: string; ownerId: string; correctCount: number; total: number; subject: string }) {
-  const progress = await ensureProgress(admin, input.studentId, input.ownerId)
-  const perfect = input.correctCount === input.total && input.total === 10
-  const xpAwarded = 10 + input.correctCount * 2 + (perfect ? 10 : 0)
-  const baseStars = 2 + (input.correctCount >= 8 ? 3 : 0) + (perfect ? 3 : 0)
-  const { error } = await admin.from('student_progress').update({
-    xp: (progress.xp ?? 0) + xpAwarded,
-    stars: (progress.stars ?? 0) + baseStars,
-    updated_at: new Date().toISOString(),
-  }).eq('student_id', input.studentId)
+export async function recordSprintRewards(admin: Admin, input: { studentId: string; ownerId: string; attemptId: string; correctCount: number; total: number }) {
+  const { data: previousXp, error } = await admin.rpc('credit_student_sprint_progress', { p_student: input.studentId, p_owner: input.ownerId, p_attempt: input.attemptId })
   if (error) throw new Error('Sprint reward could not be saved.')
-
-  const counts = await getSprintCounts(admin, input.studentId)
+  const perfect = input.correctCount === input.total && input.total === 10
+  const credited = typeof previousXp === 'number'
+  const xpAwarded = credited ? 10 + input.correctCount * 2 + (perfect ? 10 : 0) : 0
+  const baseStars = credited ? 2 + (input.correctCount >= 8 ? 3 : 0) + (perfect ? 3 : 0) : 0
+  const counts = await getSprintCounts(admin, input.studentId, studentMonth())
   const milestone: BadgeId[] = []
   if (counts.clean10Count >= 1) milestone.push('clean-10')
   if (counts.clean10Count >= 3) milestone.push('clean-10-silver')
@@ -260,7 +247,7 @@ export async function recordSprintRewards(admin: Admin, input: { studentId: stri
   if (counts.subjectSpecialistCount >= 25) milestone.push('subject-specialist-gold')
   const newBadges = await awardBadges(admin, input.studentId, input.ownerId, milestone)
   const badgeStars = newBadges.reduce((total, badge) => total + badge.stars, 0)
-  return { xpAwarded, starsAwarded: baseStars + badgeStars, newBadges, levelUp: 1 + Math.floor(((progress.xp ?? 0) + xpAwarded) / 100) > 1 + Math.floor((progress.xp ?? 0) / 100) }
+  return { xpAwarded, starsAwarded: baseStars + badgeStars, newBadges, levelUp: credited && Math.floor((previousXp + xpAwarded) / 100) > Math.floor(previousXp / 100) }
 }
 
 export async function redeemReward(admin: Admin, input: { studentId: string; ownerId: string; itemId: string }) {
@@ -283,7 +270,10 @@ export async function redeemReward(admin: Admin, input: { studentId: string; own
   if (item.category === 'frame') update.equipped_frame = item.id
   if (item.category === 'banner') update.equipped_banner = item.id
   if (item.category === 'theme') update.equipped_theme = item.id
-  const { error } = await admin.from('student_progress').update(update).eq('student_id', input.studentId)
+  const save = admin.from('student_progress').update(update).eq('student_id', input.studentId).eq('owner_id', input.ownerId)
+  if (isNew) save.eq('stars', profile.stars)
+  const { data, error } = await save.select('student_id').maybeSingle()
   if (error) throw new Error('Reward could not be saved.')
+  if (!data) throw new RewardError('Your rewards changed. Refresh and try again.', 409)
   return { redeemed: isNew, profile: await getRewardsProfile(admin, input.studentId, input.ownerId) }
 }

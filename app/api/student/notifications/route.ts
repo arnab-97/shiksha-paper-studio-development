@@ -70,7 +70,7 @@ export async function GET(request: Request) {
   if (!/^\d{1,4}$/.test(rawPage) || Number(rawPage) > 1000) return reply({ error: 'Invalid community inbox page.' }, 400)
   const device = await getPushDevice()
   const [inbox, subscription, community, portal, dailyFact] = await Promise.all([
-    admin.from('student_release_inbox').select('id,kind,title,created_at,read_at').eq('student_id', studentId).order('created_at', { ascending: false }).order('id').limit(50),
+    admin.from('student_release_inbox').select('id,assessment_id,kind,title,created_at,read_at').eq('student_id', studentId).order('created_at', { ascending: false }).order('id').limit(50),
     device ? admin.from('student_push_subscriptions').select('id').eq('student_id', studentId).eq('device_id', device).maybeSingle() : null,
     communityNotices(identity, false, Number(rawPage) * 50).catch(() => null),
     listPortalNotifications(admin, studentId).catch(() => null),
@@ -141,11 +141,13 @@ export async function PATCH(request: Request) {
     const ok = await markPortalNotificationsRead(admin, studentId, ids.length ? [body.id, ...ids] : [body.id])
     return ok ? reply({ ok: true }) : reply({ error: 'Notification could not be updated.' }, 503)
   }
-  const visible = await admin.from('student_release_inbox').select('id').eq('student_id', studentId).eq('id', body.id).maybeSingle()
+  const visible = await admin.from('student_release_inbox').select('id,assessment_id,kind').eq('student_id', studentId).eq('id', body.id).maybeSingle()
   if (visible.error) return reply({ error: 'Notification could not be updated.' }, 503)
   if (!visible.data) return reply({ error: 'Notification not found.' }, 404)
   const { error } = await admin.from('student_release_notifications').update({ read_at: new Date().toISOString() }).eq('student_id', studentId).eq('id', body.id).is('read_at', null)
-  return error ? reply({ error: 'Notification could not be updated.' }, 503) : reply({ ok: true })
+  const { assessment_id: assessment, kind } = visible.data
+  const href = kind === 'result' ? `/student/results#assessment-result-${assessment}` : `/student/assessments#assessment-access-${assessment}`
+  return error ? reply({ error: 'Notification could not be updated.' }, 503) : reply({ ok: true, href })
 }
 
 export async function POST(request: Request) {

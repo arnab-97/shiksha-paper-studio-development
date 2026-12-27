@@ -58,21 +58,8 @@ function ClassmatePreview({ student }: { student: Classmate }) {
   </PreviewCard.Root>
 }
 
-export function ClassmatePodium({ students, viewerId }: { students: Classmate[]; viewerId: string }) {
-  if (!students.length) return null
-  return <section className="studio-podium" aria-labelledby="studio-podium-heading">
-    <h2 id="studio-podium-heading">This month’s leaders</h2>
-    <ol>{students.map(student => <li key={student.id} className="studio-panel studio-rank-card" data-rank={student.rank}>
-      <span className="studio-rank-medal"><Medal size={16} aria-hidden="true" /> Rank {student.rank}</span>
-      <ClassmateAvatar student={student} />
-      <Link href={`/student/profile/${student.id}`}>{student.name}{student.id === viewerId ? ' · You' : ''}</Link>
-      <MonthlyStats student={student} />
-    </li>)}</ol>
-  </section>
-}
-
 export function ClassmateRow({ student, isViewer }: { student: Classmate; isViewer: boolean }) {
-  return <li className="classmate-row" data-viewer={isViewer} data-podium={student.rank <= 3 && student.xp > 0}>
+  return <li className="classmate-row" data-podium={student.rank <= 3 && student.xp > 0}>
     <span className="classmate-rank" aria-label={`Rank ${student.rank}`}>{student.rank}</span>
     <ClassmatePreview student={student} />
     <div className="classmate-name">

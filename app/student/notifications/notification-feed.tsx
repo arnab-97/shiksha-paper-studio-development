@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, Bell, BookOpen, BookOpenCheck, ChartNoAxesColumnIncreasing, MessagesSquare, Sparkles, Trophy } from 'lucide-react'
+import { AlertTriangle, BookOpen, BookOpenCheck, ChartNoAxesColumnIncreasing, MessagesSquare, Sparkles } from 'lucide-react'
 import useSWR from 'swr'
 
 export type InboxNotice = { id: string; assessment_id: string; kind: 'exam' | 'result'; title: string; created_at: string; read_at: string | null }
-export type PortalNotice = { id: string; kind: string; title: string; body: string; link_href: string | null; metadata: Record<string, unknown>; read_at: string | null; created_at: string }
+export type PortalNotice = { id: string; kind: 'storybook_published' | 'daily_syllabus_fact' | 'missed_exam_alert'; title: string; body: string; link_href: string | null; metadata: Record<string, unknown>; read_at: string | null; created_at: string }
 export type CommunityNotice = { id: string; thread_id?: string; title: string; created_at: string; read_at: string | null }
 export type DailyFact = { id: string | null; subject: string; fact: string; source: string; date: string }
 
@@ -25,8 +25,8 @@ export type InboxData = {
 }
 
 export type FeedSource = 'release' | 'portal' | 'community'
-export type FeedCategoryKey = 'exams' | 'storybooks' | 'syllabus' | 'achievements' | 'community' | 'updates'
-export type FeedFilter = 'all' | Exclude<FeedCategoryKey, 'updates'>
+export type FeedCategoryKey = 'exams' | 'storybooks' | 'syllabus' | 'community'
+export type FeedFilter = 'all' | 'exams' | 'storybooks' | 'syllabus'
 export type FeedItem = { key: string; source: FeedSource; id: string; category: FeedCategoryKey; kind: string; label: string; title: string; body: string; href: string; createdAt: string; read: boolean }
 
 export const FEED_FILTERS: { id: FeedFilter; label: string }[] = [
@@ -34,8 +34,6 @@ export const FEED_FILTERS: { id: FeedFilter; label: string }[] = [
   { id: 'exams', label: 'Exams' },
   { id: 'storybooks', label: 'Storybooks' },
   { id: 'syllabus', label: 'Syllabus Facts' },
-  { id: 'achievements', label: 'Achievements' },
-  { id: 'community', label: 'Study Circle' },
 ]
 
 export const inboxEndpoint = '/api/student/notifications'
@@ -76,15 +74,9 @@ export function buildFeed(inbox: InboxData | undefined): FeedItem[] {
     }),
     ...(inbox.portalNotices ?? []).map(notice => {
       const subject = typeof notice.metadata?.subject === 'string' ? notice.metadata.subject : 'Syllabus'
-      const labels: Record<string, { category: FeedCategoryKey; label: string; href: string }> = {
-        storybook_published: { category: 'storybooks', label: 'Storybook published', href: '/student/storybooks' },
-        daily_syllabus_fact: { category: 'syllabus', label: `Daily fact · ${subject}`, href: '/student/assessments#daily-fact' },
-        missed_exam_alert: { category: 'exams', label: 'Missed exam', href: '/student/assessments' },
-        reward_unlocked: { category: 'achievements', label: 'Reward unlocked', href: '/student/profile' },
-        chapter_complete: { category: 'achievements', label: 'Chapter complete', href: '/student/storybooks' },
-      }
-      const item = Object.hasOwn(labels, notice.kind) ? labels[notice.kind] : { category: 'updates' as const, label: 'Study Desk update', href: '/student/notifications' }
-      return { key: `portal:${notice.id}`, source: 'portal' as const, id: notice.id, kind: notice.kind, ...item, title: notice.title, body: notice.body, href: notice.link_href || item.href, createdAt: notice.created_at, read: Boolean(notice.read_at) }
+      if (notice.kind === 'storybook_published') return { key: `portal:${notice.id}`, source: 'portal' as const, id: notice.id, category: 'storybooks' as const, kind: notice.kind, label: 'Storybook published', title: notice.title, body: notice.body, href: notice.link_href || '/student/storybooks', createdAt: notice.created_at, read: Boolean(notice.read_at) }
+      if (notice.kind === 'daily_syllabus_fact') return { key: `portal:${notice.id}`, source: 'portal' as const, id: notice.id, category: 'syllabus' as const, kind: notice.kind, label: `Daily fact · ${subject}`, title: notice.title, body: notice.body, href: notice.link_href || '/student/assessments#daily-fact', createdAt: notice.created_at, read: Boolean(notice.read_at) }
+      return { key: `portal:${notice.id}`, source: 'portal' as const, id: notice.id, category: 'exams' as const, kind: notice.kind, label: 'Missed exam', title: notice.title, body: notice.body, href: notice.link_href || '/student/assessments', createdAt: notice.created_at, read: Boolean(notice.read_at) }
     }),
     ...(inbox.communityNotices ?? []).map(notice => ({
       key: `community:${notice.id}`, source: 'community' as const, id: notice.id, category: 'community' as const, kind: 'community',
@@ -106,10 +98,7 @@ export function applyRead(inbox: InboxData, batch: FeedItem[], readAt: string): 
 
 const timeFormat = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })
 
-function FeedIcon({ category, kind }: Pick<FeedItem, 'category' | 'kind'>) {
-  if (kind === 'missed_exam_alert') return <AlertTriangle size={18} aria-hidden="true" />
-  if (category === 'achievements') return <Trophy size={18} aria-hidden="true" />
-  if (category === 'updates') return <Bell size={18} aria-hidden="true" />
+function FeedIcon({ category }: { category: FeedCategoryKey }) {
   if (category === 'storybooks') return <BookOpen size={18} aria-hidden="true" />
   if (category === 'syllabus') return <Sparkles size={18} aria-hidden="true" />
   if (category === 'community') return <MessagesSquare size={18} aria-hidden="true" />
@@ -176,8 +165,8 @@ export function FeedList({ items, markRead, scrollRoot, compact = false, emptyTe
   return <ul ref={listRef} className={`ntf-list${compact ? ' ntf-list-compact' : ''}`}>
     {items.map(item => {
       const unread = !item.read && !faded.has(item.key)
-      return <li key={item.key} data-feed-key={item.key} data-kind={item.kind} className={`ntf-item ntf-item-${item.category}${unread ? ' ntf-item-unread' : ''}`}>
-        <span className={`ntf-icon ntf-icon-${item.category}`}><FeedIcon category={item.category} kind={item.kind} /></span>
+      return <li key={item.key} data-feed-key={item.key} className={`ntf-item ntf-item-${item.category}${unread ? ' ntf-item-unread' : ''}`}>
+        <span className={`ntf-icon ntf-icon-${item.category}`}><FeedIcon category={item.category} /></span>
         <div className="ntf-copy">
           <span className="ntf-label">{item.label}</span>
           <Link className="ntf-title" href={item.href} onClick={() => { if (!item.read) { queue(item); flush() } }} onNavigate={onOpen}>{item.title}</Link>

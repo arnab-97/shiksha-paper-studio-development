@@ -1,6 +1,5 @@
 import { redirect } from 'next/navigation'
-import Link from 'next/link'
-import { FileCheck2, FolderOpen, Zap } from 'lucide-react'
+import { FileCheck2 } from 'lucide-react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getStudentSession } from '@/lib/student-session'
 import { resultAnalysisSchema, type ResultAnalysis } from '@/lib/result-analysis'
@@ -60,7 +59,7 @@ export default async function StudentResultsPage() {
       <section className="portal-hero" aria-labelledby="results-heading">
         <div>
           <span className="portal-eyebrow">Student workspace</span>
-          <h1 id="results-heading" className="portal-title">My <em>Results.</em></h1>
+          <h1 id="results-heading" className="portal-title">Assessment results</h1>
           <p className="portal-lede">See your marks, read teacher feedback, and find out what to practise next.</p>
         </div>
       </section>
@@ -88,18 +87,10 @@ export default async function StudentResultsPage() {
           /></div>
         })}
       </StudentResultsOverview> : (
-        <div className="studio-results-empty">
-          <dl className="studio-result-summary" aria-label="Results summary">
-            <div className="studio-panel"><dt>Average score</dt><dd>Awaiting scores</dd></div>
-            <div className="studio-panel"><dt>Recent release</dt><dd>No releases yet</dd></div>
-            <div className="studio-panel"><dt>Next focus area</dt><dd>Awaiting feedback</dd></div>
-          </dl>
-          <section className="portal-empty" aria-labelledby="results-empty-heading">
-            <span className="portal-card-icon" aria-hidden="true"><FileCheck2 size={20} /></span>
-            <h2 id="results-empty-heading">No results released yet</h2>
-            <p>Your results will appear here as soon as your teacher releases them. Keep your skills fresh in the meantime.</p>
-            <div className="studio-empty-actions"><Link className="portal-button" href="/student/sprint"><Zap size={16} aria-hidden="true" /> Daily Sprint</Link><Link className="portal-button portal-button-secondary" href="/student/resources"><FolderOpen size={16} aria-hidden="true" /> Shared Resources</Link></div>
-          </section>
+        <div className="portal-empty">
+          <span className="portal-card-icon" aria-hidden="true"><FileCheck2 size={18} /></span>
+          <h2>No results released yet</h2>
+          <p>Your results will appear here when your teacher releases them.</p>
         </div>
       )}
     </main>

@@ -54,7 +54,7 @@ export default async function StudentProfilePage() {
 
   return <ProfileRewardPreviewProvider initial={initial}>
     <div className="portal-page profile-page">
-      <StudentPortalHeader studentName={student.full_name} current="profile" avatarUpdatedAt={avatarUpdatedAt} equippedFrame={initial.frame} equippedTheme={initial.theme} metrics={rewardsData ?? undefined} classLabel={`Class ${student.class_level} · ${student.section}`} />
+      <StudentPortalHeader studentName={student.full_name} current="profile" avatarUpdatedAt={avatarUpdatedAt} equippedFrame={initial.frame} equippedTheme={initial.theme} />
       <main id="student-main" tabIndex={-1} className="portal-container profile-container">
         <div className="profile-back"><Link href="/student/assessments"><ArrowLeft size={16} aria-hidden="true" /> Back to study desk</Link></div>
         <header className="profile-intro">

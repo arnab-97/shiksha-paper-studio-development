@@ -54,9 +54,8 @@ export function StudentResourceList({ resources }: { resources: StudentSharedRes
     return { ...resource, files }
   }).filter(resource => resource.files.length > 0), [resources, filter, normalizedQuery])
 
-  const visibleFileCount = visibleResources.reduce((total, resource) => total + resource.files.length, 0)
-  const fileCount = resources.reduce((total, resource) => total + resource.files.length, 0)
-  const empty = !resources.length && <section className="resource-empty" aria-labelledby="resource-empty-heading">
+  if (!resources.length) {
+    return <section className="resource-empty" aria-labelledby="resource-empty-heading">
       <div className="resource-empty-art"><Image src="/study-nook.png" alt="" width={250} height={250} priority /></div>
       <p className="resource-empty-kicker">Your quiet corner for class notes</p>
       <h2 id="resource-empty-heading">A little room for good ideas.</h2>
@@ -67,22 +66,20 @@ export function StudentResourceList({ resources }: { resources: StudentSharedRes
         <Link href="/student/results"><FileText size={17} aria-hidden="true" /><span><strong>Review past results</strong><small>See notes from your teacher</small></span><ArrowRight size={15} aria-hidden="true" /></Link>
       </nav>
     </section>
+  }
 
   return <section className="resource-browser" aria-label="Shared class resources">
-    <div className="resource-toolbar studio-library-toolbar">
+    <div className="resource-toolbar">
+      <div className="resource-filters" role="group" aria-label="Filter files by type">
+        {FILTERS.map(option => <button key={option.id} type="button" aria-pressed={filter === option.id} onClick={() => setFilter(option.id)}>{option.label}</button>)}
+      </div>
       <label className="resource-search">
         <span className="sr-only">Search resources and files</span>
         <Search size={17} aria-hidden="true" />
-        <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search class resources…" />
+        <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search resources" />
       </label>
-      <div className="studio-library-filters">
-        <div className="resource-filters" role="group" aria-label="Filter files by type">
-          {FILTERS.map(option => <button key={option.id} type="button" aria-pressed={filter === option.id} onClick={() => setFilter(option.id)}>{option.label}</button>)}
-        </div>
-        <span className="portal-count" aria-live="polite">{visibleFileCount === fileCount ? `${fileCount} ${fileCount === 1 ? 'file' : 'files'}` : `${visibleFileCount} of ${fileCount} files`}</span>
-      </div>
     </div>
-    {empty || (visibleResources.length ? <div className="portal-resource-stack">
+    {visibleResources.length ? <div className="portal-resource-stack">
       {visibleResources.map(resource => {
         const headingId = `resource-${resource.id}`
         return <section key={resource.id} className="portal-resource" aria-labelledby={headingId}>
@@ -103,7 +100,7 @@ export function StudentResourceList({ resources }: { resources: StudentSharedRes
                 <div className="portal-file-preview">
                   {file.url && isImageType(file.type)
                     ? <img src={file.url} alt="" loading="lazy" />
-                    : <div className="portal-file-doc">{isImageType(file.type) ? <ImageIcon size={25} aria-hidden="true" /> : <FileText size={25} aria-hidden="true" />}</div>}
+                    : <div className="portal-file-doc"><FileText size={25} aria-hidden="true" /><span>{label}</span></div>}
                   <span className="portal-file-type" aria-hidden="true">{isImageType(file.type) ? <ImageIcon size={13} /> : <FileText size={13} />}{label}</span>
                 </div>
                 <div className="portal-file-info">
@@ -111,13 +108,13 @@ export function StudentResourceList({ resources }: { resources: StudentSharedRes
                   <p className="portal-file-meta">{label} · {formatSize(file.size)}</p>
                 </div>
                 {file.url
-                  ? <div className="portal-file-actions"><a className="portal-button portal-button-secondary" href={file.url} target="_blank" rel="noopener noreferrer">Open in new tab <span className="sr-only">: {file.name}</span><ExternalLink size={14} aria-hidden="true" /></a></div>
+                  ? <div className="portal-file-actions"><a className="portal-button portal-button-secondary" href={file.url} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} aria-hidden="true" /> Open file <span className="sr-only">{file.name} (opens in a new tab)</span></a></div>
                   : <p className="portal-file-unavailable">Unavailable right now. Refresh the page to try again.</p>}
               </li>
             })}
           </ul>
         </section>
       })}
-    </div> : <p className="resource-no-results" role="status">No shared files match this search or file type.</p>)}
+    </div> : <p className="resource-no-results" role="status">No shared files match this search or file type.</p>}
   </section>
 }

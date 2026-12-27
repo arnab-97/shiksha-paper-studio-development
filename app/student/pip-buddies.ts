@@ -1,5 +1,5 @@
 export const buddies = {
-  fox: { name: 'Aloysius', animal: 'Fox', coat: '#da682b', soft: '#ffdeb4', accent: '#9b4737', tip: 0 },
+  fox: { name: 'Pip', animal: 'Fox', coat: '#da682b', soft: '#ffdeb4', accent: '#9b4737', tip: 0 },
   owl: { name: 'Olive', animal: 'Owl', coat: '#8b75b7', soft: '#e7d7f2', accent: '#d99946', tip: 1 },
   rabbit: { name: 'Clover', animal: 'Rabbit', coat: '#61a78c', soft: '#d5edce', accent: '#a76176', tip: 2 },
   otter: { name: 'Pebble', animal: 'Otter', coat: '#986248', soft: '#f3cd9e', accent: '#bb826d', tip: 3 },

@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Feather, LoaderCircle, ShieldCheck, Sparkles, X } from 'lucide-react'
+import { Feather, LoaderCircle, Sparkles, X } from 'lucide-react'
 import { defaultReadingLevel, proseInput, proseRangeLabel, proseRanges, readingLevels, type ProseInput } from '@/lib/storybook-prose-format'
 
 export class StudioRequestError extends Error { constructor(message: string, readonly status: number) { super(message) } }
@@ -45,7 +45,7 @@ export function StoryComposer({ input, onChange, onWrite, onManual, disabled, pe
     <label className="story-field story-composer-prompt"><span className="font-serif">What story do you want to tell?</span>
       <textarea ref={ideaRef} dir="auto" rows={3} maxLength={1500} required disabled={disabled} readOnly={pending} aria-describedby={hint} value={input.idea} onChange={event => onChange({ idea: event.target.value })} placeholder="A word, a character, or a whole adventure…" />
     </label>
-    <p id={hint} className="story-muted studio-safety-note"><ShieldCheck size={17} aria-hidden="true" /> <span>AI checks stories for student safety. Keep your idea age-appropriate and leave out graphic violence, harm to children, and real personal details.</span></p>
+    <p id={hint} className="story-muted">AI checks stories for student safety. Keep your idea age-appropriate and leave out graphic violence, harm to children, and real personal details.</p>
     <div className="story-actions story-starters" role="group" aria-label="Idea starters">
       {ideaStarters.map(({ label, ideas }) => <button className="portal-button portal-button-secondary" type="button" key={label} disabled={blocked} onClick={() => {
         const choices = ideas.filter(idea => idea !== input.idea && ` ${idea}` !== starter)
@@ -78,6 +78,6 @@ export function StoryComposer({ input, onChange, onWrite, onManual, disabled, pe
       <span role="status" className="sr-only">{pending ? 'Writing your story…' : ''}</span>
       {onManual && <button type="button" className="portal-button portal-button-secondary" disabled={blocked} onClick={onManual}><Feather size={17} aria-hidden="true" /> Write it myself</button>}
     </div>
-    <p className="story-cost studio-story-credit">{credits !== null && <strong><Sparkles size={14} aria-hidden="true" /> {credits} text {credits === 1 ? 'credit' : 'credits'} left</strong>}<span>{credits === 0 ? 'Credits reset at midnight India time.' : 'Saving AI-written text costs 1 credit.'}</span></p>
+    <p className="story-cost">{credits === 0 ? 'No text credits left today. Credits reset at midnight India time.' : `1 text credit when story text is saved${credits === null ? '' : ` · ${credits} left`}`}</p>
   </form>
 }

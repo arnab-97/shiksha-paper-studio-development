@@ -13,7 +13,7 @@ export default async function StudentAssessmentsPage() {
   if (!session) redirect('/student/login')
   const admin = createAdminClient()
   const [{ data: student }, { data: assignments }] = await Promise.all([
-    admin.from('students').select('id,owner_id,full_name,class_level,section,is_active').eq('id', session.studentId).maybeSingle(),
+    admin.from('students').select('id,owner_id,full_name,class_level,is_active').eq('id', session.studentId).maybeSingle(),
     admin.from('assessment_assignments').select('assessment_id').eq('student_id', session.studentId),
   ])
   if (!student?.is_active) redirect('/student/login')
@@ -54,5 +54,5 @@ export default async function StudentAssessmentsPage() {
     ? { xp: rewards.xp, stars: rewards.stars, currentStreak: rewards.currentStreak, longestStreak: rewards.longestStreak, checkedInToday: rewards.checkedInToday, level: rewards.level, levelXp: rewards.levelXp, nextUnlock: rewards.nextUnlock, equippedFrame: rewards.equipped.frame }
     : { xp: 0, stars: 0, currentStreak: 0, longestStreak: 0, checkedInToday: false, level: 1, levelXp: 0, nextUnlock: null, equippedFrame: 'frame-slate' }
 
-  return <StudentDashboard studentId={student.id} studentName={student.full_name} classLabel={`Class ${student.class_level}${student.section ? ` · ${student.section}` : ''}`} assessments={available} date={new Date(now)} rewards={deskRewards} dailyFact={dailyFact} sprint={sprint} />
+  return <StudentDashboard studentId={student.id} studentName={student.full_name} assessments={available} date={new Date(now)} rewards={deskRewards} dailyFact={dailyFact} sprint={sprint} />
 }

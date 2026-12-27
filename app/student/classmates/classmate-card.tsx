@@ -70,14 +70,3 @@ export function ClassmateRow({ student, isViewer }: { student: Classmate; isView
     <div className="classmate-row-badges"><ClassmateBadges badges={student.badges} /></div>
   </li>
 }
-
-export function ClassmatePublicCard({ student, classLabel }: { student: Classmate; classLabel: string }) {
-  return <section className="profile-card classmate-public-card student-space-theme" data-theme={student.theme} aria-labelledby="classmate-name">
-    <div className="classmate-public-banner" aria-hidden="true"><BannerScene id={student.banner} /></div>
-    <div className="classmate-public-content">
-      <div className="classmate-public-heading"><ClassmateAvatar student={student} /><div><p className="studio-kicker">Classmate profile</p><h1 id="classmate-name" className="font-serif">{student.name}</h1><p>{classLabel} · Level {student.level}</p></div></div>
-      <MonthlyStats student={student} />
-      <section className="classmate-public-badges"><h2>Active badges</h2><ClassmateBadges badges={student.badges} /></section>
-    </div>
-  </section>
-}

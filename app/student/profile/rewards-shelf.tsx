@@ -6,6 +6,7 @@ import { Check, Flame, LoaderCircle, Lock, Medal, Sparkles, Star, Target, Zap } 
 import { AnimatedNumber, celebrateStudentReward } from '../reward-celebration'
 import { BannerScene, ProfileFrameAvatar } from './profile-artwork'
 import { useProfileRewardPreview } from './profile-reward-preview'
+import { CopyProfileLink } from './profile-links'
 
 type RewardCategory = 'frame' | 'banner' | 'theme'
 type RewardRequirement = { label: string; current: number; target: number; met: boolean }
@@ -69,7 +70,7 @@ function resetMedallionPointer(event: ReactPointerEvent<HTMLLIElement>) {
   event.currentTarget.style.removeProperty('--badge-tilt-y')
 }
 
-function BadgeCard({ badge, featured = false }: { badge: RewardBadge; featured?: boolean }) {
+function BadgeCard({ badge, studentName, sharePath, featured = false }: { badge: RewardBadge; studentName: string; sharePath?: string; featured?: boolean }) {
   const earned = Boolean(badge.earnedAt)
   return <li
     className={`reward-badge${earned ? ' reward-badge-earned' : ' reward-badge-locked'}${featured ? ' reward-badge-featured' : ''}`}
@@ -87,6 +88,7 @@ function BadgeCard({ badge, featured = false }: { badge: RewardBadge; featured?:
     <div className="reward-badge-copy">
       <span className="badge-tier">{badge.tier}</span>
       <strong>{badge.name}{earned && <span className="sr-only"> (earned)</span>}</strong>
+      {earned && <bdi className="badge-nameplate">{studentName}</bdi>}
       <p>{badge.description}</p>
       {earned && badge.earnedAt
         ? <div className="badge-validity"><span className="badge-earned-pill"><Check size={13} aria-hidden="true" /> Earned {dateFormat.format(new Date(badge.earnedAt))}</span>{badge.expiresAt && <span>Resets <time dateTime={badge.expiresAt}>{dateFormat.format(new Date(badge.expiresAt))}</time> at midnight IST</span>}</div>
@@ -96,19 +98,20 @@ function BadgeCard({ badge, featured = false }: { badge: RewardBadge; featured?:
             {badge.wasEarned && <small>Earned in a previous month</small>}
             <small title={`Earn ${badge.stars} stars when this badge unlocks`}>Unlock payout: +{badge.stars} stars</small>
           </div>}
+      {earned && sharePath && <CopyProfileLink key={badge.id} path={`${sharePath}?badge=${badge.id}`} label={`Copy ${badge.name} badge link`} />}
     </div>
   </li>
 }
 
-function BadgeShelf({ badges }: { badges: RewardBadge[] }) {
+function BadgeShelf({ badges, studentName, sharePath }: { badges: RewardBadge[]; studentName: string; sharePath?: string }) {
   const starter = badges.find(badge => badge.tier === 'Starter')
   return <section className="rewards-badges" aria-labelledby="badge-shelf-heading">
     <div className="rewards-section-heading">
-      <div><h3 id="badge-shelf-heading">Badge shelf</h3><p>Badges are active until the next monthly reset. After that, you can earn them again.</p></div>
+      <div><h3 id="badge-shelf-heading">Badge shelf</h3><p>Share your earned badges with your school roster. Badges are active until the next monthly reset.</p></div>
       <span className="badge-shelf-count">{badges.filter(badge => badge.earnedAt).length} / {badges.length} earned</span>
     </div>
-    {starter && <ul className="rewards-badges-featured"><BadgeCard badge={starter} featured /></ul>}
-    <ul className="rewards-badge-grid">{badges.filter(badge => badge.tier !== 'Starter').map(badge => <BadgeCard key={badge.id} badge={badge} />)}</ul>
+    {starter && <ul className="rewards-badges-featured"><BadgeCard badge={starter} studentName={studentName} sharePath={sharePath} featured /></ul>}
+    <ul className="rewards-badge-grid">{badges.filter(badge => badge.tier !== 'Starter').map(badge => <BadgeCard key={badge.id} badge={badge} studentName={studentName} sharePath={sharePath} />)}</ul>
   </section>
 }
 
@@ -200,7 +203,7 @@ function RewardCard({
   </li>
 }
 
-export function RewardsShelf({ initial, studentName, avatarUpdatedAt, view = 'shop' }: { initial: RewardsProfileData; studentName: string; avatarUpdatedAt: string | null; view?: 'badges' | 'shop' }) {
+export function RewardsShelf({ initial, studentName, avatarUpdatedAt, view = 'shop', sharePath }: { initial: RewardsProfileData; studentName: string; avatarUpdatedAt: string | null; view?: 'badges' | 'shop'; sharePath?: string }) {
   const [profile, setProfile] = useState(initial)
   const [busy, setBusy] = useState<string | null>(null)
   const [message, setMessage] = useState('')
@@ -241,7 +244,7 @@ export function RewardsShelf({ initial, studentName, avatarUpdatedAt, view = 'sh
   }
 
   if (view === 'badges') return <section className="profile-card rewards-card rewards-badge-panel" data-theme={selection.theme} aria-label="Badge shelf">
-    <div className="rewards-body"><BadgeShelf badges={profile.badges} /></div>
+    <div className="rewards-body"><BadgeShelf badges={profile.badges} studentName={studentName} sharePath={sharePath} /></div>
     {message && <p className="rewards-message" role="status">{message}</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
   </section>

@@ -66,7 +66,13 @@ export async function communityMember(role: Role, knownAccount?: string) {
   if (!identity) return null
   try {
     const { alias, displayName, cacheKey, role, moderator, safeguarding, retryAt } = await forMember<Member>('join', identity)
-    return { alias, displayName: role === 'teacher' ? displayName : null, cacheKey, role, moderator, safeguarding, retryAt }
+    if (identity.role === 'student') {
+      const { data, error } = await createAdminClient().from('students').select('full_name').eq('id', identity.account).eq('is_active', true).maybeSingle()
+      if (error) throw new CommunityError(503, 'Community is temporarily unavailable.')
+      if (!data) return null
+      return { alias, displayName: data.full_name as string, profileId: identity.account, cacheKey, role, moderator, safeguarding, retryAt }
+    }
+    return { alias, displayName, cacheKey, role, moderator, safeguarding, retryAt }
   }
   catch (error) {
     if (error instanceof CommunityError && error.status === 403) return null

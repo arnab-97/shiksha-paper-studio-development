@@ -178,7 +178,7 @@ function PostCard({ post, member, feed, changed, deleted, children }: { post: Po
     <header className="sc-post-head">
       <CommunityAvatar alias={post.alias} size={post.depth > 0 ? 'sm' : 'md'} />
       <div className="sc-post-who">
-        <bdi className="sc-post-author">{communityDisplayName(post)}</bdi>
+        {post.profileId ? <Link prefetch={false} href={`/student/profile/${post.profileId}`} className="sc-post-author sc-profile-author"><bdi>{communityDisplayName(post)}</bdi></Link> : <bdi className="sc-post-author">{communityDisplayName(post)}</bdi>}
         <span className="sc-post-meta">
           <time dateTime={post.publishedAt}>{date.format(new Date(post.publishedAt))}</time>
           <span className="sc-role">{post.role === 'teacher' ? 'Teacher' : 'Student'}</span>

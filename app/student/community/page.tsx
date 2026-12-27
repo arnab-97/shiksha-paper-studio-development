@@ -25,7 +25,7 @@ export default async function StudentCommunityPage({ searchParams }: { searchPar
     <StudentPortalHeader studentName={student.full_name} current="community" />
     <main id="student-main" tabIndex={-1} className="portal-container profile-container community-container">
       {access.status === 'ready'
-        ? <StudyCommunity key={access.member.cacheKey} member={access.member} thread={target.data} view={params.view} privateName={student.full_name} />
+        ? <StudyCommunity key={access.member.cacheKey} member={access.member} thread={target.data} view={params.view} />
         : <CommunityAvailability status={access.status} role="student" />}
     </main>
   </div>

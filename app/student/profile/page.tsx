@@ -11,10 +11,14 @@ import { RewardsShelf } from './rewards-shelf'
 import { ProfileRewardPreviewProvider, StudentProfileSummary } from './profile-reward-preview'
 import { ProfileTabs } from './profile-tabs'
 import { StudentRewardCelebration } from '../reward-celebration'
+import { getProfileBooks, getProfileUsername } from '@/lib/student-roster-profile'
+import { studentProfilePath } from '@/lib/student-profile-links'
+import { ProfileUsername } from './profile-links'
+import { ProfileBookshelf } from './profile-showcase'
 
 export const metadata = {
   title: 'My profile | shiksha.studio',
-  description: 'Create an illustrated student avatar or upload a profile picture.',
+  description: 'Customize your student profile, share badges, and showcase published books.',
   robots: { index: false, follow: false },
 }
 
@@ -28,7 +32,11 @@ export default async function StudentProfilePage() {
   ])
   const imagesUsed = usage.data?.images ?? 0
   const ownerId = account.data?.owner_id as string | undefined
-  const rewards = ownerId ? await getRewardsProfile(admin, student.id, ownerId).catch(() => null) : null
+  const [rewards, username, shelf] = await Promise.all([
+    ownerId ? getRewardsProfile(admin, student.id, ownerId).catch(() => null) : null,
+    getProfileUsername(student.id).catch(() => undefined),
+    ownerId ? getProfileBooks(student.id, { owner_id: ownerId }) : null,
+  ])
   const initial = rewards?.equipped ?? { frame: 'frame-slate', banner: 'banner-none', theme: 'theme-slate' }
   const rewardsData = rewards ? {
     xp: rewards.xp, stars: rewards.stars, level: rewards.level, levelXp: rewards.levelXp,
@@ -41,7 +49,7 @@ export default async function StudentProfilePage() {
     <AvatarCreator studentName={student.full_name} initialGender={gender} avatarUpdatedAt={avatarUpdatedAt} imagesRemaining={usage.error ? null : Math.max(0, DAILY_IMAGE_LIMIT - imagesUsed)} imageLimit={DAILY_IMAGE_LIMIT} christmas={isChristmasSeason(new Date())} />
   </section>
   const rewardsUnavailable = <section className="profile-card profile-rewards-unavailable"><h2>Rewards are temporarily unavailable</h2><p>Your avatar studio is ready. Please return to rewards in a little while.</p></section>
-  const badgesPanel = rewardsData ? <RewardsShelf initial={rewardsData} studentName={student.full_name} avatarUpdatedAt={avatarUpdatedAt} view="badges" /> : rewardsUnavailable
+  const badgesPanel = rewardsData ? <RewardsShelf initial={rewardsData} studentName={student.full_name} avatarUpdatedAt={avatarUpdatedAt} view="badges" sharePath={studentProfilePath(student.id)} /> : rewardsUnavailable
   const shopPanel = rewardsData ? <RewardsShelf initial={rewardsData} studentName={student.full_name} avatarUpdatedAt={avatarUpdatedAt} view="shop" /> : rewardsUnavailable
 
   return <ProfileRewardPreviewProvider initial={initial}>
@@ -52,7 +60,7 @@ export default async function StudentProfilePage() {
         <header className="profile-intro">
           <p className="studio-kicker"><UserRound size={16} aria-hidden="true" /> YOUR STUDENT SPACE</p>
           <h1 className="font-serif text-balance">My <em>profile.</em></h1>
-          <p>Your profile picture appears across your student pages. Create an illustrated avatar or upload a picture you already love.</p>
+          <p>Make your study space your own. Customize your look and share your achievements and published stories with your school roster.</p>
         </header>
         <section className="profile-card profile-summary-card" aria-labelledby="profile-card-title">
           <StudentProfileSummary
@@ -67,6 +75,8 @@ export default async function StudentProfilePage() {
             stars={rewards?.stars ?? 0}
           />
         </section>
+        <ProfileUsername id={student.id} username={username ?? null} />
+        {shelf && <ProfileBookshelf shelf={shelf} path={studentProfilePath(student.id)} />}
         <ProfileTabs badgeCount={badgeCount} avatar={avatarPanel} badges={badgesPanel} rewards={shopPanel} />
         <StudentRewardCelebration />
       </main>

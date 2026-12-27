@@ -147,7 +147,7 @@ export function Composer({ member, retryAt, target, edit, onSubmitted, onClose }
           <span>Posting as <bdi>{communityDisplayName(member)}</bdi></span>
           <span className="sc-role">{member.role === 'teacher' ? 'Teacher' : 'Student'}</span>
         </p>
-        <p className="sc-muted" style={{ marginTop: 6 }}>{member.role === 'teacher' ? 'Signed-in members see your Study Circle display name, not your login.' : 'Other members see your Study Circle alias, not your full name.'}</p>
+        <p className="sc-muted" style={{ marginTop: 6 }}>{member.role === 'teacher' ? 'Signed-in members see your Study Circle display name, not your login.' : 'Students on your school roster see your name. Other members see your Study Circle alias.'}</p>
       </div>
       {onClose && <button type="button" className="sc-icon-btn" aria-label="Close composer" disabled={state !== 'idle'} onClick={onClose}><X size={18} aria-hidden="true" /></button>}
     </div>

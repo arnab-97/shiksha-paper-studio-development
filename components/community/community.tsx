@@ -61,7 +61,7 @@ export function StudyCommunity({ member, thread, view, saveTeacherName }: { memb
     <header className="sc-hero">
       <div className="sc-hero-copy">
         <p className="sc-hero-kicker"><MessagesSquare size={17} aria-hidden="true" /> Student &amp; teacher community</p>
-        <h1>{communityName}</h1>
+        <h1>{member.role === 'student' ? <>Study <em>Circle.</em></> : communityName}</h1>
         <p>Ask a question, swap study tips, or help someone understand a topic.</p>
       </div>
       <div className="sc-posting-group">
@@ -83,7 +83,13 @@ export function StudyCommunity({ member, thread, view, saveTeacherName }: { memb
       ><Icon size={16} aria-hidden="true" />{name}</Link>)}
     </nav>
     <div role="status" className={message ? 'sc-toast' : 'sr-only'}>{message}</div>
-    {active === 'feed' && <Discussion key={thread ?? 'feed'} member={member} thread={thread} retryAt={retryAt} onSubmitted={submitted} />}
+    {active === 'feed' && <div className={member.role === 'student' && !thread ? 'studio-community-grid' : undefined}>
+      <Discussion key={thread ?? 'feed'} member={member} thread={thread} retryAt={retryAt} onSubmitted={submitted} />
+      {member.role === 'student' && !thread && <aside className="studio-community-rail" aria-label="Study Circle guidance">
+        <section className="studio-panel"><ShieldCheck size={19} aria-hidden="true" /><h2>Good study company</h2><p>Stay on schoolwork, be kind, and explain your thinking. Keep private details out of posts. If a post breaks the rules, report it.</p></section>
+        <section className="studio-panel"><MessagesSquare size={19} aria-hidden="true" /><h2>What to share</h2><ul><li>Questions</li><li>Study tips</li><li>Ideas</li></ul></section>
+      </aside>}
+    </div>}
     {active === 'mine' && <Submissions member={member} retryAt={retryAt} onSubmitted={submitted} />}
     {active === 'inbox' && <CommunityInbox member={member} />}
     {active === 'queue' && <TeacherReviewQueue member={member} />}

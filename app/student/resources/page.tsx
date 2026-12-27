@@ -68,7 +68,7 @@ export default async function StudentResourcesPage() {
         <section className="portal-hero" aria-labelledby="resources-heading">
           <div>
             <span className="portal-eyebrow">Student workspace</span>
-            <h1 id="resources-heading" className="portal-title">Shared resources</h1>
+            <h1 id="resources-heading" className="portal-title">Shared <em>Resources.</em></h1>
             <p className="portal-lede">Find notes, worksheets, and reference material from your teacher. Files open in a new tab.</p>
           </div>
           <p className="field-page-count">{sharedResources.length} {sharedResources.length === 1 ? 'resource' : 'resources'} · {fileCount} {fileCount === 1 ? 'file' : 'files'}</p>

@@ -89,6 +89,8 @@ export function CharacterSays({ studentId, examInProgress = false, submittedAt =
   const [dragging, setDragging] = useState(false)
   const [panel, setPanel] = useState<Panel | null>(null)
   const [chatOpened, setChatOpened] = useState(false)
+  const [undocked, setUndocked] = useState(false)
+  const [quiet, setQuiet] = useState(false)
   const [draftBuddy, setDraftBuddy] = useState<BuddyId>()
   const [draftNickname, setDraftNickname] = useState<string>()
   const [saveError, setSaveError] = useState('')
@@ -103,12 +105,12 @@ export function CharacterSays({ studentId, examInProgress = false, submittedAt =
   const reducedMotion = systemMotionReduced || prefs.calm
   const christmas = clock !== null && isChristmasSeason(new Date(clock))
   const ambientState = clock === null ? examInProgress ? 'exam_focus' : 'idle' : deskBuddyState(clock, examInProgress, submittedAt)
-  const resting = isRestingBuddy(ambientState)
+  const resting = quiet || isRestingBuddy(ambientState)
   const state: BuddyState = dragging ? 'dragging' : reaction === 'landing' ? 'landing' : resting ? ambientState : reaction ?? ambientState
   const choice = draftBuddy ?? prefs.buddy
   const nickname = draftNickname ?? prefs.nickname
   const name = prefs.nickname || buddies[prefs.buddy].name
-  const { data } = useSWR(mounted ? ['/api/student/pip', studentId] as const : null, fetchTips, {
+  const { data } = useSWR(mounted && (chatOpened || undocked) ? ['/api/student/pip', studentId] as const : null, fetchTips, {
     shouldRetryOnError: false, revalidateOnFocus: false, revalidateOnReconnect: false, revalidateIfStale: false,
   })
   const tip = (data?.tips ?? generalPipTips)[buddies[prefs.buddy].tip]
@@ -371,6 +373,7 @@ export function CharacterSays({ studentId, examInProgress = false, submittedAt =
         data-dragging={dragging}
         ref={widget}
         data-peeking={peeking}
+        data-docked={quiet || (!undocked && peeking)}
         data-moving={!!journey}
         data-state={state}
         data-reduced={reducedMotion}
@@ -391,12 +394,12 @@ export function CharacterSays({ studentId, examInProgress = false, submittedAt =
           >
             <span className="pip-name-tag"><span className="pip-name-dot" aria-hidden="true" /><span className="truncate">{name}</span></span>
           </button>
-          <MascotArt id={prefs.buddy} reducedMotion={reducedMotion} peeking={peeking} journey={journey} state={journey && !dragging ? 'idle' : state} revision={revision} christmas={christmas} active={!panel && mounted && clock !== null} />
+          <MascotArt id={prefs.buddy} reducedMotion={reducedMotion} peeking={peeking} journey={journey} state={journey && !dragging ? 'idle' : state} revision={revision} christmas={christmas} active={!quiet && (undocked || !peeking) && !panel && mounted && clock !== null} />
           <span id={`${id}-gesture`} className="sr-only">{resting ? 'Your buddy stays quiet while resting.' : examInProgress ? 'Tap once to pet your buddy.' : 'Tap once to pet and explore, or twice quickly for zoomies.'} Drag or use the arrow keys to move 16 pixels. Hold Shift with an arrow key to move 48 pixels. Press and hold or use the context menu to open Buddy settings.</span>
         </div>
         <span className="sr-only" role="status">{perch && !journey ? `${name} landed by ${perch.label}.` : reply ? `${name} has replied. Open chat to read the message.` : ''}</span>
       </aside>
-      <button className="pip-chat-launch" type="button" aria-haspopup="dialog" aria-label={`Chat with ${name}`} onClick={event => openPanel('chat', event.currentTarget)}><MessageCircle size={17} aria-hidden="true" />{reply ? 'Read reply' : 'Buddy chat'}</button>
+      <button className="pip-chat-launch" type="button" aria-haspopup="dialog" aria-label={`Chat with ${name}${reply ? ', new reply' : ''}`} onClick={event => openPanel('chat', event.currentTarget)}><span className="studio-buddy-icon" aria-hidden="true"><BuddyIllustration id={prefs.buddy} christmas={christmas} /></span>{reply ? 'Read reply' : name}<MessageCircle size={16} aria-hidden="true" />{reply && <span className="studio-buddy-ping" aria-hidden="true" />}</button>
     </div>
 
     <dialog ref={dialog} className="pip-dialog" data-panel={panel} aria-labelledby={`${id}-title`}
@@ -452,10 +455,12 @@ export function CharacterSays({ studentId, examInProgress = false, submittedAt =
           {christmas && <p className="pip-customize-hint">Christmas portraits · {christmasSeasonLabel}, India time</p>}
           <label className="pip-switch"><input type="checkbox" checked={prefs.calm} onChange={event => { settleHome(); updateTab({ calm: event.target.checked }) }} aria-describedby={`${id}-motion`} />Calm motion</label>
           <p className="pip-customize-hint" id={`${id}-motion`}>{systemMotionReduced ? 'Your device already requests reduced motion.' : 'Use gentle fades and smaller movements in this tab.'}</p>
+          <label className="pip-switch"><input type="checkbox" checked={quiet} onChange={event => { setQuiet(event.target.checked); settleHome() }} />Let {name} rest for this visit</label>
           <p className="pip-customize-hint"><strong>Default sleep hours:</strong> {buddySleepSchedule.label} (India time).</p>
           <footer className="pip-customize-footer">
+            <button type="button" className="pip-reset" disabled={quiet} onClick={() => { setUndocked(true); opener.current = face.current; dialog.current?.close() }}>Move buddy (arrow keys)</button>
+            <button type="button" className="pip-reset" onClick={() => { settleHome(); updateTab({ position: null }); setUndocked(false) }} disabled={!undocked && peeking}>Dock buddy</button>
             <button type="button" className="pip-reset" onClick={() => openPanel('movement')}>Movement lab</button>
-            <button type="button" className="pip-reset" onClick={() => { settleHome(); updateTab({ position: null }) }} disabled={!position && !perch}>Reset position</button>
             <button type="submit" className="pip-save" disabled={saving || loadingPreferences}>{saving ? 'Saving…' : loadingPreferences ? 'Loading…' : 'Save buddy'}</button>
           </footer>
         </form>}

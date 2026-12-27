@@ -143,13 +143,13 @@ export function NotificationCenter({ studentId }: { studentId: string }) {
     syllabus: items.filter(item => item.category === 'syllabus' && !item.read).length,
   }), [items])
 
-  return <div className="flex flex-col gap-5">
+  return <div className="studio-inbox-grid">
     <section className="profile-card ntf-center-card" aria-labelledby="all-notifications-heading">
       <div className="flex flex-col gap-4 p-5 sm:p-6">
         <div className="ntf-center-head">
           <div>
             <h2 id="all-notifications-heading" className="text-lg font-semibold">Your notifications</h2>
-            <p className="text-sm text-[color:var(--sp-muted)]">Exam and result releases, published storybooks, daily syllabus facts and missed-exam alerts. Items mark themselves as read as you view them, and the bell clears automatically.</p>
+            <p className="ntf-autonote"><span className="studio-status"><i /> Auto-read is on</span> · Notices are marked as read as you see them.</p>
           </div>
         </div>
         <FilterPills value={filter} onChange={setFilter} counts={counts} />
@@ -173,7 +173,7 @@ export function NotificationCenter({ studentId }: { studentId: string }) {
           {active && <button type="button" className="portal-button portal-button-secondary" disabled={busy || testing} onClick={() => void testDeviceAlert()}>{testing ? 'Showing test alert…' : 'Test device alert'}</button>}
         </div>
         <NotificationSoundControl />
-        <StudentInstallControl />
+        <div className="studio-install-card"><p>Open your desk from your home screen.</p><StudentInstallControl /></div>
         <p role="status" className="text-sm text-[color:var(--sp-muted)]">{message}</p>
         {actionError && <p role="alert" className="form-error">{actionError}</p>}
       </div>

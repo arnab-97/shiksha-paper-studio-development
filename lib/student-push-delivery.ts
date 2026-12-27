@@ -41,6 +41,8 @@ export async function deliverReleaseBatch(assessmentId: string, kind: 'exam' | '
           const status = cause && typeof cause === 'object' && 'statusCode' in cause ? cause.statusCode : null
           expired = status === 404 || status === 410
           if (!expired && (typeof status !== 'number' || status === 401 || status === 403 || status === 408 || status === 429 || status >= 500)) {
+            await admin.from('student_push_deliveries').update({ claimed_until: new Date(0).toISOString() })
+              .eq('notification_id', notification_id).eq('subscription_id', subscription_id).eq('claim', claim).eq('done', false)
             throw new Error('Push provider is temporarily unavailable.')
           }
         }

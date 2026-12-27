@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { generateText, Output } from 'ai'
-import { CommunityError, communityEnabled, communityError, communityJson, communityMember, communityRpc, forMember, getCommunityIdentity, readCommunity } from '@/lib/community/server'
+import { communityEnabled, communityError, communityJson, communityMember, communityRpc, forMember, getCommunityIdentity, readCommunity } from '@/lib/community/server'
 import { communityImageLimit, postKinds, subjects, type SubmissionResult } from '@/lib/community/types'
 import { dispatchCommunityRevision } from '@/lib/community/dispatch'
 import { normalizeCommunityImage } from '@/lib/community/image'
@@ -29,7 +29,7 @@ const interaction = z.discriminatedUnion('action', [
 const reportAction = z.strictObject({ revisionId: uuid, reportId: uuid, action: z.enum(['remove','dismiss','escalate','acknowledge']) })
 const ideaInput = z.strictObject({ subject: z.enum(subjects), kind: z.enum(postKinds) })
 const ideaOutput = z.object({ title: z.string().max(140), body: z.string().max(550) })
-const reading = new Set(['member','feed','thread','replies','mine','queue','review-settings','reports','safeguarding','unread','notices','draft','image','avatar'])
+const reading = new Set(['member','feed','thread','replies','mine','queue','review-settings','reports','safeguarding','unread','notices','draft','image'])
 const writing = new Set(['submit','delete-post','review-action','review-settings','recover-reviews','interact','report-action','notices','draft','idea'])
 type Context = { params: Promise<{ role: string; scope: string }> }
 
@@ -64,20 +64,6 @@ export async function GET(request: Request, context: Context) {
     if (scope === 'queue' && member.role !== 'teacher') return communityJson({ error: 'Teacher review access is required.' }, 403)
     if (scope === 'mine' || scope === 'queue') {
       await communityRpc<number>('recover_reviews', { p_role: member.role, p_account: member.account, p_queue: scope === 'queue' }).catch(() => 0)
-    }
-    if (scope === 'avatar') {
-      const rawId = new URL(request.url).searchParams.get('id')
-      if (rawId && !uuid.safeParse(rawId).success) return invalid()
-      try {
-        const avatar = await forMember<{ data: string }>('avatar', member, { p_item: rawId ?? null })
-        return new Response(new Uint8Array(Buffer.from(avatar.data, 'base64')), { headers: {
-          'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=300', 'X-Content-Type-Options': 'nosniff',
-          'Cross-Origin-Resource-Policy': 'same-origin',
-        } })
-      } catch (error) {
-        if (error instanceof CommunityError && error.status === 404) return new Response(null, { status: 404, headers: { 'Cache-Control': 'private, no-store' } })
-        throw error
-      }
     }
     const query = new URL(request.url).searchParams, id = query.get('id'), rawOffset = query.get('offset') ?? '0'
     const offset = Number(rawOffset)

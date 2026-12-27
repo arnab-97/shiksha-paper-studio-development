@@ -1,5 +1,7 @@
 'use client'
 
+import { studyThemeName } from '@/lib/student-cosmetics'
+
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { Download, Paintbrush2, Snowflake, Trash2, Upload, WandSparkles } from 'lucide-react'
@@ -203,7 +205,7 @@ export function AvatarCreator({ studentName, initialGender, avatarUpdatedAt, ima
           <ProfileFrameAvatar frame={selection.frame} name={studentName} avatarUpdatedAt={avatarVersion} compact />
           <p className="avatar-studio-preview-kicker">Live preview</p>
           <strong>{studentName}</strong>
-          <span className="avatar-studio-preview-theme">{selection.theme === 'theme-forest' ? 'Deep Forest' : selection.theme === 'theme-marigold' ? 'Marigold' : 'Slate'} theme</span>
+          <span className="avatar-studio-preview-theme">{studyThemeName(selection.theme)} theme</span>
         </div>
       </aside>
       <div className="avatar-studio-content">

@@ -41,7 +41,7 @@ export function CommunityReviewSettings({ memberKey }: { memberKey: string }) {
     <section aria-labelledby="community-review-heading" className="sc-card">
       <div className="panel-head sc-panel-head">
         <h2 id="community-review-heading" className="sc-checklist-title"><ShieldCheck size={20} aria-hidden="true" /> Study Circle AI Review System</h2>
-        <p id="community-review-description" className="sc-muted" style={{ maxWidth: '62ch' }}>When enabled, AI checks new posts, comments, and replies. Content that passes is published automatically. Only content that is flagged as abusive, harmful, or spam goes to the teacher review queue. When disabled, new submissions publish directly.</p>
+        <p id="community-review-description" className="sc-muted" style={{ maxWidth: '62ch' }}>When enabled, submissions that pass screening can be published automatically. When disabled, submissions stay private until a verified teacher moderator approves them. Submissions that fail the local privacy check must be edited in either mode.</p>
         {readOnly ? <p className="sc-muted">Only verified teacher moderators can change this setting or access the queue.</p> : error ? <div className="sc-actions" style={{ borderTop: 0, paddingTop: 0 }}>
           <p role="alert" className="sc-error">{error instanceof RequestError && error.status === 401 ? 'Sign in again to manage AI review.' : 'Could not load the saved review setting.'}</p>
           <button type="button" className="sc-btn sc-btn-outline sc-btn-sm" disabled={isValidating} onClick={() => { setSaveError(''); void mutate().catch(() => undefined) }}>{isValidating ? 'Retrying…' : 'Retry loading'}</button>

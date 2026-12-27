@@ -73,8 +73,7 @@ export default async function StudentResultsPage() {
           const paper = paperById.get(assessment.paper_id)
           const review = insightsByAttempt.get(attempt.id)
           const questions = (questionsByPaper.get(assessment.paper_id) ?? []).map(question => ({ ...question, response: responseByKey.get(`${attempt.id}:${question.id}`) }))
-          return <StudentResultCard
-            key={attempt.id}
+          return <div key={attempt.id} id={`assessment-result-${assessment.id}`} tabIndex={-1}><StudentResultCard
             attemptId={attempt.id}
             title={assessment.title}
             subject={paper?.subject ?? null}
@@ -85,7 +84,7 @@ export default async function StudentResultsPage() {
             insight={review && review.assessmentId === assessment.id ? review : null}
             practice={practiceByAttempt.get(attempt.id) ?? null}
             setsUsed={usageError ? null : usageByAttempt.get(attempt.id) ?? 0}
-          />
+          /></div>
         })}
       </StudentResultsOverview> : (
         <div className="portal-empty">

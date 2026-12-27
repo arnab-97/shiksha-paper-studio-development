@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { AlertTriangle, BookOpen, BookOpenCheck, ChartNoAxesColumnIncreasing, MessagesSquare, Sparkles } from 'lucide-react'
 import useSWR from 'swr'
 
-export type InboxNotice = { id: string; kind: 'exam' | 'result'; title: string; created_at: string; read_at: string | null }
+export type InboxNotice = { id: string; assessment_id: string; kind: 'exam' | 'result'; title: string; created_at: string; read_at: string | null }
 export type PortalNotice = { id: string; kind: 'storybook_published' | 'daily_syllabus_fact' | 'missed_exam_alert'; title: string; body: string; link_href: string | null; metadata: Record<string, unknown>; read_at: string | null; created_at: string }
 export type CommunityNotice = { id: string; thread_id?: string; title: string; created_at: string; read_at: string | null }
 export type DailyFact = { id: string | null; subject: string; fact: string; source: string; date: string }
@@ -47,11 +47,18 @@ export async function fetchInbox() {
 }
 
 export function useNotificationSummary() {
-  return useSWR<{ unread: number }>(summaryKey, async () => {
+  const summary = useSWR<{ unread: number }>(summaryKey, async () => {
     const response = await fetch(`${inboxEndpoint}?summary=all`, { cache: 'no-store' })
     if (!response.ok) throw new Error('Unread count could not be loaded.')
     return await response.json() as { unread: number }
   }, { refreshInterval: 30_000, revalidateOnFocus: true, refreshWhenHidden: false, shouldRetryOnError: false })
+  const { mutate } = summary
+  useEffect(() => {
+    const refresh = (event: MessageEvent) => { if (event.data?.type === 'student-release') void mutate() }
+    navigator.serviceWorker?.addEventListener('message', refresh)
+    return () => navigator.serviceWorker?.removeEventListener('message', refresh)
+  }, [mutate])
+  return summary
 }
 
 export function buildFeed(inbox: InboxData | undefined): FeedItem[] {
@@ -62,7 +69,7 @@ export function buildFeed(inbox: InboxData | undefined): FeedItem[] {
       return {
         key: `release:${notice.id}`, source: 'release' as const, id: notice.id, category: 'exams' as const, kind: notice.kind,
         label: result ? 'Result released' : 'Exam released', title: notice.title, body: '',
-        href: result ? '/student/results' : '/student/assessments', createdAt: notice.created_at, read: Boolean(notice.read_at),
+        href: result ? `/student/results#assessment-result-${notice.assessment_id}` : `/student/assessments#assessment-access-${notice.assessment_id}`, createdAt: notice.created_at, read: Boolean(notice.read_at),
       }
     }),
     ...(inbox.portalNotices ?? []).map(notice => {
@@ -106,7 +113,7 @@ export function FilterPills({ value, onChange, counts }: { value: FeedFilter; on
   </div>
 }
 
-export function FeedList({ items, markRead, scrollRoot, compact = false, emptyText }: { items: FeedItem[]; markRead: (batch: FeedItem[]) => void; scrollRoot?: RefObject<HTMLElement | null>; compact?: boolean; emptyText: string }) {
+export function FeedList({ items, markRead, scrollRoot, compact = false, emptyText, onOpen }: { items: FeedItem[]; markRead: (batch: FeedItem[]) => void; scrollRoot?: RefObject<HTMLElement | null>; compact?: boolean; emptyText: string; onOpen?: () => void }) {
   const listRef = useRef<HTMLUListElement>(null)
   const byKey = useRef(new Map<string, FeedItem>())
   const handled = useRef(new Set<string>())
@@ -162,7 +169,7 @@ export function FeedList({ items, markRead, scrollRoot, compact = false, emptyTe
         <span className={`ntf-icon ntf-icon-${item.category}`}><FeedIcon category={item.category} /></span>
         <div className="ntf-copy">
           <span className="ntf-label">{item.label}</span>
-          <Link className="ntf-title" href={item.href} onClick={() => { if (!item.read) markRef.current([item]) }}>{item.title}</Link>
+          <Link className="ntf-title" href={item.href} onClick={() => { if (!item.read) { queue(item); flush() } }} onNavigate={onOpen}>{item.title}</Link>
           {item.body && <p className="ntf-body">{item.body}</p>}
           <time className="ntf-time" dateTime={item.createdAt}>{timeFormat.format(new Date(item.createdAt))}</time>
         </div>

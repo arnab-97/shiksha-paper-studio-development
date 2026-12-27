@@ -4,11 +4,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Bell, X } from 'lucide-react'
 import useSWR, { useSWRConfig } from 'swr'
+import { useNotificationChime } from './notification-chime'
 import { applyRead, FeedList, fetchInbox, FilterPills, inboxEndpoint, summaryKey, useFilteredFeed, useNotificationSummary, type FeedFilter, type FeedItem, type InboxData } from './notification-feed'
 
 export function PortalNotificationBell({ current = false }: { current?: boolean }) {
   const [open, setOpen] = useState(false)
   const { data, mutate } = useNotificationSummary()
+  const close = useCallback(() => { setOpen(false); void mutate() }, [mutate])
+  useNotificationChime(data?.unread)
   const unread = data?.unread ?? 0
   const label = `Notifications${unread ? `, ${unread} unread` : ''}`
   return <>
@@ -16,13 +19,14 @@ export function PortalNotificationBell({ current = false }: { current?: boolean 
       <Bell size={19} aria-hidden="true" />
       {unread > 0 && <span aria-hidden="true" className="ntf-badge">{unread > 99 ? '99+' : unread}</span>}
     </button>
-    {open && <NotificationDrawer onClose={() => { setOpen(false); void mutate() }} />}
+    {open && <NotificationDrawer onClose={close} />}
   </>
 }
 
 function NotificationDrawer({ onClose }: { onClose: () => void }) {
   const [filter, setFilter] = useState<FeedFilter>('all')
   const [message, setMessage] = useState('')
+  const dialogRef = useRef<HTMLDialogElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const { mutate: globalMutate } = useSWRConfig()
@@ -30,16 +34,18 @@ function NotificationDrawer({ onClose }: { onClose: () => void }) {
   const { items, filtered } = useFilteredFeed(data, filter)
 
   useEffect(() => {
-    closeRef.current?.focus()
+    const dialog = dialogRef.current
+    const previousFocus = document.activeElement
     const previousOverflow = document.body.style.overflow
+    dialog?.showModal()
+    closeRef.current?.focus()
     document.body.style.overflow = 'hidden'
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
-    document.addEventListener('keydown', onKey)
     return () => {
+      dialog?.close()
       document.body.style.overflow = previousOverflow
-      document.removeEventListener('keydown', onKey)
+      if (previousFocus instanceof HTMLElement) previousFocus.focus()
     }
-  }, [onClose])
+  }, [])
 
   const markRead = useCallback(async (batch: FeedItem[]) => {
     if (!batch.length) return
@@ -47,7 +53,7 @@ function NotificationDrawer({ onClose }: { onClose: () => void }) {
     void mutate(previous => previous ? applyRead(previous, batch, readAt) : previous, { revalidate: false })
     setMessage('')
     try {
-      const response = await fetch(inboxEndpoint, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'read', items: batch.map(item => ({ source: item.source, id: item.id })) }) })
+      const response = await fetch(inboxEndpoint, { method: 'PATCH', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'read', items: batch.map(item => ({ source: item.source, id: item.id })) }) })
       if (!response.ok) throw new Error('Some notifications could not be marked as read.')
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : 'Some notifications could not be marked as read.')
@@ -63,9 +69,7 @@ function NotificationDrawer({ onClose }: { onClose: () => void }) {
     syllabus: items.filter(item => item.category === 'syllabus' && !item.read).length,
   }), [items])
 
-  return <div className="ntf-layer">
-    <button type="button" className="ntf-backdrop" aria-label="Close notifications" tabIndex={-1} onClick={onClose} />
-    <aside className="ntf-drawer" role="dialog" aria-modal="true" aria-labelledby="notification-drawer-title">
+  return <dialog ref={dialogRef} className="ntf-drawer ntf-native-dialog" aria-labelledby="notification-drawer-title" onCancel={event => { event.preventDefault(); onClose() }} onClick={event => { if (event.target === event.currentTarget) { const bounds = event.currentTarget.getBoundingClientRect(); if (event.clientX < bounds.left || event.clientX > bounds.right) onClose() } }}>
       <header className="ntf-drawer-head">
         <div>
           <p className="ntf-kicker">Study Desk</p>
@@ -83,11 +87,10 @@ function NotificationDrawer({ onClose }: { onClose: () => void }) {
         {data?.portalUnavailable && <p role="alert" className="form-error ntf-inline-error">Some study notifications couldn&apos;t be loaded.</p>}
         {data?.communityUnavailable && <p role="alert" className="form-error ntf-inline-error">Study Circle notices couldn&apos;t be loaded.</p>}
         {message && <p role="alert" className="form-error ntf-inline-error">{message}</p>}
-        {!isLoading && !error && <FeedList items={filtered} markRead={markRead} scrollRoot={scrollRef} compact emptyText={filter === 'all' ? 'You’re all caught up. New exam, storybook and syllabus updates will appear here.' : 'No notifications in this category yet.'} />}
+        {!isLoading && !error && <FeedList items={filtered} markRead={markRead} scrollRoot={scrollRef} compact onOpen={onClose} emptyText={filter === 'all' ? 'You’re all caught up. New exam, storybook and syllabus updates will appear here.' : 'No notifications in this category yet.'} />}
       </div>
       <footer className="ntf-drawer-foot">
         <Link className="portal-button portal-button-secondary" href="/student/notifications" onClick={onClose}>Open notification centre</Link>
       </footer>
-    </aside>
-  </div>
+  </dialog>
 }

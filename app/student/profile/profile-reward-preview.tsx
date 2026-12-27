@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { Download, Sparkles } from 'lucide-react'
 import { StudentAvatarImage } from '../student-avatar-image'
+import { animatedFrames } from '@/lib/student-cosmetics'
 import { BannerScene, ProfileFrameAvatar } from './profile-artwork'
 
 type PreviewSelection = { frame: string; banner: string; theme: string }
@@ -64,6 +65,7 @@ export function StudentPortalAvatar({ name, version, initialFrame }: { name: str
   const context = useContext(ProfileRewardPreviewContext)
   const frame = context?.selection.frame ?? initialFrame ?? 'frame-slate'
   return <span className="field-account-avatar" data-frame={frame}>
+    {animatedFrames.some(item => item.id === frame) && <span className="new-frame-ring" aria-hidden="true" />}
     <StudentAvatarImage key={version ?? 'current'} name={name} version={version} />
   </span>
 }

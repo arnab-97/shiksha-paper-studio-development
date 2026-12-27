@@ -9,8 +9,8 @@ export const postKinds = ['Question', 'Study idea', 'Study tip'] as const
 export type Subject = typeof subjects[number]
 export type PostKind = typeof postKinds[number]
 export type Role = 'student' | 'teacher'
-type NamedAuthor = { displayName?: string | null; avatarVersion?: string | null }
-export const communityDisplayName = (author: NamedAuthor) => author.displayName || 'Study Circle member'
+type NamedAuthor = { alias?: string | null }
+export const communityDisplayName = (author: NamedAuthor) => author.alias || 'Study Circle member'
 export type Member = NamedAuthor & { cacheKey: string; role: Role; moderator: boolean; safeguarding: boolean; retryAt: string | null }
 export type Post = Presentation & NamedAuthor & {
   id: string; depth: 0 | 1 | 2; title: string | null; body: string; subject: Subject | null; kind: PostKind | null;
@@ -36,7 +36,8 @@ export const feedback: Record<string, string> = {
   safety: 'A safety concern was identified. Ask a trusted adult if you need help.',
   unsafe: 'A safety concern was identified. Ask a trusted adult if you need help.',
   uncertain: 'The AI check could not confidently understand this submission. A teacher will review it.',
-  ai_unavailable: 'The AI check could not finish. Nothing was published. You can edit and submit again.',
+  ai_unavailable: 'The AI check could not finish. Nothing was published. A verified teacher moderator can review it.',
+  manual_review: 'AI screening is off. A verified teacher moderator will review this privately.',
   unavailable: 'The author or the discussion is no longer available.',
   privacy: 'Remove names, contact details, addresses, or other information that identifies a real person.',
   privacy_uncertain: 'Remove anything that could identify a real person.',

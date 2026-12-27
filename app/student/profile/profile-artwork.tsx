@@ -1,14 +1,24 @@
 'use client'
 
 import Image from 'next/image'
-import { useId } from 'react'
+import { useId, useState } from 'react'
+import { animatedBanners, animatedFrames } from '@/lib/student-cosmetics'
 
 function initialsOf(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase()
 }
 
-export function ProfileFrameAvatar({ frame, name, avatarUpdatedAt, alt = '', compact = false }: { frame: string; name: string; avatarUpdatedAt: string | null; alt?: string; compact?: boolean }) {
+function ProfileFace({ name, source, alt }: { name: string; source: string | null; alt: string }) {
+  const [failed, setFailed] = useState(false)
+  return <span className="profile-avatar-face">
+    {source && !failed ? <Image unoptimized src={source} alt={alt} width={144} height={144} onError={() => setFailed(true)} /> : <span aria-hidden="true">{initialsOf(name) || 'S'}</span>}
+  </span>
+}
+
+export function ProfileFrameAvatar({ frame, name, avatarUpdatedAt, avatarSrc, alt = '', compact = false }: { frame: string; name: string; avatarUpdatedAt: string | null; avatarSrc?: string | null; alt?: string; compact?: boolean }) {
   const instance = useId().replace(/:/g, '')
+  const animatedFrame = animatedFrames.some(item => item.id === frame)
+  const source = avatarSrc === undefined ? avatarUpdatedAt && `/api/student/avatar?v=${encodeURIComponent(avatarUpdatedAt)}` : avatarSrc
   const petalGradient = `marigold-petal-${instance}`
   const petals = [-150, -120, -90, -60, -30, 30, 60, 90, 120, 150]
   return <span className={`profile-avatar-bezel${compact ? ' profile-avatar-bezel-compact' : ''}`} data-frame={frame}>
@@ -65,9 +75,8 @@ export function ProfileFrameAvatar({ frame, name, avatarUpdatedAt, alt = '', com
         </g>
       </>}
     </svg>
-    <span className="profile-avatar-face">
-      {avatarUpdatedAt ? <Image unoptimized src={`/api/student/avatar?v=${encodeURIComponent(avatarUpdatedAt)}`} alt={alt} width={144} height={144} /> : <span aria-hidden="true">{initialsOf(name) || 'S'}</span>}
-    </span>
+    {animatedFrame && <span className="new-frame-ring" aria-hidden="true" />}
+    <ProfileFace key={source ?? 'initials'} name={name} source={source} alt={alt} />
     {frame === 'frame-gold' && <span className="frame-gold-aura" aria-hidden="true"><i /><i /><i /><i /><i /></span>}
   </span>
 }
@@ -78,10 +87,11 @@ export function BannerScene({ id, featured = false }: { id: string; featured?: b
   const light = `banner-light-${instance}`
   const wood = `banner-wood-${instance}`
   const dots = `banner-dots-${instance}`
+  const newBanner = animatedBanners.find(item => item.id === id)
   const stars = [[78, 35, 1.8], [143, 64, 1.2], [218, 32, 1.5], [306, 74, 1.2], [388, 38, 1.8], [492, 51, 1.1], [570, 27, 1.3], [672, 65, 1.6], [778, 34, 1.1], [889, 60, 1.5], [1010, 30, 1.1], [1123, 66, 1.5]]
   return <div className={`reward-banner-scene${featured ? ' reward-banner-scene-featured' : ''}`} data-banner={id}>
     <div className="banner-artwork" aria-hidden="true">
-      <svg className="banner-illustration" viewBox="0 0 1200 300" preserveAspectRatio="xMidYMid slice" focusable="false">
+      {newBanner ? <div className="new-banner-art" style={{ backgroundImage: `url(${newBanner.image})` }}><i /><i /><i /></div> : <svg className="banner-illustration" viewBox="0 0 1200 300" preserveAspectRatio="xMidYMid slice" focusable="false">
         <defs>
           <linearGradient id={sky} x1="0" y1="0" x2="1" y2="1">
             <stop stopColor={id === 'banner-sunrise' ? '#f4a07f' : id === 'banner-midnight' ? '#28345f' : id === 'banner-library' ? '#463126' : '#111d31'} />
@@ -152,7 +162,7 @@ export function BannerScene({ id, featured = false }: { id: string; featured?: b
           <ellipse cx="1030" cy="-40" rx="330" ry="210" fill="#7d94b8" opacity=".08" />
           <path d="M0 278h1200" stroke="#8ea2bc" strokeOpacity=".08" />
         </>}
-      </svg>
+      </svg>}
       <span className="banner-bottom-scrim" />
     </div>
     {featured && <span className="banner-scene-copy"><strong>Your study space</strong><small>A little progress, every day</small></span>}

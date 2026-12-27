@@ -346,7 +346,7 @@ export async function submitStudentSprint(admin: Admin, input: { studentId: stri
 
   await Promise.all(events.map(event => recordIntegrityEvent(admin, { ownerId: input.ownerId, studentId: input.studentId, sprintAttemptId: attempt.id, kind: event.kind, detail: event.detail })))
   let rewards: Awaited<ReturnType<typeof recordSprintRewards>> | { xpAwarded: number; starsAwarded: number; newBadges: [] } = { xpAwarded: 0, starsAwarded: 0, newBadges: [] }
-  try { rewards = await recordSprintRewards(admin, { studentId: input.studentId, ownerId: input.ownerId, correctCount: result.correctCount, total: result.total, subject: set.subject }) }
+  try { rewards = await recordSprintRewards(admin, { studentId: input.studentId, ownerId: input.ownerId, attemptId: attempt.id, correctCount: result.correctCount, total: result.total }) }
   catch { /* The submitted result is already saved; rewards can be retried on the next completion. */ }
   return { result, next, rewards, alreadySubmitted: false }
 }

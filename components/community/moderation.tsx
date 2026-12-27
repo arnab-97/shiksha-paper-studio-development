@@ -74,7 +74,7 @@ function ReviewCard({ item, member, decided }: { item: ReviewItem; member: Membe
   }
   return <article className="sc-card">
     <header className="sc-post-head">
-      <CommunityAvatar role={member.role} lookupId={item.revisionId} version={item.avatarVersion} name={item.displayName} />
+      <CommunityAvatar alias={item.alias} />
       <div className="sc-post-who">
         <bdi className="sc-post-author">{communityDisplayName(item)}</bdi>
         <span className="sc-post-meta">
@@ -134,7 +134,7 @@ function ReportedItem({ item, member, scope, onDecided }: { item: Report; member
 
   return <article className="sc-card">
     <header className="sc-post-head">
-      <CommunityAvatar role={member.role} lookupId={item.revisionId} version={item.avatarVersion} name={item.displayName} />
+      <CommunityAvatar alias={item.alias} />
       <div className="sc-post-who">
         <bdi className="sc-post-author">{communityDisplayName(item)}</bdi>
         <span className="sc-post-meta"><span className={cn('sc-badge', scope === 'reports' ? 'sc-badge-status-changes' : 'sc-badge-status-review')}><Flag size={12} aria-hidden="true" /> {reportReasons[item.reason]}</span></span>

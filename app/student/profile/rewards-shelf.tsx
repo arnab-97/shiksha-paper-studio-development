@@ -10,7 +10,7 @@ import { useProfileRewardPreview } from './profile-reward-preview'
 type RewardCategory = 'frame' | 'banner' | 'theme'
 type RewardRequirement = { label: string; current: number; target: number; met: boolean }
 type RewardItem = { id: string; category: RewardCategory; name: string; cost: number; description: string; swatch: string; rarity: 'Standard' | 'Rare' | 'Epic' | 'Prestige'; milestone?: { mode: 'all' | 'any'; checks: RewardRequirement[] } }
-type RewardBadge = { id: string; name: string; description: string; icon: string; tier: string; target: number; stars: number; earnedAt: string | null; progressLabel: string; progressPercent: number }
+type RewardBadge = { id: string; name: string; description: string; icon: string; tier: string; target: number; stars: number; earnedAt: string | null; expiresAt: string | null; wasEarned: boolean; progressLabel: string; progressPercent: number }
 type NextUnlock = RewardItem & { starsNeeded: number }
 export type RewardsProfileData = {
   xp: number
@@ -33,7 +33,7 @@ const GROUPS: { category: RewardCategory; label: string; hint: string }[] = [
   { category: 'theme', label: 'Study themes', hint: 'Theme your profile and study space.' },
 ]
 
-const dateFormat = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+const dateFormat = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })
 
 function BadgeIcon({ icon, size = 20 }: { icon: string; size?: number }) {
   if (icon === 'target') return <Target size={size} aria-hidden="true" />
@@ -89,10 +89,11 @@ function BadgeCard({ badge, featured = false }: { badge: RewardBadge; featured?:
       <strong>{badge.name}{earned && <span className="sr-only"> (earned)</span>}</strong>
       <p>{badge.description}</p>
       {earned && badge.earnedAt
-        ? <span className="badge-earned-pill"><Check size={13} aria-hidden="true" /> Earned {dateFormat.format(new Date(badge.earnedAt))}</span>
+        ? <div className="badge-validity"><span className="badge-earned-pill"><Check size={13} aria-hidden="true" /> Earned {dateFormat.format(new Date(badge.earnedAt))}</span>{badge.expiresAt && <span>Resets <time dateTime={badge.expiresAt}>{dateFormat.format(new Date(badge.expiresAt))}</time> at midnight IST</span>}</div>
         : <div className="badge-unlock-progress">
             <span><Lock size={12} aria-hidden="true" /> {badge.progressLabel}</span>
             <span className="badge-progress-track" aria-hidden="true"><i style={{ width: `${badge.progressPercent}%` }} /></span>
+            {badge.wasEarned && <small>Earned in a previous month</small>}
             <small title={`Earn ${badge.stars} stars when this badge unlocks`}>Unlock payout: +{badge.stars} stars</small>
           </div>}
     </div>
@@ -103,7 +104,7 @@ function BadgeShelf({ badges }: { badges: RewardBadge[] }) {
   const starter = badges.find(badge => badge.tier === 'Starter')
   return <section className="rewards-badges" aria-labelledby="badge-shelf-heading">
     <div className="rewards-section-heading">
-      <div><h3 id="badge-shelf-heading">Badge shelf</h3><p>Bronze, silver and gold milestones keep the practice going.</p></div>
+      <div><h3 id="badge-shelf-heading">Badge shelf</h3><p>Badges are active until the next monthly reset. After that, you can earn them again.</p></div>
       <span className="badge-shelf-count">{badges.filter(badge => badge.earnedAt).length} / {badges.length} earned</span>
     </div>
     {starter && <ul className="rewards-badges-featured"><BadgeCard badge={starter} featured /></ul>}

@@ -2,9 +2,10 @@ import { sleep } from 'workflow'
 import { z } from 'zod'
 import { generateGeminiStructuredReply } from '@/lib/ai/gemini'
 import { communityEnabled, communityRpc } from '@/lib/community/server'
+import { localPrivacyVerdict } from '@/lib/community/privacy'
 
 type Claim = { claimId: string; title: string | null; body: string }
-type ScreeningPayload = { alt: string | null; image: string | null }
+type ScreeningPayload = { aiEnabled: boolean; alt: string | null; image: string | null }
 const verdicts = ['approve', 'abusive', 'unsafe', 'spam', 'uncertain'] as const
 const schema = z.object({ verdict: z.enum(verdicts) })
 const instructions = [
@@ -45,8 +46,11 @@ async function screenRevision(revisionId: string) {
   const lease = { p_revision: revisionId, p_claim: claim.claimId }
   const media = await communityRpc<ScreeningPayload | null>('screen_payload', { ...lease, p_include_image: false })
   if (!media) return communityRpc<string>('finish_review', { ...lease, p_verdict: 'failure', p_local: false })
+  const localVerdict = localPrivacyVerdict(claim.title, claim.body) ?? localPrivacyVerdict(null, media.alt ?? '')
+  if (localVerdict) return communityRpc<string>('finish_review', { ...lease, p_verdict: localVerdict, p_local: true })
+  if (media.aiEnabled !== true) return communityRpc<string>('finish_review', { ...lease, p_verdict: 'manual_only', p_local: false })
   const full = media.alt ? await communityRpc<ScreeningPayload | null>('screen_payload', { ...lease, p_include_image: true }) : media
-  const verdict = full ? await classify(claim, full) : 'failure'
+  const verdict = !full ? 'failure' : full.aiEnabled === true ? await classify(claim, full) : 'manual_only'
   return communityRpc<string>('finish_review', { ...lease, p_verdict: verdict, p_local: false })
 }
 

@@ -194,7 +194,7 @@ function PostCard({ post, member, feed, changed, deleted, children }: { post: Po
 
   return <article className={cn('sc-post', post.depth > 0 && 'sc-post-reply')}>
     <header className="sc-post-head">
-      <CommunityAvatar role={member.role} lookupId={post.id} version={post.avatarVersion} name={post.displayName} size={post.depth > 0 ? 'sm' : 'md'} />
+      <CommunityAvatar alias={post.alias} size={post.depth > 0 ? 'sm' : 'md'} />
       <div className="sc-post-who">
         <bdi className="sc-post-author">{communityDisplayName(post)}</bdi>
         <span className="sc-post-meta">
@@ -227,7 +227,7 @@ function PostCard({ post, member, feed, changed, deleted, children }: { post: Po
       {feed && <Link href={url} className="sc-btn sc-btn-ghost sc-btn-sm"><MessageCircle size={16} aria-hidden="true" /> Discussion ({post.responses})</Link>}
       {children}
       <button type="button" className="sc-btn sc-btn-ghost sc-btn-sm" aria-expanded={report} onClick={() => setReport(!report)}><Flag size={15} aria-hidden="true" /> Report</button>
-      {deleted && post.depth === 0 && (post.own || member.role === 'teacher') && <DeleteCommunityPost role={member.role} id={post.id} onDeleted={() => deleted(post.id)} />}
+      {deleted && post.depth === 0 && (post.own || (member.role === 'teacher' && member.moderator)) && <DeleteCommunityPost role={member.role} id={post.id} onDeleted={() => deleted(post.id)} />}
     </div>
     {report && <div className="sc-report">
       <label className="sc-field">Reason for report

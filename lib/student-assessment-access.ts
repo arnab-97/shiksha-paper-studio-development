@@ -22,5 +22,5 @@ export async function getActiveStudentAssessment(assessmentId: string) {
     || Date.parse(attempt.started_at) + (paper.duration_minutes * 60 + attempt.paused_seconds) * 1000 <= now) {
     return { error: 'This assessment is no longer accepting work.', status: 409 } as const
   }
-  return { admin, studentId, attempt, assessment } as const
+  return { admin, studentId, attempt, assessment, durationMinutes: paper.duration_minutes } as const
 }

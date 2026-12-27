@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Bell } from 'lucide-react'
 import useSWR, { useSWRConfig } from 'swr'
+import { NotificationSoundControl } from './notification-chime'
 import { registerStudentWorker, StudentInstallControl } from '../student-app-provider'
 import { applyRead, FeedList, fetchInbox, FilterPills, inboxEndpoint, summaryKey, useFilteredFeed, type FeedFilter, type FeedItem, type InboxData } from './notification-feed'
 
@@ -25,6 +26,7 @@ export function NotificationCenter({ studentId }: { studentId: string }) {
   const { data, error, isLoading, mutate } = useSWR<InboxData>(['student-inbox', studentId], fetchInbox, { refreshInterval: 30_000, shouldRetryOnError: false })
   const [filter, setFilter] = useState<FeedFilter>('all')
   const [permission, setPermission] = useState<NotificationPermission | 'checking' | 'unsupported'>('checking')
+  const [subscribed, setSubscribed] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [actionError, setActionError] = useState('')
@@ -32,7 +34,13 @@ export function NotificationCenter({ studentId }: { studentId: string }) {
   const { items, filtered } = useFilteredFeed(data, filter)
 
   useEffect(() => {
-    const updatePermission = () => setPermission(window.isSecureContext && 'PushManager' in window && 'Notification' in window && 'serviceWorker' in navigator ? Notification.permission : 'unsupported')
+    const updatePermission = () => {
+      const supported = window.isSecureContext && 'PushManager' in window && 'Notification' in window && 'serviceWorker' in navigator
+      setPermission(supported ? Notification.permission : 'unsupported')
+      if (supported) void navigator.serviceWorker.getRegistration('/student/notifications').then(async registration => {
+        setSubscribed(Boolean(await registration?.pushManager.getSubscription()))
+      }).catch(() => setSubscribed(false))
+    }
     const refresh = (event: MessageEvent) => { if (event.data?.type === 'student-release') { void mutate(); void globalMutate(summaryKey) } }
     const refreshOnReturn = () => { if (document.visibilityState === 'visible') void mutate() }
     updatePermission()
@@ -46,23 +54,26 @@ export function NotificationCenter({ studentId }: { studentId: string }) {
     }
   }, [mutate, globalMutate])
 
+  const active = Boolean(data?.deviceEnabled && subscribed && permission === 'granted')
+
   async function toggleDevice() {
     if (!data || busy) return
     setActionError('')
     setMessage('')
     setBusy(true)
     try {
-      if (data.deviceEnabled) {
+      if (active || (data.deviceEnabled && permission === 'denied')) {
         await request('DELETE')
         if (permission !== 'unsupported') {
           const worker = await navigator.serviceWorker.getRegistration('/student/')
           await (await worker?.pushManager.getSubscription())?.unsubscribe()
           clearShownAlerts()
         }
+        setSubscribed(false)
         setMessage('Device alerts are off. Your inbox will still receive updates.')
       } else {
         if (permission === 'unsupported' || permission === 'checking') return
-        const granted = await Notification.requestPermission()
+        const granted = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission()
         setPermission(granted)
         if (granted !== 'granted') {
           setMessage(granted === 'denied' ? 'Notifications are blocked by your browser settings.' : 'Notifications were not enabled.')
@@ -71,11 +82,17 @@ export function NotificationCenter({ studentId }: { studentId: string }) {
         const registration = await registerStudentWorker()
         const worker = registration.active ? registration : await navigator.serviceWorker.ready
         const { publicKey } = await request('POST', { action: 'prepare' })
-        const previous = await worker.pushManager.getSubscription()
-        if (previous) await previous.unsubscribe()
-        const subscription = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey })
-        try { await request('POST', { action: 'enable', subscription: subscription.toJSON() }) }
-        catch (cause) { await subscription.unsubscribe().catch(() => false); throw cause }
+        if (typeof publicKey !== 'string' || !/^[A-Za-z0-9_-]{87}$/.test(publicKey)) throw new Error('Device alert setup is temporarily unavailable.')
+        const keyBytes = Uint8Array.from(atob(publicKey.replaceAll('-', '+').replaceAll('_', '/') + '='), char => char.charCodeAt(0))
+        let subscription = await worker.pushManager.getSubscription()
+        const currentKey = subscription?.options.applicationServerKey
+        if (subscription && (!currentKey || currentKey.byteLength !== keyBytes.byteLength || !new Uint8Array(currentKey).every((value, index) => value === keyBytes[index]))) {
+          await subscription.unsubscribe()
+          subscription = null
+        }
+        subscription ??= await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes })
+        await request('POST', { action: 'enable', subscription: subscription.toJSON() })
+        setSubscribed(true)
         setMessage('Device alerts are on for new exams and results.')
       }
     } catch (cause) { setActionError(cause instanceof Error ? cause.message : 'Could not update device alerts.') }
@@ -88,7 +105,7 @@ export function NotificationCenter({ studentId }: { studentId: string }) {
     void mutate(previous => previous ? applyRead(previous, batch, readAt) : previous, { revalidate: false })
     setFeedError('')
     try {
-      const response = await fetch(inboxEndpoint, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'read', items: batch.map(item => ({ source: item.source, id: item.id })) }) })
+      const response = await fetch(inboxEndpoint, { method: 'PATCH', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'read', items: batch.map(item => ({ source: item.source, id: item.id })) }) })
       if (!response.ok) throw new Error('Some notifications could not be marked as read.')
     } catch (cause) {
       setFeedError(cause instanceof Error ? cause.message : 'Some notifications could not be marked as read.')
@@ -128,7 +145,9 @@ export function NotificationCenter({ studentId }: { studentId: string }) {
         <p className="text-sm text-[color:var(--sp-muted)]">Get a browser alert when an exam or result is released. After you interact with Study Desk, new alerts can play its chime while the tab is active. Background alerts use your device&apos;s notification sound.</p>
         {permission === 'unsupported' && <p className="text-sm text-[color:var(--sp-muted)]">This browser does not support alerts here. On iPhone or iPad, install Study Desk from Safari first.</p>}
         {permission === 'denied' && <p className="text-sm text-[color:var(--sp-muted)]">Alerts are blocked. To enable them, allow notifications in your browser settings.</p>}
-        {(data?.deviceEnabled || permission === 'default' || permission === 'granted') && <button type="button" className="portal-button" disabled={!data || busy} onClick={() => void toggleDevice()}><Bell size={17} aria-hidden="true" /> {busy ? 'Updating device alerts…' : data?.deviceEnabled ? 'Turn off device alerts' : 'Enable device alerts'}</button>}
+        {permission !== 'checking' && permission !== 'unsupported' && permission !== 'denied' && data && <p className="text-sm" role="status">{active ? 'Enabled on this device' : data.deviceEnabled && subscribed === false ? 'Not connected on this device' : 'Off on this device'}</p>}
+        {(permission === 'default' || permission === 'granted' || (permission === 'denied' && data?.deviceEnabled)) && <button type="button" className="portal-button" disabled={!data || busy || (permission === 'granted' && subscribed === null)} onClick={() => void toggleDevice()}><Bell size={17} aria-hidden="true" /> {busy ? 'Updating device alerts…' : active || permission === 'denied' ? 'Turn off device alerts' : data?.deviceEnabled ? 'Reconnect device alerts' : 'Enable device alerts'}</button>}
+        <NotificationSoundControl />
         <StudentInstallControl />
         <p role="status" className="text-sm text-[color:var(--sp-muted)]">{message}</p>
         {actionError && <p role="alert" className="form-error">{actionError}</p>}

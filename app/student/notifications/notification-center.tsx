@@ -42,7 +42,7 @@ export function NotificationCenter({ studentId }: { studentId: string }) {
         setSubscribed(Boolean(await registration?.pushManager.getSubscription()))
       }).catch(() => setSubscribed(false))
     }
-    const refresh = (event: MessageEvent) => { if (event.data?.type === 'student-release') { void mutate(); void globalMutate(summaryKey) } }
+    const refresh = (event: MessageEvent) => { if (event.data?.type === 'student-release' || event.data?.type === 'student-notification') { void mutate(); void globalMutate(summaryKey) } }
     const refreshOnReturn = () => { if (document.visibilityState === 'visible') void mutate() }
     updatePermission()
     window.addEventListener('focus', updatePermission)
@@ -96,7 +96,7 @@ export function NotificationCenter({ studentId }: { studentId: string }) {
         subscription ??= await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes })
         await request('POST', { action: 'enable', subscription: subscription.toJSON() })
         setSubscribed(true)
-        setMessage('Device alerts are on for new exams and results.')
+        setMessage('Device alerts are on for Study Desk updates, teacher alerts and Study Circle activity.')
       }
     } catch (cause) { setActionError(cause instanceof Error ? cause.message : 'Could not update device alerts.') }
     finally { setBusy(false); void mutate() }
@@ -141,6 +141,7 @@ export function NotificationCenter({ studentId }: { studentId: string }) {
     exams: items.filter(item => item.category === 'exams' && !item.read).length,
     storybooks: items.filter(item => item.category === 'storybooks' && !item.read).length,
     syllabus: items.filter(item => item.category === 'syllabus' && !item.read).length,
+    community: items.filter(item => item.category === 'community' && !item.read).length,
   }), [items])
 
   return <div className="flex flex-col gap-5">
@@ -149,7 +150,7 @@ export function NotificationCenter({ studentId }: { studentId: string }) {
         <div className="ntf-center-head">
           <div>
             <h2 id="all-notifications-heading" className="text-lg font-semibold">Your notifications</h2>
-            <p className="text-sm text-[color:var(--sp-muted)]">Exam and result releases, published storybooks, daily syllabus facts and missed-exam alerts. Items mark themselves as read as you view them, and the bell clears automatically.</p>
+            <p className="text-sm text-[color:var(--sp-muted)]">Exam and result releases, teacher alerts, published storybooks, daily facts, and approved Study Circle discussions, comments and replies. Items mark themselves as read as you view them.</p>
           </div>
         </div>
         <FilterPills value={filter} onChange={setFilter} counts={counts} />
@@ -164,7 +165,7 @@ export function NotificationCenter({ studentId }: { studentId: string }) {
     <section className="profile-card" aria-labelledby="device-alerts-heading">
       <div className="flex flex-col items-start gap-3 p-5 sm:p-6">
         <h2 id="device-alerts-heading" className="text-lg font-semibold">Device alerts</h2>
-        <p className="text-sm text-[color:var(--sp-muted)]">Device alerts are sent for new exams and results. Your phone or browser decides whether they play its default sound. The in-app chime is separate and works while Study Desk is open and active.</p>
+        <p className="text-sm text-[color:var(--sp-muted)]">Device alerts can notify you about exam and result releases, teacher alerts, storybooks, daily facts, and approved Study Circle activity. Your phone or browser decides whether they play its default sound. The in-app chime is separate and works while Study Desk is open and active.</p>
         {permission === 'unsupported' && <p className="text-sm text-[color:var(--sp-muted)]">Open Study Desk directly in a supported browser. On iPhone or iPad, add it to your Home Screen from Safari and open it from there before enabling notifications.</p>}
         {permission === 'denied' && <p className="text-sm text-[color:var(--sp-muted)]">Alerts are blocked. Allow notifications for Study Desk or your browser in your device settings.</p>}
         {permission !== 'checking' && permission !== 'unsupported' && permission !== 'denied' && data && <p className="text-sm" role="status">{active ? 'Enabled on this device' : data.deviceEnabled && subscribed === false ? 'Not connected on this device' : 'Off on this device'}</p>}

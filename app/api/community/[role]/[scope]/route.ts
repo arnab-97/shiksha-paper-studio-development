@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { generateText, Output } from 'ai'
 import { communityEnabled, communityError, communityJson, communityMember, communityRpc, forMember, getCommunityIdentity, readCommunity } from '@/lib/community/server'
 import { communityImageLimit, postKinds, subjects, type SubmissionResult } from '@/lib/community/types'
-import { dispatchCommunityRevision } from '@/lib/community/dispatch'
+import { dispatchCommunityNotification, dispatchCommunityRevision } from '@/lib/community/dispatch'
 import { normalizeCommunityImage } from '@/lib/community/image'
 import { documentSchema, plainText } from '@/lib/storybook-schema'
 import { storyNode } from '@/lib/storybook-editor'
@@ -113,6 +113,7 @@ export async function POST(request: Request, context: Context) {
         p_image: image, p_alt: data.image?.alt ?? null, p_keep_image: !!data.keepImage,
       })
       if (recorded.status === 'checking') await dispatchCommunityRevision(recorded.revisionId)
+      else if (recorded.status === 'published') await dispatchCommunityNotification(recorded.revisionId)
       return communityJson({ itemId: recorded.itemId, retryAt: recorded.retryAt, status: recorded.status }, recorded.status === 'checking' ? 202 : 201)
     }
     if (scope === 'review-settings') {
@@ -129,7 +130,9 @@ export async function POST(request: Request, context: Context) {
     if (scope === 'review-action') {
       const result = z.strictObject({ revisionId: uuid, action: z.enum(['approve', 'decline']) }).safeParse(payload)
       if (!result.success) return invalid()
-      return communityJson(await forMember<object>('decide_review', member, { p_revision: result.data.revisionId, p_action: result.data.action }))
+      const decision = await forMember<object>('decide_review', member, { p_revision: result.data.revisionId, p_action: result.data.action })
+      if (result.data.action === 'approve') await dispatchCommunityNotification(result.data.revisionId)
+      return communityJson(decision)
     }
     if (scope === 'delete-post') {
       const result = z.strictObject({ id: uuid }).safeParse(payload)

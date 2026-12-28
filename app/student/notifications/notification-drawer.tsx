@@ -67,6 +67,7 @@ function NotificationDrawer({ onClose }: { onClose: () => void }) {
     exams: items.filter(item => item.category === 'exams' && !item.read).length,
     storybooks: items.filter(item => item.category === 'storybooks' && !item.read).length,
     syllabus: items.filter(item => item.category === 'syllabus' && !item.read).length,
+    community: items.filter(item => item.category === 'community' && !item.read).length,
   }), [items])
 
   return <dialog ref={dialogRef} className="ntf-drawer ntf-native-dialog" aria-labelledby="notification-drawer-title" onCancel={event => { event.preventDefault(); onClose() }} onClick={event => { if (event.target === event.currentTarget) { const bounds = event.currentTarget.getBoundingClientRect(); if (event.clientX < bounds.left || event.clientX > bounds.right) onClose() } }}>
@@ -87,7 +88,7 @@ function NotificationDrawer({ onClose }: { onClose: () => void }) {
         {data?.portalUnavailable && <p role="alert" className="form-error ntf-inline-error">Some study notifications couldn&apos;t be loaded.</p>}
         {data?.communityUnavailable && <p role="alert" className="form-error ntf-inline-error">Study Circle notices couldn&apos;t be loaded.</p>}
         {message && <p role="alert" className="form-error ntf-inline-error">{message}</p>}
-        {!isLoading && !error && <FeedList items={filtered} markRead={markRead} scrollRoot={scrollRef} compact onOpen={onClose} emptyText={filter === 'all' ? 'You’re all caught up. New exam, storybook and syllabus updates will appear here.' : 'No notifications in this category yet.'} />}
+        {!isLoading && !error && <FeedList items={filtered} markRead={markRead} scrollRoot={scrollRef} compact onOpen={onClose} emptyText={filter === 'all' ? 'You’re all caught up. Exam, book, teacher and Study Circle updates will appear here.' : 'No notifications in this category yet.'} />}
       </div>
       <footer className="ntf-drawer-foot">
         <Link className="portal-button portal-button-secondary" href="/student/notifications" onClick={onClose}>Open notification centre</Link>

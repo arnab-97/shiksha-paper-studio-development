@@ -57,6 +57,9 @@ export function forMember<T>(name: string, identity: Identity, args?: Record<str
 }
 
 export function readCommunity<T>(identity: Identity, scope: string, target?: string, offset = 0) {
+  if (scope === 'notices' || scope === 'unread') {
+    return forMember<T>('notification_feed', identity, { p_unread_only: scope === 'unread', p_offset: offset })
+  }
   return forMember<T>('read', identity, { p_scope: scope, p_target: target ?? null, p_offset: offset })
 }
 

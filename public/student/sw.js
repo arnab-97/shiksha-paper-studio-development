@@ -66,17 +66,38 @@ self.addEventListener('fetch', event => {
   })())
 })
 
+const portalKinds = ['storybook_published', 'daily_syllabus_fact', 'missed_exam_alert']
+
 self.addEventListener('push', event => {
   let data
   try { data = event.data?.json() } catch { return }
-  if (!data || !['exam', 'result'].includes(data.kind) || !noticeId.test(data.id)) return
-  const isResult = data.kind === 'result'
+  if (!data || !noticeId.test(data.id)) return
+
+  let title
+  let body
+  let path = inbox
+  if (data.kind === 'exam' || data.kind === 'result') {
+    const isResult = data.kind === 'result'
+    title = isResult ? 'Exam result released' : 'New exam released'
+    body = isResult ? 'Open Study Desk to see your result.' : 'Open Study Desk to see your assigned exam.'
+    path = isResult ? results : desk
+  } else if (data.kind === 'portal' && portalKinds.includes(data.portalKind)) {
+    title = data.portalKind === 'storybook_published' ? 'New storybook in the School Library'
+      : data.portalKind === 'daily_syllabus_fact' ? 'A new daily study fact is ready'
+        : 'A note from your teacher'
+    body = data.portalKind === 'missed_exam_alert' ? 'Open Study Desk to read your teacher’s note.' : 'Open your notification centre for the update.'
+  } else if (data.kind === 'community' && noticeId.test(data.threadId) && [0, 1, 2].includes(data.depth)) {
+    title = data.depth === 1 ? 'New comment in Study Circle' : data.depth === 2 ? 'New reply in Study Circle' : 'New Study Circle discussion'
+    body = 'Open Study Circle to read the approved discussion.'
+    path = `/student/community?thread=${data.threadId}`
+  } else return
+
   event.waitUntil(Promise.all([
-    self.registration.showNotification(isResult ? 'Exam result released' : 'New exam released', {
-      body: isResult ? 'Open Study Desk to see your result.' : 'Open Study Desk to see your assigned exam.',
+    self.registration.showNotification(title, {
+      body,
       icon,
       tag: data.id,
-      data: { id: data.id, path: isResult ? results : desk },
+      data: { id: data.id, kind: data.kind, portalKind: data.portalKind, threadId: data.threadId, path },
     }),
     pingStudentWindows(),
   ]))
@@ -92,28 +113,51 @@ async function studentWindows() {
 }
 
 async function pingStudentWindows() {
-  try { (await studentWindows()).forEach(client => client.postMessage({ type: 'student-release' })) } catch {}
+  try { (await studentWindows()).forEach(client => client.postMessage({ type: 'student-notification' })) } catch {}
+}
+
+function safeStudentPath(value) {
+  try {
+    const destination = new URL(value || inbox, self.location.origin)
+    if (destination.origin !== self.location.origin || !destination.pathname.startsWith('/student/')) return inbox
+    return `${destination.pathname}${destination.search}${destination.hash}`
+  } catch { return inbox }
 }
 
 self.addEventListener('notificationclick', event => {
   event.notification.close()
-  const { id, path: previousPath } = event.notification.data ?? {}
+  const data = event.notification.data ?? {}
+  const { id, kind, portalKind, threadId, path: previousPath } = data
   event.waitUntil((async () => {
-    let path = [results, desk].includes(previousPath) ? previousPath : inbox
-    if (noticeId.test(id)) {
-      try {
+    let path = safeStudentPath(previousPath)
+    try {
+      if (noticeId.test(id) && (kind === 'exam' || kind === 'result')) {
         const response = await fetch('/api/student/notifications', {
           method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ id, kind: 'release' }), signal: AbortSignal.timeout(3000),
         })
         const href = response.ok ? (await response.json()).href : null
-        if (typeof href === 'string' && /^\/student\/(?:results#assessment-result-|assessments#assessment-access-)[a-f0-9-]{36}$/i.test(href)) path = href
+        if (typeof href === 'string') path = safeStudentPath(href)
         else if (response.status === 404) path = inbox
-      } catch {}
-    }
-    const destination = new URL(path, self.location.origin)
+      } else if (noticeId.test(id) && kind === 'portal' && portalKinds.includes(portalKind)) {
+        const response = await fetch('/api/student/notifications', {
+          method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, kind: 'portal' }), signal: AbortSignal.timeout(3000),
+        })
+        const href = response.ok ? (await response.json()).href : null
+        path = typeof href === 'string' ? safeStudentPath(href) : inbox
+      } else if (noticeId.test(id) && kind === 'community' && noticeId.test(threadId)) {
+        const response = await fetch('/api/student/notifications', {
+          method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, kind: 'community' }), signal: AbortSignal.timeout(3000),
+        })
+        path = response.ok ? `/student/community?thread=${threadId}` : inbox
+      }
+    } catch { path = inbox }
+
+    const destination = new URL(safeStudentPath(path), self.location.origin)
     const windows = await studentWindows()
-    windows.forEach(client => client.postMessage({ type: 'student-release' }))
+    windows.forEach(client => client.postMessage({ type: 'student-notification' }))
     const exact = windows.find(client => client.url === destination.href)
     if (exact) return exact.focus()
     const existing = windows.find(client => !/^\/student\/assessments\//.test(new URL(client.url).pathname))

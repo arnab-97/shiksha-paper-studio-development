@@ -1,5 +1,6 @@
 import { educatorJson, foreignEducatorRequest, getSignedInEducator, readEducatorJson, UUID_PATTERN } from '@/lib/educator-auth'
 import { indiaDate } from '@/lib/portal-time'
+import { deliverPortalNotificationBatch } from '@/lib/student-push-delivery'
 import type { createAdminClient } from '@/lib/supabase/admin'
 
 type Admin = ReturnType<typeof createAdminClient>
@@ -99,6 +100,7 @@ export async function POST(request: Request) {
 
   const date = indiaDate()
   const summary = { sent: 0, failed: 0, alreadySentToday: 0 }
+  const pushNotices: { studentId: string; notificationId: string; kind: 'missed_exam_alert' }[] = []
   for (const student of eligible) {
     const dedupeKey = `missed_exam:${assessmentId}:${date}`
     let notificationId: string | null = null
@@ -124,6 +126,7 @@ export async function POST(request: Request) {
       notificationId = (inserted?.id as string | undefined) ?? null
       delivered = true
       summary.sent += 1
+      if (notificationId) pushNotices.push({ studentId: student.id as string, notificationId, kind: 'missed_exam_alert' })
     }
     const { error: logError } = await admin.from('missed_exam_alerts').insert({
       owner_id: educator.id,
@@ -135,5 +138,6 @@ export async function POST(request: Request) {
     })
     if (logError && delivered) summary.failed += 1
   }
+  await deliverPortalNotificationBatch(admin, pushNotices)
   return educatorJson({ ...summary, ...(await loadMissedExamOverview(admin, educator.id)) })
 }

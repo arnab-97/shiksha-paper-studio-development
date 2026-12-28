@@ -9,6 +9,70 @@ import { allowedPushEndpoint } from '@/lib/student-push-input'
 const batchSize = 24
 const parallelSends = 6
 
+type PortalPushKind = 'storybook_published' | 'daily_syllabus_fact' | 'missed_exam_alert'
+type PortalPushNotice = { studentId: string; notificationId: string; kind: PortalPushKind }
+
+export async function deliverPortalNotificationBatch(admin: ReturnType<typeof createAdminClient>, notices: PortalPushNotice[]) {
+  const requested = new Map(notices.map(notice => [notice.notificationId, notice]))
+  if (!requested.size) return true
+
+  const { data: notificationRows, error: notificationError } = await admin.from('student_notifications')
+    .select('id,student_id,kind,created_at').in('id', [...requested.keys()])
+  if (notificationError) return false
+  const validNotifications = (notificationRows ?? []).filter(row => {
+    const expected = requested.get(row.id as string)
+    return expected !== undefined && expected.studentId === row.student_id && expected.kind === row.kind
+  })
+  const studentIds = [...new Set(validNotifications.map(row => row.student_id as string))]
+  if (!studentIds.length) return true
+
+  const [{ data: students, error: studentError }, { data: subscriptions, error: subscriptionError }] = await Promise.all([
+    admin.from('students').select('id').in('id', studentIds).eq('is_active', true),
+    admin.from('student_push_subscriptions').select('id,student_id,endpoint,p256dh,auth_key,created_at').in('student_id', studentIds),
+  ])
+  if (studentError || subscriptionError) return false
+  const activeStudents = new Set((students ?? []).map(student => student.id as string))
+  const activeNotifications = validNotifications.filter(row => activeStudents.has(row.student_id as string))
+  if (!activeNotifications.length || !subscriptions?.length) return true
+
+  let keys
+  try { keys = await getStudentPushKeys(admin) } catch { return false }
+  if (!keys) return true
+
+  const targets = activeNotifications.flatMap(notification => (subscriptions ?? [])
+    .filter(subscription => subscription.student_id === notification.student_id && Date.parse(subscription.created_at as string) <= Date.parse(notification.created_at as string))
+    .map(subscription => ({ notification, subscription, kind: requested.get(notification.id as string)!.kind })))
+  let retryableFailure = false
+
+  for (let index = 0; index < targets.length; index += parallelSends) {
+    const outcomes = await Promise.allSettled(targets.slice(index, index + parallelSends).map(async ({ notification, subscription, kind }) => {
+      const endpoint = allowedPushEndpoint(subscription.endpoint as string)
+      if (!endpoint) {
+        await admin.from('student_push_subscriptions').delete().eq('id', subscription.id).eq('student_id', subscription.student_id)
+        return
+      }
+      try {
+        await webPush.sendNotification({ endpoint, keys: { p256dh: subscription.p256dh as string, auth: subscription.auth_key as string } }, JSON.stringify({
+          kind: 'portal', id: notification.id, portalKind: kind,
+        }), {
+          vapidDetails: { subject: 'https://shiksha.studio', publicKey: keys.public_key, privateKey: keys.private_key },
+          TTL: 3600, urgency: 'normal', timeout: 6000, topic: (notification.id as string).replaceAll('-', ''),
+        })
+      } catch (cause) {
+        const status = cause && typeof cause === 'object' && 'statusCode' in cause ? cause.statusCode : null
+        if (status === 404 || status === 410) {
+          await admin.from('student_push_subscriptions').delete().eq('id', subscription.id).eq('student_id', subscription.student_id).eq('endpoint', endpoint)
+          return
+        }
+        if (typeof status !== 'number' || status === 401 || status === 403 || status === 408 || status === 429 || status >= 500) throw new Error('Push provider is temporarily unavailable.')
+      }
+    }))
+    if (outcomes.some(outcome => outcome.status === 'rejected')) retryableFailure = true
+  }
+
+  return !retryableFailure
+}
+
 export async function deliverReleaseBatch(assessmentId: string, kind: 'exam' | 'result', cursor: string | null) {
   const admin = createAdminClient()
   const query = admin.from('student_release_push_targets').select('notification_id,subscription_id').eq('assessment_id', assessmentId).eq('kind', kind).order('subscription_id').limit(batchSize)

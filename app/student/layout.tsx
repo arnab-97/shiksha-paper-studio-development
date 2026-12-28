@@ -5,14 +5,14 @@ import './student-portal.css'
 import './student-cosmetics.css'
 
 export const metadata: Metadata = {
-  title: 'Student portal | shiksha.studio',
-  description: 'Your Study Desk for school assessments, class resources, results and creative tools.',
+  title: 'Study Desk | shiksha.studio',
+  description: 'A calm, connected Study Desk for school assessments, class resources, results, stories and community.',
   manifest: '/student/manifest.webmanifest',
   appleWebApp: { capable: true, title: 'Study Desk' },
   icons: { icon: [{ url: '/favicon.svg', type: 'image/svg+xml' }], apple: '/student/app-icon-192.png' },
 }
 
-export const viewport: Viewport = { colorScheme: 'dark', themeColor: '#0e131f' }
+export const viewport: Viewport = { colorScheme: 'dark', themeColor: '#101b18' }
 
 export default function StudentLayout({ children }: { children: ReactNode }) {
   return <StudentAppProvider><div className="student-surface font-sans">{children}</div></StudentAppProvider>

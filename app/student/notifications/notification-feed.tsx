@@ -7,7 +7,7 @@ import useSWR from 'swr'
 
 export type InboxNotice = { id: string; assessment_id: string; kind: 'exam' | 'result'; title: string; created_at: string; read_at: string | null }
 export type PortalNotice = { id: string; kind: 'storybook_published' | 'daily_syllabus_fact' | 'missed_exam_alert'; title: string; body: string; link_href: string | null; metadata: Record<string, unknown>; read_at: string | null; created_at: string }
-export type CommunityNotice = { id: string; thread_id?: string; title: string; created_at: string; read_at: string | null }
+export type CommunityNotice = { id: string; thread_id?: string; kind: 'community' | 'comment' | 'reply'; title: string; created_at: string; read_at: string | null }
 export type DailyFact = { id: string | null; subject: string; fact: string; source: string; date: string }
 
 export type InboxData = {
@@ -26,7 +26,7 @@ export type InboxData = {
 
 export type FeedSource = 'release' | 'portal' | 'community'
 export type FeedCategoryKey = 'exams' | 'storybooks' | 'syllabus' | 'community'
-export type FeedFilter = 'all' | 'exams' | 'storybooks' | 'syllabus'
+export type FeedFilter = 'all' | 'exams' | 'storybooks' | 'syllabus' | 'community'
 export type FeedItem = { key: string; source: FeedSource; id: string; category: FeedCategoryKey; kind: string; label: string; title: string; body: string; href: string; createdAt: string; read: boolean }
 
 export const FEED_FILTERS: { id: FeedFilter; label: string }[] = [
@@ -34,6 +34,7 @@ export const FEED_FILTERS: { id: FeedFilter; label: string }[] = [
   { id: 'exams', label: 'Exams' },
   { id: 'storybooks', label: 'Storybooks' },
   { id: 'syllabus', label: 'Syllabus Facts' },
+  { id: 'community', label: 'Community' },
 ]
 
 export const inboxEndpoint = '/api/student/notifications'
@@ -54,7 +55,7 @@ export function useNotificationSummary() {
   }, { refreshInterval: 30_000, revalidateOnFocus: true, refreshWhenHidden: false, shouldRetryOnError: false })
   const { mutate } = summary
   useEffect(() => {
-    const refresh = (event: MessageEvent) => { if (event.data?.type === 'student-release') void mutate() }
+    const refresh = (event: MessageEvent) => { if (event.data?.type === 'student-release' || event.data?.type === 'student-notification') void mutate() }
     navigator.serviceWorker?.addEventListener('message', refresh)
     return () => navigator.serviceWorker?.removeEventListener('message', refresh)
   }, [mutate])
@@ -79,8 +80,9 @@ export function buildFeed(inbox: InboxData | undefined): FeedItem[] {
       return { key: `portal:${notice.id}`, source: 'portal' as const, id: notice.id, category: 'exams' as const, kind: notice.kind, label: 'Missed exam', title: notice.title, body: notice.body, href: notice.link_href || '/student/assessments', createdAt: notice.created_at, read: Boolean(notice.read_at) }
     }),
     ...(inbox.communityNotices ?? []).map(notice => ({
-      key: `community:${notice.id}`, source: 'community' as const, id: notice.id, category: 'community' as const, kind: 'community',
-      label: 'Study Circle', title: notice.title, body: '', href: `/student/community?thread=${notice.thread_id ?? ''}`, createdAt: notice.created_at, read: Boolean(notice.read_at),
+      key: `community:${notice.id}`, source: 'community' as const, id: notice.id, category: 'community' as const, kind: notice.kind,
+      label: notice.kind === 'comment' ? 'New comment' : notice.kind === 'reply' ? 'New reply' : 'New discussion',
+      title: notice.title, body: '', href: `/student/community?thread=${notice.thread_id ?? ''}`, createdAt: notice.created_at, read: Boolean(notice.read_at),
     })),
   ]
   return items.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))

@@ -44,12 +44,12 @@ export function CommunityInbox({ member }: { member: Member }) {
   return <section className="sc-card" aria-labelledby="community-inbox">
     <div className="sc-panel-head">
       <h2 id="community-inbox">Community inbox</h2>
-      <p>New top-level discussions appear here once they are published.{!!data?.unread && ` ${data.unread} unread.`}</p>
+      <p>Published discussions, comments, and replies for you appear here.{!!data?.unread && ` ${data.unread} unread.`}</p>
     </div>
     {isLoading && <p role="status" className="sc-muted">Loading your inbox…</p>}
     {error && <p role="alert" className="sc-error">{error.message}</p>}
     {message && <p role="alert" className="sc-error">{message}</p>}
-    {!error && data?.rows.length === 0 && <div className="sc-empty"><h3>No notices yet</h3><p>Community notices will appear here when someone publishes a new discussion.</p></div>}
+    {!error && data?.rows.length === 0 && <div className="sc-empty"><h3>No notices yet</h3><p>Community notices will appear here when someone publishes a discussion, comment, or reply you are part of.</p></div>}
     {!error && !!data?.rows.length && <ul style={{ listStyle: 'none', margin: 0, padding: 0 }} className="sc-stack">
       {data.rows.slice(0, 50).map(notice => <li key={notice.id} className="sc-card" style={{ boxShadow: 'none', padding: 14 }}>
         <div className="sc-activity-top">

@@ -24,6 +24,15 @@ function foreignRequest(request: Request) {
   return Boolean(site && site !== 'same-origin')
 }
 
+function safeStudentLink(value: unknown) {
+  if (typeof value !== 'string') return '/student/notifications'
+  try {
+    const url = new URL(value, 'https://study-desk.invalid')
+    if (url.origin !== 'https://study-desk.invalid' || !url.pathname.startsWith('/student/')) return '/student/notifications'
+    return `${url.pathname}${url.search}${url.hash}`
+  } catch { return '/student/notifications' }
+}
+
 async function readObject(request: Request): Promise<Record<string, unknown> | null> {
   if (request.headers.get('content-type')?.split(';')[0] !== 'application/json' || !request.body) return null
   const reader = request.body.getReader()
@@ -136,10 +145,10 @@ export async function PATCH(request: Request) {
   }
   if (body.kind === 'portal') {
     const ids = uuidList(body.ids)
-    const { data: visible } = await admin.from('student_notifications').select('id').eq('student_id', studentId).eq('id', body.id).maybeSingle()
+    const { data: visible } = await admin.from('student_notifications').select('id,link_href').eq('student_id', studentId).eq('id', body.id).maybeSingle()
     if (!visible) return reply({ error: 'Notification not found.' }, 404)
     const ok = await markPortalNotificationsRead(admin, studentId, ids.length ? [body.id, ...ids] : [body.id])
-    return ok ? reply({ ok: true }) : reply({ error: 'Notification could not be updated.' }, 503)
+    return ok ? reply({ ok: true, href: safeStudentLink(visible.link_href) }) : reply({ error: 'Notification could not be updated.' }, 503)
   }
   const visible = await admin.from('student_release_inbox').select('id,assessment_id,kind').eq('student_id', studentId).eq('id', body.id).maybeSingle()
   if (visible.error) return reply({ error: 'Notification could not be updated.' }, 503)

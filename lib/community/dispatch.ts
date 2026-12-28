@@ -1,15 +1,24 @@
 import 'server-only'
+import { after } from 'next/server'
 import { start } from 'workflow/api'
 import { notifyStudyCommunityRevision, screenStudyCommunityRevision } from '@/workflows/study-community'
+import { screenCommunityRevisionOnce } from './screen'
 import { communityRpc } from './server'
 
 export async function dispatchCommunityRevision(revisionId: string) {
+  let reserved = false
   try {
-    if (await communityRpc<boolean>('reserve_dispatch', { p_revision: revisionId })) {
-      await start(screenStudyCommunityRevision, [revisionId])
-    }
+    reserved = await communityRpc<boolean>('reserve_dispatch', { p_revision: revisionId })
+    if (reserved) await start(screenStudyCommunityRevision, [revisionId])
   } catch {
-    // The database keeps the job available for scheduled recovery after its lease expires.
+    if (!reserved) return
+    after(async () => {
+      try {
+        if (await screenCommunityRevisionOnce(revisionId) === 'done') await dispatchCommunityNotification(revisionId)
+      } catch {
+        // The database keeps the job available for scheduled recovery after its lease expires.
+      }
+    })
   }
 }
 

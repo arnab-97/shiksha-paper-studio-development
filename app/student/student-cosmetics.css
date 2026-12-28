@@ -203,8 +203,16 @@
 .profile-username-input input:focus-visible { outline: none; }
 .profile-username-input:focus-within { outline: 2px solid var(--sp-focus); outline-offset: 2px; }
 .profile-copy-link { display: flex; align-items: flex-start; flex-direction: column; gap: 5px; min-width: 0; }
-.profile-copy-link button, .profile-username-row button { min-height: 44px; white-space: normal; text-align: start; }
-.profile-copy-link a { text-decoration: underline; text-underline-offset: 3px; }
+.profile-copy-link button, .profile-link-actions > a, .profile-username-row button { min-height: 44px; max-width: 100%; white-space: normal; text-align: start; font-size: 14px; }
+.profile-copy-link .portal-button-secondary { background: var(--sp-surface); color: var(--sp-ink); border-color: var(--sp-control-line); }
+.profile-copy-link .portal-button-secondary:hover { background: var(--sp-brand-soft); color: var(--sp-ink); border-color: var(--sp-brand); }
+.profile-copy-link svg, .profile-link-actions > a svg { flex-shrink: 0; }
+.profile-copy-fallback { width: min(100%, 320px); padding: 8px; border: 1px solid var(--sp-control-line); border-radius: 8px; background: var(--sp-canvas); color: var(--sp-ink); font-size: 14px; }
+.profile-copy-fallback:focus-visible { outline: 2px solid var(--sp-focus); outline-offset: 2px; }
+.profile-username-form label span { color: var(--sp-body); font-weight: 400; }
+#profile-workspace { scroll-margin-top: 104px; }
+.portal-page .profile-tabs { flex-wrap: wrap; overflow: visible; }
+.portal-page .profile-tabs button { flex: 1 1 auto; font-size: 14px; white-space: normal; }
 .profile-link-status { color: var(--sp-ink); font-size: 14px; }
 .profile-link-status:empty { position: absolute; }
 .roster-books-grid, .roster-badge-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }

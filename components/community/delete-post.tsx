@@ -10,7 +10,7 @@ export function DeleteCommunityPost({ role, id, onDeleted }: { role: Role; id: s
   const [error, setError] = useState('')
 
   async function remove() {
-    if (pending || !window.confirm('Remove this discussion from Study Circle? The post and its replies will be hidden. Moderation records are kept.')) return
+    if (pending || !window.confirm('Delete this discussion and its replies from Study Circle? If it was reported, safeguarding staff can still access the record.')) return
     setPending(true); setError('')
     try { await communityRequest(role, 'delete-post', { id }) }
     catch (cause) {
@@ -22,7 +22,7 @@ export function DeleteCommunityPost({ role, id, onDeleted }: { role: Role; id: s
   }
 
   return <div className="sc-actions" style={{ borderTop: 0, paddingTop: 0, gap: 8 }}>
-    <button type="button" className="sc-btn sc-btn-danger sc-btn-sm" disabled={pending} onClick={() => void remove()}><Trash2 size={15} aria-hidden="true" />{pending ? 'Removing…' : 'Remove post'}</button>
+    <button type="button" className="sc-btn sc-btn-danger sc-btn-sm" disabled={pending} onClick={() => void remove()}><Trash2 size={15} aria-hidden="true" />{pending ? 'Deleting…' : 'Delete post'}</button>
     {error && <span role="alert" className="sc-error">{error}</span>}
   </div>
 }

@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import useSWR from 'swr'
 import { ArrowDown, ArrowUp, BookMarked, ChevronDown, Plus } from 'lucide-react'
 import { BusyButton, ConfirmDialog, requestJson, Toast, type ToastState } from './educator-ui'
+import { MaterialFiles, type ExtractedMaterial } from './educator-material-files'
+import { syllabusNotesLimit } from '@/lib/teaching-material'
 
 type Chapter = { id: string; title: string; topics: string[]; learning_notes: string; target_date: string | null; position: number; created_at: string; updated_at: string }
 type Syllabus = { id: string; class_level: number; section: string | null; subject: string; title: string; status: 'active' | 'archived'; position: number; created_at: string; updated_at: string; chapters: Chapter[] }
@@ -74,11 +76,30 @@ function EditSyllabusForm({ syllabus, onDone, onToast }: { syllabus: Syllabus; o
   </form>
 }
 
+function ChapterNotes({ initial = '', onBusy, disabled }: { initial?: string; onBusy: (busy: boolean) => void; disabled: boolean }) {
+  const [notes, setNotes] = useState(initial)
+  const [files, setFiles] = useState<ExtractedMaterial[]>([])
+  const [message, setMessage] = useState('')
+  return <div className="edu-chapter-notes wide">
+    <label className="form-field">Learning notes <span className="edu-optional">Optional</span><textarea name="learningNotes" rows={4} value={notes} maxLength={syllabusNotesLimit} onChange={event => { setNotes(event.target.value); setMessage('') }} /></label>
+    <p className="assessment-subtle">{notes.length.toLocaleString()} / {syllabusNotesLimit.toLocaleString()} characters. Daily Sprint can reuse these notes without the original files.</p>
+    <MaterialFiles files={files} onChange={setFiles} onBusy={onBusy} disabled={disabled} onUse={file => {
+      const combined = [notes.trim(), file.text].filter(Boolean).join('\n\n')
+      if (combined.length > syllabusNotesLimit) { setMessage('These notes are too long. Shorten them or add the extra material to another chapter.'); return }
+      setNotes(combined)
+      setFiles(files.filter(item => item.id !== file.id))
+      setMessage(`Added text from ${file.name}. Review it before saving the chapter.`)
+    }} />
+    {message && <p role="status" className="assessment-subtle">{message}</p>}
+  </div>
+}
+
 function AddChapterForm({ syllabusId, onDone, onToast }: { syllabusId: string; onDone: () => void; onToast: (toast: ToastState) => void }) {
   const [pending, setPending] = useState(false)
+  const [extracting, setExtracting] = useState(false)
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending) return
+    if (pending || extracting) return
     const formElement = event.currentTarget
     const form = new FormData(formElement)
     setPending(true)
@@ -94,18 +115,19 @@ function AddChapterForm({ syllabusId, onDone, onToast }: { syllabusId: string; o
     <div className="edu-form-grid">
       <label className="form-field wide">Chapter title<input name="title" required minLength={2} maxLength={120} placeholder="e.g. Nutrition in Plants" /></label>
       <label className="form-field wide">Topics <span className="edu-optional">Separate with commas or new lines</span><textarea name="topics" rows={2} placeholder="Photosynthesis, Stomata, Insectivorous plants" /></label>
-      <label className="form-field wide">Learning notes <span className="edu-optional">Optional</span><textarea name="learningNotes" rows={2} maxLength={2000} placeholder="What students should know by the end of this chapter." /></label>
+      <ChapterNotes onBusy={setExtracting} disabled={pending} />
       <label className="form-field">Target date <span className="edu-optional">Optional</span><input name="targetDate" type="date" /></label>
     </div>
-    <div className="edu-form-actions"><BusyButton busy={pending} type="submit"><Plus size={15} aria-hidden="true" /> Add chapter</BusyButton><button type="button" className="secondary-button" onClick={onDone} disabled={pending}>Cancel</button></div>
+    <div className="edu-form-actions"><BusyButton busy={pending || extracting} type="submit"><Plus size={15} aria-hidden="true" /> Add chapter</BusyButton><button type="button" className="secondary-button" onClick={onDone} disabled={pending}>Cancel</button></div>
   </form>
 }
 
 function EditChapterForm({ chapter, onDone, onToast }: { chapter: Chapter; onDone: () => void; onToast: (toast: ToastState) => void }) {
   const [pending, setPending] = useState(false)
+  const [extracting, setExtracting] = useState(false)
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending) return
+    if (pending || extracting) return
     const form = new FormData(event.currentTarget)
     setPending(true)
     try {
@@ -119,10 +141,10 @@ function EditChapterForm({ chapter, onDone, onToast }: { chapter: Chapter; onDon
     <div className="edu-form-grid">
       <label className="form-field wide">Chapter title<input name="title" required minLength={2} maxLength={120} defaultValue={chapter.title} /></label>
       <label className="form-field wide">Topics <span className="edu-optional">Separate with commas or new lines</span><textarea name="topics" rows={2} defaultValue={chapter.topics.join(', ')} /></label>
-      <label className="form-field wide">Learning notes <span className="edu-optional">Optional</span><textarea name="learningNotes" rows={3} maxLength={2000} defaultValue={chapter.learning_notes} /></label>
+      <ChapterNotes initial={chapter.learning_notes} onBusy={setExtracting} disabled={pending} />
       <label className="form-field">Target date <span className="edu-optional">Optional</span><input name="targetDate" type="date" defaultValue={chapter.target_date ?? ''} /></label>
     </div>
-    <div className="edu-form-actions"><BusyButton busy={pending} type="submit">Save chapter</BusyButton><button type="button" className="secondary-button" onClick={onDone} disabled={pending}>Cancel</button></div>
+    <div className="edu-form-actions"><BusyButton busy={pending || extracting} type="submit">Save chapter</BusyButton><button type="button" className="secondary-button" onClick={onDone} disabled={pending}>Cancel</button></div>
   </form>
 }
 

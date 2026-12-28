@@ -98,7 +98,7 @@ function BadgeCard({ badge, studentName, sharePath, featured = false }: { badge:
             {badge.wasEarned && <small>Earned in a previous month</small>}
             <small title={`Earn ${badge.stars} stars when this badge unlocks`}>Unlock payout: +{badge.stars} stars</small>
           </div>}
-      {earned && sharePath && <CopyProfileLink key={badge.id} path={`${sharePath}?badge=${badge.id}`} label={`Copy ${badge.name} badge link`} />}
+      {earned && sharePath && <CopyProfileLink key={badge.id} path={`${sharePath}?badge=${badge.id}`} label="Copy badge link" description={`Copy ${badge.name} badge link`} />}
     </div>
   </li>
 }

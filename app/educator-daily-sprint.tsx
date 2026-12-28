@@ -4,6 +4,10 @@ import { useState } from 'react'
 import useSWR from 'swr'
 import { CalendarClock, RefreshCw, Sparkles, Zap } from 'lucide-react'
 import { ConfirmDialog, requestJson, Toast, type ToastState } from './educator-ui'
+import { MaterialFiles, type ExtractedMaterial } from './educator-material-files'
+import { sprintDifficulties, type SprintDifficulty } from '@/lib/teaching-material'
+
+type SyllabusSources = { syllabi: { id: string; class_level: number; subject: string; status: string; chapters: { id: string; title: string }[] }[] }
 
 type SprintOverview = {
   date: string
@@ -20,15 +24,21 @@ function errorText(cause: unknown) { return cause instanceof Error ? cause.messa
 export function DailySprintPanel() {
   const [classLevel, setClassLevel] = useState(7)
   const { data, error, isLoading, mutate } = useSWR<SprintOverview>(['/api/educator/daily-sprint', classLevel], () => requestJson<SprintOverview>(`/api/educator/daily-sprint?classLevel=${classLevel}`), { shouldRetryOnError: false })
+  const { data: sources, error: sourcesError } = useSWR<SyllabusSources>('/api/educator/syllabi', requestJson, { shouldRetryOnError: false })
+  const chapters = sources?.syllabi.filter(syllabus => syllabus.status === 'active' && syllabus.class_level === classLevel) ?? []
+  const [difficulty, setDifficulty] = useState<SprintDifficulty>('moderate')
+  const [chapterId, setChapterId] = useState('')
+  const [files, setFiles] = useState<ExtractedMaterial[]>([])
+  const [extracting, setExtracting] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState<ToastState>(null)
 
   async function regenerate() {
-    if (busy) return
+    if (busy || extracting) return
     setBusy(true)
     try {
-      const result = await requestJson<RegenerateResult>('/api/educator/daily-sprint', { body: { classLevel } })
+      const result = await requestJson<RegenerateResult>('/api/educator/daily-sprint', { body: { classLevel, difficulty, chapterId: chapterId || undefined, materials: files.map(file => file.text) } })
       await mutate(result, { revalidate: false })
       setConfirming(false)
       setToast({ tone: 'success', text: `Created version ${result.version} for Class ${classLevel} (${result.source === 'ai' ? 'AI generated' : 'curated fallback'}).` })
@@ -43,18 +53,27 @@ export function DailySprintPanel() {
         <div><h2>Daily Sprint</h2><p>One AI-generated set of 10 MCQs per class each day, grounded in your syllabus, then textbooks, shared resources and past exams. A curated set is used automatically if AI is unavailable.</p></div>
         <div className="edu-inline-controls">
           <label className="edu-inline-field">Class
-            <select value={classLevel} onChange={event => setClassLevel(Number(event.target.value))}>{Array.from({ length: 12 }, (_, index) => <option key={index + 1} value={index + 1}>Class {index + 1}</option>)}</select>
+            <select value={classLevel} disabled={busy || extracting || confirming} onChange={event => { setClassLevel(Number(event.target.value)); setChapterId(''); setFiles([]) }}>{Array.from({ length: 12 }, (_, index) => <option key={index + 1} value={index + 1}>Class {index + 1}</option>)}</select>
           </label>
           <button type="button" className="secondary-button" onClick={() => void mutate()} disabled={isLoading}><RefreshCw size={15} aria-hidden="true" /> Refresh</button>
         </div>
       </div>
+      <section className="edu-form" aria-labelledby="sprint-options">
+        <div><h3 id="sprint-options">Build your class set</h3><p className="assessment-subtle">Choose a difficulty and reuse a syllabus chapter, attach materials for this run, or do both.</p></div>
+        <div className="edu-form-grid">
+          <label className="form-field">Difficulty<select value={difficulty} disabled={busy || confirming} onChange={event => setDifficulty(event.target.value as SprintDifficulty)}>{Object.keys(sprintDifficulties).map(level => <option key={level} value={level}>{level[0].toUpperCase() + level.slice(1)}</option>)}</select></label>
+          <label className="form-field">Syllabus chapter<select value={chapterId} disabled={busy || confirming || !sources} onChange={event => setChapterId(event.target.value)}><option value="">{files.length ? 'Use uploaded material' : 'Use scheduled topic'}</option>{chapters.map(syllabus => <optgroup key={syllabus.id} label={syllabus.subject}>{syllabus.chapters.map(chapter => <option key={chapter.id} value={chapter.id}>{chapter.title}</option>)}</optgroup>)}</select></label>
+        </div>
+        {sourcesError && <p role="alert" className="assessment-subtle">Syllabus chapters could not be loaded. You can still add files.</p>}
+        <MaterialFiles files={files} onChange={setFiles} onBusy={setExtracting} disabled={busy || confirming} />
+      </section>
       {isLoading && <p role="status" className="assessment-subtle">Checking today&apos;s set for Class {classLevel}…</p>}
       {error && <div className="paper-library-error" role="alert"><strong>Could not load today&apos;s Daily Sprint.</strong><span>{errorText(error)}</span><button type="button" className="text-button" onClick={() => void mutate()}>Try again</button></div>}
       {!isLoading && !error && data && !data.set && <div className="module-empty">
         <span className="empty-icon"><Zap size={20} aria-hidden="true" /></span>
         <h3>No set yet for Class {classLevel} today</h3>
         <p>Today&apos;s 10 MCQs are created the first time a student opens Daily Sprint. You can also generate the set now.</p>
-        <button type="button" className="primary-button" onClick={() => setConfirming(true)}><Sparkles size={15} aria-hidden="true" /> Generate today&apos;s set</button>
+        <button type="button" className="primary-button" disabled={extracting || busy} onClick={() => setConfirming(true)}><Sparkles size={15} aria-hidden="true" /> Generate today&apos;s set</button>
       </div>}
       {!isLoading && !error && data?.set && <>
         <div className="edu-sprint-grid">
@@ -65,7 +84,7 @@ export function DailySprintPanel() {
         </div>
         {data.set.sample.length > 0 && <div className="edu-sprint-sample"><h3>First questions</h3><ol>{data.set.sample.map(prompt => <li key={prompt}>{prompt}</li>)}</ol></div>}
         <div className="edu-toolbar">
-          <button type="button" className="secondary-button" onClick={() => setConfirming(true)}><Sparkles size={15} aria-hidden="true" /> Regenerate today&apos;s set</button>
+          <button type="button" className="secondary-button" disabled={extracting || busy} onClick={() => setConfirming(true)}><Sparkles size={15} aria-hidden="true" /> Regenerate today&apos;s set</button>
           <p className="assessment-subtle">Regenerating creates a new version for every student in Class {classLevel}.</p>
         </div>
       </>}
@@ -75,7 +94,7 @@ export function DailySprintPanel() {
       title={data?.set ? `Regenerate today’s set for Class ${classLevel}?` : `Generate today’s set for Class ${classLevel}?`}
       description={data?.set
         ? 'A new 10-MCQ version replaces today’s set for every student in this class. Students who already submitted today will see the new version as an unfinished sprint. The previous version stays stored for your records.'
-        : 'An AI-generated 10-MCQ set will be created from your current syllabus, textbooks, shared resources and past exams. If AI is unavailable, a curated set is used.'}
+        : `A ${difficulty} set of 10 questions will be created from your selected sources. If AI is unavailable, this action won’t publish a new set.`}
       confirmLabel={data?.set ? 'Regenerate set' : 'Generate set'}
       busy={busy}
       onConfirm={() => void regenerate()}

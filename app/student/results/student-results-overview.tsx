@@ -3,56 +3,66 @@
 import { Children, useMemo, useState, type ReactNode } from 'react'
 import { ChartNoAxesColumnIncreasing, Trophy } from 'lucide-react'
 
-type ReportSummary = { subject: string | null; submittedAt: string | null; score: number; totalMarks: number | null }
+type ReportSummary = { id: string; title: string; subject: string | null; submittedAt: string | null; score: number; totalMarks: number | null }
 
-function percentOf(report: ReportSummary) {
-  return report.totalMarks && report.totalMarks > 0 ? Math.max(0, Math.min(100, Math.round(report.score * 100 / report.totalMarks))) : null
+function percentOf({ totalMarks, score }: ReportSummary) {
+  if (totalMarks === null || !Number.isFinite(totalMarks) || totalMarks <= 0 || !Number.isFinite(score) || score < 0 || score > totalMarks) return null
+  return score * 100 / totalMarks
 }
 
-function formatDate(value: string | null) {
-  return value ? new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }) : 'Date not recorded'
-}
+const reportDate = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })
+const displayPercent = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 1 })
+const percentLabel = (value: number) => `${displayPercent.format(value)}%`
+const levels = [100, 75, 50, 25, 0]
 
 export function StudentResultsOverview({ reports, children }: { reports: ReportSummary[]; children: ReactNode }) {
   const subjects = useMemo(() => [...new Set(reports.map(report => report.subject).filter((subject): subject is string => Boolean(subject)))].sort(), [reports])
-  const [subject, setSubject] = useState('All')
-  const rows = reports.map(report => ({ ...report, percent: percentOf(report) }))
-  const visibleRows = rows.filter(report => subject === 'All' || report.subject === subject)
+  const [subject, setSubject] = useState<string | null>(null)
+  const rows = reports.map(report => ({ ...report, percent: percentOf(report), timestamp: Date.parse(report.submittedAt ?? '') }))
+  const matches = (report: ReportSummary) => subject === null || report.subject === subject
+  const visibleRows = rows.filter(matches)
   const scored = visibleRows.flatMap(report => report.percent === null ? [] : [report.percent])
-  const average = scored.length ? Math.round(scored.reduce((sum, value) => sum + value, 0) / scored.length) : null
+  const average = scored.length ? scored.reduce((sum, value) => sum + value, 0) / scored.length : null
   const best = scored.length ? Math.max(...scored) : null
-  const trendRows = visibleRows.filter(report => report.percent !== null)
-  const points = trendRows.map((report, index) => {
-    const x = trendRows.length < 2 ? 50 : 8 + index * (84 / (trendRows.length - 1))
-    return `${x},${92 - (report.percent ?? 0) * 0.72}`
-  }).join(' ')
+  const trend = visibleRows.flatMap(row => row.percent === null || !Number.isFinite(row.timestamp) ? [] : [{ ...row, percent: row.percent }])
+    .sort((a, b) => a.timestamp - b.timestamp || a.id.localeCompare(b.id))
+  const first = trend[0]
+  const last = trend[trend.length - 1]
+  const points = trend.map((report, index) => ({ ...report, x: trend.length === 1 ? 50 : first.timestamp === last.timestamp ? 100 * index / (trend.length - 1) : 100 * (report.timestamp - first.timestamp) / (last.timestamp - first.timestamp), y: 100 - report.percent }))
   const cards = Children.toArray(children)
 
   return <>
     <section className="results-overview" aria-label="Assessment results summary">
+      <div className="results-subject-filters" role="group" aria-label="Filter results by subject">
+        <button type="button" aria-pressed={subject === null} onClick={() => setSubject(null)}>All subjects</button>
+        {subjects.map(option => <button type="button" key={option} aria-pressed={subject === option} onClick={() => setSubject(option)}>{option}</button>)}
+      </div>
       <div className="results-metrics">
         <div><span>Total reports</span><strong>{visibleRows.length}</strong></div>
-        <div><span>Average score</span><strong>{average === null ? '—' : `${average}%`}</strong></div>
-        <div><span>Best score</span><strong>{best === null ? '—' : `${best}%`}</strong></div>
+        <div><span>Average score</span><strong>{average === null ? '—' : percentLabel(average)}</strong></div>
+        <div><span>Best score</span><strong>{best === null ? '—' : percentLabel(best)}</strong></div>
       </div>
-      <div className="results-trend">
-        <div className="results-trend-heading"><span><ChartNoAxesColumnIncreasing size={16} aria-hidden="true" /> Score trend</span><small>{trendRows.length ? `${trendRows.length} scored reports` : 'Scores will appear here'}</small></div>
-        {trendRows.length ? <svg className="results-trend-chart" viewBox="0 0 100 100" role="img" aria-label={`Scores across ${trendRows.length} released reports`} preserveAspectRatio="none">
-          <path className="results-trend-grid" d="M8 20H92 M8 48H92 M8 76H92" />
-          {trendRows.length > 1 && <polyline className="results-trend-line" points={points} />}
-          {trendRows.map((report, index) => {
-            const x = trendRows.length < 2 ? 50 : 8 + index * (84 / (trendRows.length - 1))
-            const y = 92 - (report.percent ?? 0) * 0.72
-            return <circle key={`${report.subject}-${report.submittedAt}-${index}`} className="results-trend-point" cx={x} cy={y} r="2.4"><title>{`${report.subject ?? 'Assessment'} · ${formatDate(report.submittedAt)} · ${report.percent}%`}</title></circle>
-          })}
-        </svg> : <div className="results-trend-empty"><Trophy size={20} aria-hidden="true" /><span>Your first released result will start the chart.</span></div>}
-      </div>
-      <div className="results-subject-filters" role="group" aria-label="Filter results by subject">
-        {['All', ...subjects].map(option => <button type="button" key={option} aria-pressed={subject === option} onClick={() => setSubject(option)}>{option}</button>)}
-      </div>
+      <figure className="results-trend results-trend-v2">
+        <figcaption className="results-trend-heading"><span><ChartNoAxesColumnIncreasing size={18} aria-hidden="true" /> Score trend</span><small>{trend.length ? `${trend.length} dated ${trend.length === 1 ? 'report' : 'reports'}` : 'No dated scores yet'}</small></figcaption>
+        {points.length ? <>
+          <p className="results-trend-caption">Percentage scored by submission date, oldest to newest.</p>
+          <div className="results-plot" aria-hidden="true">
+            <div className="results-plot-scale">{levels.map(level => <span key={level}>{level}%</span>)}</div>
+            <div className="results-plot-body">
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+                {levels.map(level => <line key={level} x1="0" x2="100" y1={100 - level} y2={100 - level} className="results-plot-grid" vectorEffect="non-scaling-stroke" />)}
+                {points.length > 1 && <polyline className="results-plot-line" points={points.map(({ x, y }) => `${x},${y}`).join(' ')} vectorEffect="non-scaling-stroke" />}
+              </svg>
+              {points.map(point => <span key={point.id} className="results-plot-dot" title={`${point.title}: ${percentLabel(point.percent)}`} style={{ left: `${point.x}%`, top: `${point.y}%` }} />)}
+            </div>
+            <div className="results-plot-dates"><span>{reportDate.format(first.timestamp)}</span>{reportDate.format(first.timestamp) !== reportDate.format(last.timestamp) && <span>{reportDate.format(last.timestamp)}</span>}</div>
+          </div>
+          <details className="results-trend-details"><summary>View plotted scores</summary><ol>{points.map(point => <li key={point.id}><span>{point.title} <small>{reportDate.format(point.timestamp)}</small></span><strong>{percentLabel(point.percent)}</strong></li>)}</ol></details>
+        </> : <div className="results-trend-empty"><Trophy size={20} aria-hidden="true" /><span>A released result with a valid score and submission date will start the chart.</span></div>}
+      </figure>
     </section>
     <div className="result-reports">
-      {cards.map((card, index) => subject === 'All' || reports[index]?.subject === subject ? card : null)}
+      {cards.map((card, index) => reports[index] && matches(reports[index]) ? card : null)}
     </div>
   </>
 }

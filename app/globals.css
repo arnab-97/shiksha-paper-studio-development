@@ -1444,8 +1444,8 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
   .paper-table th, .paper-table td { padding-inline: 8px; }
 }
 @media (max-width: 900px) {
-  .sidebar, .sidebar-collapsed { width: 272px; flex-basis: 272px; transform: translateX(-100%); transition: transform .22s ease; box-shadow: 14px 0 36px #0f1e3a24; }
-  .sidebar.sidebar-open { transform: translateX(0); }
+  .sidebar, .sidebar-collapsed { width: min(272px, 90vw); flex-basis: 272px; visibility: hidden; transform: translateX(-100%); transition: transform .22s ease, visibility .22s; box-shadow: 14px 0 36px #0f1e3a24; }
+  .sidebar.sidebar-open { visibility: visible; transform: translateX(0); }
   .sidebar-collapsed .sidebar-brand-row { justify-content: space-between; }
   .sidebar-collapsed .sidebar-collapse-button { position: static; width: 30px; height: 30px; }
   .sidebar-collapsed .school-meta, .sidebar-collapsed .school-switcher > svg, .sidebar-collapsed .nav-caption, .sidebar-collapsed .nav-item-label, .sidebar-collapsed .dev-badge, .sidebar-collapsed .profile-meta, .sidebar-collapsed .help-link > span { display: initial; }
@@ -1528,4 +1528,36 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 }
 @media (prefers-reduced-motion: reduce) {
   .status-live .assessment-status-dot, .workspace-skeleton { animation: none; }
+}
+
+.app-shell .main-panel { flex: 1 1 auto; min-width: 0; overflow-x: clip; }
+.main-panel :is(.page-content, .module-card, .form-field, .paper-name, .paper-name > div, .section-heading > div, .welcome-row > div, .topbar .breadcrumbs) { min-width: 0; }
+.main-panel :is(.section-heading, .paper-table-toolbar, .story-actions, .student-management-actions, .assessment-filter-row) { flex-wrap: wrap; }
+.main-panel :is(.section-heading, .paper-name, .welcome-row, .student-edit-form, .status-pill, .coming-soon-pill, .form-error, .roster-credit-grid) { overflow-wrap: anywhere; }
+.main-panel :is(.paper-name strong, .paper-name small, .section-heading h2, .assessment-filter-row label) { white-space: normal; }
+.main-panel .form-field :is(input, select, textarea) { min-width: 0; max-width: 100%; }
+.main-panel .paper-table-wrap { max-width: 100%; }
+.main-panel .paper-table-wrap:not(:has(.paper-menu)) { overflow-x: auto; }
+.roster-table-wrap .student-table { min-width: 520px; table-layout: auto; }
+.roster-table-wrap .student-table :is(th, td) { width: auto; }
+.roster-actions-trigger { min-width: 44px; min-height: 44px; padding: 0; justify-content: center; }
+.roster-actions-dialog { position: fixed; inset: 0; margin: auto; width: min(calc(100% - 28px), 510px); max-height: min(85dvh, 700px); overflow: auto; padding: clamp(14px, 3vw, 24px); border: 1px solid var(--workspace-line); border-radius: 16px; background: var(--workspace-canvas); color: var(--foreground); }
+.roster-actions-dialog::backdrop { background: color-mix(in srgb, var(--foreground) 48%, transparent); }
+.roster-actions-dialog header { display: flex; justify-content: space-between; align-items: center; gap: 10px; overflow-wrap: anywhere; }
+.roster-actions-dialog h3 { margin: 0; font-size: 20px; }
+.roster-actions-dialog .icon-button { flex: none; min-width: 44px; min-height: 44px; }
+.roster-actions-body { display: flex; flex-direction: column; align-items: start; gap: 12px; padding-top: 12px; }
+.roster-actions-body .student-management-actions { width: 100%; }
+.roster-actions-body .credential-notice { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.roster-actions-body .credential-notice code { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.roster-credit-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+.roster-credit-grid :is(.story-field-grid, .story-fields, .story-field) { min-width: 0; }
+@media (min-width: 960px) { .roster-credit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) {
+  .main-panel .roster-table-wrap .student-table { min-width: 0; }
+  .main-panel .roster-table-wrap .student-table td:nth-child(n) { display: block; min-width: 0; overflow-wrap: anywhere; }
+  .main-panel .roster-table-wrap .student-table td:nth-child(1), .main-panel .roster-table-wrap .student-table td:nth-child(2) { grid-column: 1 / -1; }
+  .main-panel .roster-table-wrap .student-table td:last-child { justify-self: end; }
+  .main-panel .roster-table-wrap .student-table td::before { display: none; }
+  .main-panel .roster-table-wrap .paper-name { flex-direction: row; }
 }

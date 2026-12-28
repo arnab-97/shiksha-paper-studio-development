@@ -1,9 +1,9 @@
 'use client'
 
-import { useActionState, useState } from 'react'
+import { useActionState, useId, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { BookOpen, BrainCircuit, Check, ChevronDown, CircleHelp, Clock3, FileCheck2, FileText, GraduationCap, Library, PencilRuler, Plus, Search, Settings2, Share2, ShieldCheck, Users, X } from 'lucide-react'
+import { BookOpen, BrainCircuit, Check, ChevronDown, CircleHelp, Clock3, Ellipsis, FileCheck2, FileText, GraduationCap, Library, PencilRuler, Plus, Search, Settings2, Share2, ShieldCheck, Users, X } from 'lucide-react'
 import { EducatorShell, sectionHref, workspaceNavigation } from './educator-shell'
 import { EducatorOverview } from './educator-overview'
 import dynamic from 'next/dynamic'
@@ -119,15 +119,20 @@ function sectionDescription(active: string) {
 type CredentialState = { error?: string; success?: boolean; studentId?: string; password?: string }
 
 function CredentialNotice({ state }: { state: CredentialState }) {
+  const [copyStatus, setCopyStatus] = useState('')
   if (state.error) return <p className="form-error" role="alert">{state.error}</p>
   if (!state.success) return null
   if (!state.password || !state.studentId) return <p className="student-edit-success" role="status">Student added. The password you entered is stored only as a salted hash.</p>
-  return <div className="credential-notice" role="status"><div><strong>Save these sign-in details now</strong><span>The password is shown once and cannot be recovered later.</span></div><code>{state.studentId} · {state.password}</code></div>
+  const { studentId, password } = state
+  return <div className="credential-notice"><div><strong>Save these sign-in details now</strong><span>The password cannot be recovered after closing this window.</span></div><code>{studentId} · {password}</code><button type="button" className="secondary-button" onClick={async () => {
+    try { await navigator.clipboard.writeText(`Student ID: ${studentId}\nPassword: ${password}`); setCopyStatus('Copied.') }
+    catch { setCopyStatus('Copy is unavailable. Select the credentials to copy them manually.') }
+  }}>Copy credentials</button><p role="status">{copyStatus}</p></div>
 }
 
 function PasswordResetForm({ student }: { student: Student }) {
   const [state, action, pending] = useActionState<CredentialState, FormData>(resetStudentPassword, {})
-  return <div className="student-action-cell"><form action={action}><input type="hidden" name="id" value={student.id} /><button className="text-button" type="submit" disabled={pending}>{pending ? 'Resetting…' : 'Reset password'}</button></form><CredentialNotice state={state} /></div>
+  return <div className="student-action-cell"><form action={action} onSubmit={event => { if (!window.confirm(`Reset the password for ${student.full_name}? Their current password will stop working.`)) event.preventDefault() }}><input type="hidden" name="id" value={student.id} /><button className="secondary-button" type="submit" disabled={pending}>{pending ? 'Resetting…' : 'Reset password'}</button></form><CredentialNotice key={state.password} state={state} /></div>
 }
 
 function StudentManagementActions({ student }: { student: Student }) {
@@ -160,13 +165,32 @@ function StudentManagementActions({ student }: { student: Student }) {
   </div>
 }
 
+function StudentActionsDialog({ student }: { student: Student }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const [open, setOpen] = useState(false)
+  const titleId = useId()
+  return <>
+    <button className="secondary-button roster-actions-trigger" type="button" aria-label={`Manage ${student.full_name}`} aria-haspopup="dialog" onClick={() => { setOpen(true); ref.current?.showModal() }}><Ellipsis size={19} aria-hidden="true" /></button>
+    <dialog ref={ref} className="roster-actions-dialog" aria-labelledby={titleId} onClose={() => setOpen(false)}>
+      <header><h3 id={titleId}>Manage {student.full_name}</h3><button type="button" className="icon-button" aria-label="Close student actions" onClick={() => ref.current?.close()}><X size={20} aria-hidden="true" /></button></header>
+      {open && <div className="roster-actions-body">
+        <PasswordResetForm student={student} />
+        <form action={setStudentActive} onSubmit={event => {
+          if (student.is_active && !window.confirm(`Deactivate ${student.full_name}? They will no longer be able to sign in.`)) event.preventDefault()
+        }}><input type="hidden" name="id" value={student.id} /><input type="hidden" name="is_active" value={String(!student.is_active)} /><button className="secondary-button" type="submit">{student.is_active ? 'Deactivate' : 'Activate'}</button></form>
+        <StudentManagementActions student={student} />
+      </div>}
+    </dialog>
+  </>
+}
+
 function StudentRoster({ students, studentsCount }: { students: Student[]; studentsCount: number }) {
   const [state, action, pending] = useActionState<CredentialState, FormData>(createStudent, {})
   return <div className="student-roster-stack"><section className="module-card"><div className="section-heading"><div><h2>Student roster</h2><p>{studentsCount} student {studentsCount === 1 ? 'account' : 'accounts'} · scoped to your school</p></div><span className="coming-soon-pill">PASSWORDS STORED AS HASHES</span></div>
     <form action={action} className="student-create-form"><label className="form-field"><span>Student name</span><input name="full_name" required minLength={2} maxLength={120} placeholder="Full name" /></label><label className="form-field"><span>Student ID</span><input name="student_id" required pattern="[A-Za-z0-9_-]{2,40}" placeholder="e.g. STU-1042" /></label><label className="form-field"><span>Class</span><select name="class_level" defaultValue="8">{Array.from({ length: 12 }, (_, index) => <option key={index + 1} value={index + 1}>Class {index + 1}</option>)}</select></label><label className="form-field"><span>Section</span><input name="section" defaultValue="A" required maxLength={10} /></label><label className="form-field"><span>Email <small>Optional</small></span><input name="email" type="email" maxLength={254} placeholder="student@example.com" /></label><label className="form-field"><span>Set student password</span><input name="password" type="password" required minLength={12} maxLength={128} autoComplete="new-password" placeholder="At least 12 characters" /></label><button className="primary-button student-add-button" type="submit" disabled={pending}><Plus size={15} />{pending ? 'Adding…' : 'Add student'}</button>
       <CredentialNotice state={state} />
     </form>
-    {students.length ? <div className="paper-table-wrap"><table className="paper-table student-table"><thead><tr><th>Student</th><th>Student ID</th><th>Class</th><th>Status</th><th>Credentials</th><th>Access</th><th>Manage</th></tr></thead><tbody>{students.map(student => <tr key={student.id}><td><div className="paper-name"><span className="paper-file-icon"><GraduationCap size={16} /></span><div><strong>{student.full_name}</strong><small>{student.email || 'No email provided'}</small></div></div></td><td>{student.student_id}</td><td>Class {student.class_level} · {student.section}</td><td><span className={`status-pill ${student.is_active ? 'status-approved' : 'status-draft'}`}>{student.is_active ? 'Active' : 'Inactive'}</span></td><td><PasswordResetForm student={student} /></td><td><form action={setStudentActive}><input type="hidden" name="id" value={student.id} /><input type="hidden" name="is_active" value={String(!student.is_active)} /><button className="secondary-button student-toggle" type="submit">{student.is_active ? 'Deactivate' : 'Activate'}</button></form></td><td><StudentManagementActions student={student} /></td></tr>)}</tbody></table></div> : <div className="module-empty roster-empty"><span className="empty-icon"><Users size={20} /></span><h3>Your roster starts with the first student</h3><p>Add a student above. A strong random password is generated and shown only once.</p></div>}
+    {students.length ? <div className="paper-table-wrap roster-table-wrap" tabIndex={0} role="region" aria-label="Student roster table"><table className="paper-table student-table"><thead><tr><th>Student</th><th>Student ID</th><th>Class</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{students.map(student => <tr key={student.id}><td><div className="paper-name"><span className="paper-file-icon"><GraduationCap size={16} aria-hidden="true" /></span><div><strong>{student.full_name}</strong><small>{student.email || 'No email provided'}</small></div></div></td><td>{student.student_id}</td><td>Class {student.class_level} · {student.section}</td><td><span className={`status-pill ${student.is_active ? 'status-approved' : 'status-draft'}`}>{student.is_active ? 'Active' : 'Inactive'}</span></td><td><StudentActionsDialog student={student} /></td></tr>)}</tbody></table></div> : <div className="module-empty roster-empty"><span className="empty-icon"><Users size={20} /></span><h3>Your roster starts with the first student</h3><p>Add a student and set their initial password above.</p></div>}
     <p className="roster-security-note"><ShieldCheck size={15} /> Student passwords are salted and hashed before storage. Never share credentials over public channels.</p>
   </section><StorybookRosterCredits students={students} /></div>
 }

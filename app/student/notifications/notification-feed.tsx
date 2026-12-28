@@ -99,6 +99,16 @@ export function applyRead(inbox: InboxData, batch: FeedItem[], readAt: string): 
 }
 
 const timeFormat = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })
+const dateFormat = new Intl.DateTimeFormat('en-CA', { dateStyle: 'short', timeZone: 'Asia/Kolkata' })
+
+function dateGroup(value: string, now: number) {
+  const timestamp = Date.parse(value)
+  if (!Number.isFinite(timestamp)) return 'Earlier'
+  const date = dateFormat.format(timestamp)
+  if (date === dateFormat.format(now)) return 'Today'
+  if (date === dateFormat.format(now - 86_400_000)) return 'Yesterday'
+  return 'Earlier'
+}
 
 function FeedIcon({ category }: { category: FeedCategoryKey }) {
   if (category === 'storybooks') return <BookOpen size={18} aria-hidden="true" />
@@ -164,10 +174,13 @@ export function FeedList({ items, markRead, scrollRoot, compact = false, emptyTe
 
   if (!items.length) return <div className="ntf-empty"><span aria-hidden="true"><BookOpenCheck size={20} /></span><p>{emptyText}</p></div>
 
+  const now = Date.now()
   return <ul ref={listRef} className={`ntf-list${compact ? ' ntf-list-compact' : ''}`}>
-    {items.map(item => {
+    {items.flatMap((item, index) => {
       const unread = !item.read && !faded.has(item.key)
-      return <li key={item.key} data-feed-key={item.key} className={`ntf-item ntf-item-${item.category}${unread ? ' ntf-item-unread' : ''}`}>
+      const group = dateGroup(item.createdAt, now)
+      const heading = !compact && (index === 0 || dateGroup(items[index - 1].createdAt, now) !== group)
+      return [heading ? <li className="ntf-date-heading" key={`heading:${item.key}`}><h3>{group}</h3></li> : null, <li key={item.key} data-feed-key={item.key} className={`ntf-item ntf-item-${item.category}${unread ? ' ntf-item-unread' : ''}`}>
         <span className={`ntf-icon ntf-icon-${item.category}`}><FeedIcon category={item.category} /></span>
         <div className="ntf-copy">
           <span className="ntf-label">{item.label}</span>
@@ -177,7 +190,7 @@ export function FeedList({ items, markRead, scrollRoot, compact = false, emptyTe
         </div>
         <span className={`ntf-dot${unread ? '' : ' ntf-dot-read'}`} aria-hidden="true" />
         {unread && <span className="sr-only">Unread</span>}
-      </li>
+      </li>]
     })}
   </ul>
 }

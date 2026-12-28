@@ -56,6 +56,7 @@ function ReaderImage({ source, alt }: { source: string; alt?: string }) {
 export function StoryReader({ bookId, snapshot, publication, assetSource, initialPage = 0 }: { bookId: string; snapshot: StorySnapshot; publication?: string; assetSource?: (id: string) => string; initialPage?: number }) {
   const [index, setIndex] = useState(initialPage)
   const [plain, setPlain] = useState(false)
+  const [largeText, setLargeText] = useState(false)
   const total = snapshot.pages.length
   if (!total) return <p>Add a page to preview your book.</p>
   const active = Math.max(0, Math.min(index, total - 1))
@@ -71,17 +72,21 @@ export function StoryReader({ bookId, snapshot, publication, assetSource, initia
     }
   }
   function turn(delta: number) { setIndex(value => Math.max(0, Math.min(total - 1, value + delta))) }
-  return <section className="story-reading" aria-label="Storybook reader" tabIndex={0} onKeyDown={event => {
+  return <section className="story-reading" data-large-text={largeText || undefined} aria-label="Storybook reader" tabIndex={0} onKeyDown={event => {
     if (event.altKey || event.ctrlKey || event.metaKey || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return
     event.preventDefault(); turn(event.key === 'ArrowLeft' ? -1 : 1)
   }}>
     <div className="story-reader-title">{assetSource && snapshot.cover ? <img className="story-reader-cover" src={source(snapshot.cover.id)} alt={snapshot.cover.alt} /> : <Cover bookId={bookId} title={snapshot.title} cover={snapshot.cover} publication={publication} thumbnail />}<div><p className="story-kicker">STORYBOOK</p><h2 className="font-serif">{snapshot.title}</h2><p>By {snapshot.byline}</p></div></div>
-    <div className="story-reader-tools"><button className="portal-button portal-button-secondary" onClick={() => setPlain(!plain)} aria-pressed={plain}>Plain reading mode</button></div>
+    <div className="story-reader-tools flex flex-wrap gap-2">
+      <button type="button" className="portal-button portal-button-secondary" onClick={() => setPlain(!plain)} aria-pressed={plain}>Plain reading mode</button>
+      <button type="button" className="portal-button portal-button-secondary" onClick={() => setLargeText(!largeText)} aria-pressed={largeText}>Larger text</button>
+    </div>
     <nav className="story-reader-nav" aria-label="Book pages">
       <button type="button" className="story-icon-button" aria-disabled={!active} aria-label="Previous page" onClick={() => { if (active > 0) turn(-1) }}><ArrowLeft size={19} aria-hidden="true" /></button>
       <span aria-live="polite">Page {active + 1} of {total}</span>
       <button type="button" className="story-icon-button" aria-disabled={active + 1 === total} aria-label="Next page" onClick={() => { if (active + 1 < total) turn(1) }}><ArrowRight size={19} aria-hidden="true" /></button>
     </nav>
+    <progress className="story-reading-progress" aria-label="Reading progress" value={active + 1} max={total} />
     <StoryPageLayout page={page} number={active + 1} typography={snapshot.typography} source={activeSource} plain={plain} illustration={
       // Keep the same image element when a prefetched page becomes active. Private art responses are not cached.
       <div className="story-page-art story-reader-art-slot" hidden={!activeSource}>

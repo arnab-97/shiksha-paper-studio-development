@@ -66,7 +66,7 @@ export default async function StudentResultsPage() {
       {released.length ? <StudentResultsOverview reports={released.map(attempt => {
         const assessment = assessmentById.get(attempt.assessment_id)!
         const paper = paperById.get(assessment.paper_id)
-        return { subject: paper?.subject ?? null, submittedAt: attempt.submitted_at, score: Number(attempt.score), totalMarks: paper?.total_marks ?? null }
+        return { id: attempt.id, title: assessment.title, subject: paper?.subject ?? null, submittedAt: attempt.submitted_at, score: Number(attempt.score), totalMarks: paper?.total_marks ?? null }
       })}>
         {released.map(attempt => {
           const assessment = assessmentById.get(attempt.assessment_id)!

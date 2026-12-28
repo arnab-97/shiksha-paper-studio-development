@@ -32,7 +32,7 @@ type CreateNotification = {
   dedupeKey?: string | null
 }
 
-export async function createStudentNotification(admin: Admin, input: CreateNotification) {
+export async function notifyStudent(admin: Admin, input: CreateNotification, pushQueue?: { studentId: string; notificationId: string; kind: PortalNotificationKind }[]) {
   const { data, error } = await admin.from('student_notifications').insert({
     student_id: input.studentId,
     owner_id: input.ownerId,
@@ -43,15 +43,25 @@ export async function createStudentNotification(admin: Admin, input: CreateNotif
     metadata: input.metadata ?? {},
     dedupe_key: input.dedupeKey ?? null,
   }).select('id').maybeSingle()
-  if (error?.code === '23505') return true
-  if (error || !data?.id) return false
-  await deliverPortalNotificationBatch(admin, [{ studentId: input.studentId, notificationId: data.id as string, kind: input.kind }])
-  return true
+  if (error?.code === '23505') return { status: 'duplicate' } as const
+  if (error || !data?.id) return { status: 'failed' } as const
+  const notice = { studentId: input.studentId, notificationId: data.id as string, kind: input.kind }
+  if (input.metadata?.qa !== true) {
+    if (pushQueue) pushQueue.push(notice)
+    else await deliverPortalNotificationBatch(admin, [notice])
+  }
+  return { status: 'created', id: notice.notificationId } as const
+}
+
+export async function createStudentNotification(admin: Admin, input: CreateNotification) {
+  return (await notifyStudent(admin, input)).status !== 'failed'
 }
 
 export async function notifyStorybookPublished(admin: Admin, input: { ownerId: string; bookId: string; publicationId: string; title: string }) {
+  if (!input.title.trim() || /^untitled(?:\s+(?:story|book|storybook))?$/i.test(input.title.trim())) return 0
   const { data: students, error } = await admin.from('students').select('id').eq('owner_id', input.ownerId).eq('is_active', true)
   if (error || !students?.length) return 0
+  const date = indiaDate()
   const results = await Promise.all(students.map(student => createStudentNotification(admin, {
     studentId: student.id,
     ownerId: input.ownerId,
@@ -60,7 +70,7 @@ export async function notifyStorybookPublished(admin: Admin, input: { ownerId: s
     body: `A new story called “${input.title}” is ready in the School Library.`,
     linkHref: `/student/storybooks/read/${input.bookId}`,
     metadata: { book_id: input.bookId, publication_id: input.publicationId },
-    dedupeKey: `storybook:${input.publicationId}`,
+    dedupeKey: `storybook:${input.bookId}:${date}`,
   })))
   return results.filter(Boolean).length
 }

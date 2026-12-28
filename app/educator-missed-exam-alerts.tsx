@@ -71,7 +71,7 @@ export function MissedExamAlerts() {
       setSelected(previous => ({ ...previous, [confirm.assessmentId]: [] }))
       setConfirm(null)
       const parts = [`Sent ${result.sent} ${result.sent === 1 ? 'alert' : 'alerts'}.`]
-      if (result.alreadySentToday) parts.push(`${result.alreadySentToday} already had a notice today.`)
+      if (result.alreadySentToday) parts.push(`${result.alreadySentToday} already had a notice in the past 48 hours.`)
       if (result.failed) parts.push(`${result.failed} failed and can be retried.`)
       setToast({ tone: result.failed ? 'error' : 'success', text: parts.join(' ') })
     } catch (cause) {

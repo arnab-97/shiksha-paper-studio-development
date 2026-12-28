@@ -11,13 +11,33 @@ const parallelSends = 6
 
 type PortalPushKind = 'storybook_published' | 'daily_syllabus_fact' | 'missed_exam_alert'
 type PortalPushNotice = { studentId: string; notificationId: string; kind: PortalPushKind }
+type StudentPushPayload = { id: string; url?: string | null; timestamp?: number } & (
+  { kind: 'exam' | 'result' } | { kind: 'portal'; portalKind: PortalPushKind } | { kind: 'community'; threadId: string; depth: number }
+)
+
+export async function sendStudentDeviceAlert(subscription: { endpoint: string; p256dh: string; auth: string }, payload: StudentPushPayload, keys: { public_key: string; private_key: string }) {
+  const endpoint = allowedPushEndpoint(subscription.endpoint)
+  if (!endpoint) return 'expired'
+  try {
+    await webPush.sendNotification({ endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } }, JSON.stringify(payload), {
+      vapidDetails: { subject: 'https://shiksha.studio', publicKey: keys.public_key, privateKey: keys.private_key },
+      TTL: 3600, urgency: 'normal', timeout: 6000, topic: payload.id.replaceAll('-', ''),
+    })
+    return 'sent'
+  } catch (cause) {
+    const status = cause && typeof cause === 'object' && 'statusCode' in cause ? cause.statusCode : null
+    if (status === 404 || status === 410) return 'expired'
+    if (typeof status !== 'number' || status === 401 || status === 403 || status === 408 || status === 429 || status >= 500) throw new Error('Push provider is temporarily unavailable.')
+    return 'rejected'
+  }
+}
 
 export async function deliverPortalNotificationBatch(admin: ReturnType<typeof createAdminClient>, notices: PortalPushNotice[]) {
   const requested = new Map(notices.map(notice => [notice.notificationId, notice]))
   if (!requested.size) return true
 
   const { data: notificationRows, error: notificationError } = await admin.from('student_notifications')
-    .select('id,student_id,kind,created_at').in('id', [...requested.keys()])
+    .select('id,student_id,kind,created_at,link_href').in('id', [...requested.keys()])
   if (notificationError) return false
   const validNotifications = (notificationRows ?? []).filter(row => {
     const expected = requested.get(row.id as string)
@@ -46,26 +66,10 @@ export async function deliverPortalNotificationBatch(admin: ReturnType<typeof cr
 
   for (let index = 0; index < targets.length; index += parallelSends) {
     const outcomes = await Promise.allSettled(targets.slice(index, index + parallelSends).map(async ({ notification, subscription, kind }) => {
-      const endpoint = allowedPushEndpoint(subscription.endpoint as string)
-      if (!endpoint) {
-        await admin.from('student_push_subscriptions').delete().eq('id', subscription.id).eq('student_id', subscription.student_id)
-        return
-      }
-      try {
-        await webPush.sendNotification({ endpoint, keys: { p256dh: subscription.p256dh as string, auth: subscription.auth_key as string } }, JSON.stringify({
-          kind: 'portal', id: notification.id, portalKind: kind,
-        }), {
-          vapidDetails: { subject: 'https://shiksha.studio', publicKey: keys.public_key, privateKey: keys.private_key },
-          TTL: 3600, urgency: 'normal', timeout: 6000, topic: (notification.id as string).replaceAll('-', ''),
-        })
-      } catch (cause) {
-        const status = cause && typeof cause === 'object' && 'statusCode' in cause ? cause.statusCode : null
-        if (status === 404 || status === 410) {
-          await admin.from('student_push_subscriptions').delete().eq('id', subscription.id).eq('student_id', subscription.student_id).eq('endpoint', endpoint)
-          return
-        }
-        if (typeof status !== 'number' || status === 401 || status === 403 || status === 408 || status === 429 || status >= 500) throw new Error('Push provider is temporarily unavailable.')
-      }
+      const result = await sendStudentDeviceAlert({ endpoint: subscription.endpoint, p256dh: subscription.p256dh, auth: subscription.auth_key }, {
+        kind: 'portal', id: notification.id, portalKind: kind, url: notification.link_href, timestamp: Date.parse(notification.created_at),
+      }, keys)
+      if (result === 'expired') await admin.from('student_push_subscriptions').delete().eq('id', subscription.id).eq('student_id', subscription.student_id).eq('endpoint', subscription.endpoint).eq('p256dh', subscription.p256dh).eq('auth_key', subscription.auth_key)
     }))
     if (outcomes.some(outcome => outcome.status === 'rejected')) retryableFailure = true
   }
@@ -93,26 +97,15 @@ export async function deliverReleaseBatch(assessmentId: string, kind: 'exam' | '
         .eq('notification_id', notification_id).eq('subscription_id', subscription_id).eq('assessment_id', assessmentId).eq('kind', kind).maybeSingle()
       if (target.error) throw new Error('Could not recheck delivery access.')
       if (!target.data) return
-      const endpoint = allowedPushEndpoint(target.data.endpoint)
-      let expired = !endpoint
-      if (endpoint) {
-        try {
-          await webPush.sendNotification({ endpoint, keys: { p256dh: target.data.p256dh, auth: target.data.auth_key } }, JSON.stringify({ kind, id: notification_id }), {
-            vapidDetails: { subject: 'https://shiksha.studio', publicKey: keys.public_key, privateKey: keys.private_key },
-            TTL: 3600, urgency: 'normal', timeout: 6000, topic: notification_id.replaceAll('-', ''),
-          })
-        } catch (cause) {
-          const status = cause && typeof cause === 'object' && 'statusCode' in cause ? cause.statusCode : null
-          expired = status === 404 || status === 410
-          if (!expired && (typeof status !== 'number' || status === 401 || status === 403 || status === 408 || status === 429 || status >= 500)) {
-            await admin.from('student_push_deliveries').update({ claimed_until: new Date(0).toISOString() })
-              .eq('notification_id', notification_id).eq('subscription_id', subscription_id).eq('claim', claim).eq('done', false)
-            throw new Error('Push provider is temporarily unavailable.')
-          }
-        }
-      }
-      const outcome = expired
-        ? await admin.from('student_push_subscriptions').delete().eq('id', subscription_id).eq('student_id', target.data.student_id).eq('endpoint', target.data.endpoint).eq('p256dh', target.data.p256dh).eq('auth_key', target.data.auth_key)
+      const { endpoint, p256dh, auth_key, student_id } = target.data
+      const url = kind === 'result' ? `/student/results#assessment-result-${assessmentId}` : `/student/assessments#assessment-access-${assessmentId}`
+      const result = await sendStudentDeviceAlert({ endpoint, p256dh, auth: auth_key }, { kind, id: notification_id, url }, keys).catch(async error => {
+        await admin.from('student_push_deliveries').update({ claimed_until: new Date(0).toISOString() })
+          .eq('notification_id', notification_id).eq('subscription_id', subscription_id).eq('claim', claim).eq('done', false)
+        throw error
+      })
+      const outcome = result === 'expired'
+        ? await admin.from('student_push_subscriptions').delete().eq('id', subscription_id).eq('student_id', student_id).eq('endpoint', endpoint).eq('p256dh', p256dh).eq('auth_key', auth_key)
         : await admin.from('student_push_deliveries').update({ done: true }).eq('notification_id', notification_id).eq('subscription_id', subscription_id).eq('claim', claim)
       if (outcome.error) throw new Error('Could not save the push outcome.')
     }))

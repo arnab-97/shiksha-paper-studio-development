@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { dailyCheckIn, getRewardsProfile, RewardError } from '@/lib/rewards'
 import { getStudentSession } from '@/lib/student-session'
+import { getClassmate } from '@/lib/student-classmates'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 const headers = { 'Cache-Control': 'private, no-store' }
@@ -30,7 +31,8 @@ export async function POST(request: Request) {
   if (!access) return NextResponse.json({ error: 'Sign in required.' }, { status: 401, headers })
   try {
     const result = await dailyCheckIn(access.admin, { studentId: access.studentId, ownerId: access.ownerId })
-    return NextResponse.json(result, { headers })
+    const monthly = await getClassmate(access.studentId, access.studentId).catch(() => null)
+    return NextResponse.json({ ...result, monthly: monthly ? { xp: monthly.xp, stars: monthly.stars } : null }, { headers })
   } catch (error) {
     if (error instanceof RewardError) return NextResponse.json({ error: error.message }, { status: error.status, headers })
     return NextResponse.json({ error: 'Check-in could not be saved. Please try again.' }, { status: 503, headers })

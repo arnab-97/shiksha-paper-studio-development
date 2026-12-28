@@ -21,7 +21,7 @@ export async function deliverPortalNotificationBatch(admin: ReturnType<typeof cr
   if (notificationError) return false
   const validNotifications = (notificationRows ?? []).filter(row => {
     const expected = requested.get(row.id as string)
-    return expected?.studentId === row.student_id && expected.kind === row.kind
+    return expected !== undefined && expected.studentId === row.student_id && expected.kind === row.kind
   })
   const studentIds = [...new Set(validNotifications.map(row => row.student_id as string))]
   if (!studentIds.length) return true

@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { BookOpen, ChartNoAxesColumnIncreasing, FolderOpen, Keyboard, LogOut, MessagesSquare, NotebookPen, Trophy } from 'lucide-react'
+import { BookOpen, ChartNoAxesColumnIncreasing, FolderOpen, Keyboard, LogOut, Medal, MessagesSquare, NotebookPen, Trophy } from 'lucide-react'
 import { PortalNotificationBell } from './notifications/notification-drawer'
 import { ShikshaLogo } from '@/components/shiksha-logo'
 import { StudentPortalAvatar } from './profile/profile-reward-preview'
@@ -19,6 +19,7 @@ const PORTAL_GROUPS = [
   ] },
   { label: 'Class', links: [
     { id: 'classmates', label: 'Classmates Leaderboard', href: '/student/classmates', icon: Trophy },
+    { id: 'badges', label: 'My badges', href: '/student/profile?tab=badges#profile-workspace', icon: Medal },
   ] },
   { label: 'Create', links: [
     { id: 'storybooks', label: 'Storybook Studio', href: '/student/storybooks', icon: BookOpen },

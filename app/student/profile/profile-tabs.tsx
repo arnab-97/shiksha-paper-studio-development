@@ -10,13 +10,14 @@ const TABS = [
 
 type ProfileTab = (typeof TABS)[number]['id']
 
-export function ProfileTabs({ badgeCount, avatar, badges, rewards }: {
+export function ProfileTabs({ initialTab, badgeCount, avatar, badges, rewards }: {
+  initialTab: ProfileTab
   badgeCount: string
   avatar: ReactNode
   badges: ReactNode
   rewards: ReactNode
 }) {
-  const [active, setActive] = useState<ProfileTab>('avatar')
+  const [active, setActive] = useState<ProfileTab>(initialTab)
   const content: Record<ProfileTab, ReactNode> = { avatar, badges, rewards }
   const label = active === 'badges' ? `Badges ${badgeCount}` : TABS.find(tab => tab.id === active)?.label ?? 'Avatar Studio'
 
@@ -31,7 +32,7 @@ export function ProfileTabs({ badgeCount, avatar, badges, rewards }: {
     event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus()
   }
 
-  return <section className="profile-workspace" aria-label="Profile and rewards">
+  return <section id="profile-workspace" className="profile-workspace" aria-label="Profile and rewards">
     <div className="profile-tabs" role="tablist" aria-label="Profile sections" onKeyDown={navigateTabs}>
       {TABS.map(tab => <button
         key={tab.id}

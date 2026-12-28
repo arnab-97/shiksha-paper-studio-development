@@ -7,6 +7,8 @@ import { normalizeCommunityImage } from '@/lib/community/image'
 import { documentSchema, plainText } from '@/lib/storybook-schema'
 import { storyNode } from '@/lib/storybook-editor'
 
+export const maxDuration = 60
+
 const roles = z.enum(['student', 'teacher'])
 const uuid = z.uuid()
 const maxEncodedImage = Math.ceil(communityImageLimit / 3) * 4
@@ -76,12 +78,13 @@ export async function GET(request: Request, context: Context) {
         'Cross-Origin-Resource-Policy': 'same-origin',
       } })
     }
-    if (member.role === 'student' && ['feed','thread','replies','mine'].includes(scope)) {
+    if (scope === 'mine') return communityJson(await forMember<object>('activity', member, { p_offset: offset }))
+    if (member.role === 'student' && ['feed','thread','replies'].includes(scope)) {
       return communityJson(await communityRpc<object>('read_roster', { p_account: member.account, p_scope: scope, p_target: id ?? null, p_offset: offset }))
     }
     const result = scope === 'draft'
       ? await forMember<object>('draft', member, { p_context: id ?? null, p_payload: null })
-      : ['feed','thread','replies','mine','queue','reports','safeguarding'].includes(scope)
+      : ['feed','thread','replies','queue','reports','safeguarding'].includes(scope)
         ? await forMember<object>('read_rich', member, { p_scope: scope, p_target: id ?? null, p_offset: offset })
         : await readCommunity<object>(member, scope, id ?? undefined, offset)
     return communityJson(result)

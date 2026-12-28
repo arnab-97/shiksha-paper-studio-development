@@ -71,8 +71,9 @@ export function Submissions({ member, retryAt, onSubmitted }: { member: Member; 
         <button type="button" className="sc-btn sc-btn-outline sc-btn-sm" onClick={() => setEditId(item.id)}>Edit and resubmit</button>
       </div>}
       {item.editable && editId === item.id && <Composer member={member} retryAt={limit} edit={item} onClose={() => setEditId(null)} onSubmitted={(result, label) => { setEditId(null); onSubmitted(result, label); void mutate() }} />}
-      {item.depth === 0 && item.status !== 'removed' && <DeleteCommunityPost role={member.role} id={item.id} onDeleted={() => {
-        void mutate(current => current && { ...current, rows: current.rows.filter(row => row.id !== item.id && row.threadId !== item.id) })
+      {item.depth === 0 && item.status !== 'removed' && <DeleteCommunityPost role={member.role} id={item.id} onDeleted={async () => {
+        await mutate(current => current && { ...current, rows: current.rows.filter(row => row.id !== item.id && row.threadId !== item.id) }, { revalidate: false })
+        void mutate()
       }} />}
     </article>)}
     <CommunityPager page={page} hasMore={(data?.rows.length ?? 0) > 20} setPage={setPage} />

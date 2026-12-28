@@ -1,12 +1,12 @@
 import { educatorJson, foreignEducatorRequest, getSignedInEducator, readEducatorJson, UUID_PATTERN } from '@/lib/educator-auth'
 import type { createAdminClient } from '@/lib/supabase/admin'
+import { syllabusNotesLimit } from '@/lib/teaching-material'
 
 type Admin = ReturnType<typeof createAdminClient>
 
 const STATUSES = ['active', 'archived'] as const
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const MAX_TOPICS = 16
-const MAX_NOTES = 2000
 
 function cleanText(value: unknown, min: number, max: number) {
   if (typeof value !== 'string') return null
@@ -18,7 +18,7 @@ function cleanNotes(value: unknown) {
   if (value === undefined || value === null) return ''
   if (typeof value !== 'string') return null
   const text = value.replace(/\r\n/g, '\n').trim()
-  return text.length <= MAX_NOTES ? text : null
+  return text.length <= syllabusNotesLimit ? text : null
 }
 
 function cleanTopics(value: unknown) {

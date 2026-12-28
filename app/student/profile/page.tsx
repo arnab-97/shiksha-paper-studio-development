@@ -22,7 +22,9 @@ export const metadata = {
   robots: { index: false, follow: false },
 }
 
-export default async function StudentProfilePage() {
+export default async function StudentProfilePage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const { tab } = await searchParams
+  const activeTab = tab === 'badges' ? 'badges' : 'avatar'
   const student = await getActiveCharacterStudent()
   if (!student) redirect('/student/login')
   const admin = createAdminClient()
@@ -54,7 +56,7 @@ export default async function StudentProfilePage() {
 
   return <ProfileRewardPreviewProvider initial={initial}>
     <div className="portal-page profile-page">
-      <StudentPortalHeader studentName={student.full_name} current="profile" avatarUpdatedAt={avatarUpdatedAt} equippedFrame={initial.frame} equippedTheme={initial.theme} />
+      <StudentPortalHeader studentName={student.full_name} current={activeTab === 'badges' ? 'badges' : 'profile'} avatarUpdatedAt={avatarUpdatedAt} equippedFrame={initial.frame} equippedTheme={initial.theme} />
       <main id="student-main" tabIndex={-1} className="portal-container profile-container">
         <div className="profile-back"><Link href="/student/assessments"><ArrowLeft size={16} aria-hidden="true" /> Back to study desk</Link></div>
         <header className="profile-intro">
@@ -76,8 +78,8 @@ export default async function StudentProfilePage() {
           />
         </section>
         <ProfileUsername id={student.id} username={username ?? null} />
+        <ProfileTabs key={activeTab} initialTab={activeTab} badgeCount={badgeCount} avatar={avatarPanel} badges={badgesPanel} rewards={shopPanel} />
         {shelf && <ProfileBookshelf shelf={shelf} path={studentProfilePath(student.id)} />}
-        <ProfileTabs badgeCount={badgeCount} avatar={avatarPanel} badges={badgesPanel} rewards={shopPanel} />
         <StudentRewardCelebration />
       </main>
     </div>

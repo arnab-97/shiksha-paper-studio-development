@@ -45,9 +45,9 @@ export function StorybookRosterCredits({ students }: { students: RosterStudent[]
   const balances = new Map(feed.data?.students.map(row => [row.student_id, row.credits]))
   return <section className="module-card storybook story-fields" aria-labelledby="storybook-credits-heading">
     <div className="section-heading"><div><h2 id="storybook-credits-heading">Storybook AI credits</h2><p>Defaults: 15 text and 10 image credits per day. Limits reset at midnight India time. Set either limit to 0 to turn off that type of generation; students can still write and reuse art.</p></div></div>
-    {!students.length ? <p className="story-muted">Add a student to set their limits.</p> : feed.isLoading ? <p role="status">Loading today’s usage…</p> : feed.error ? <p className="form-error" role="alert">Storybook credits could not load. <button type="button" className="text-button" onClick={() => void feed.mutate()}>Try again</button></p> : students.map(student => {
+    {!students.length ? <p className="story-muted">Add a student to set their limits.</p> : feed.isLoading ? <p role="status">Loading today’s usage…</p> : feed.error ? <p className="form-error" role="alert">Storybook credits could not load. <button type="button" className="text-button" onClick={() => void feed.mutate()}>Try again</button></p> : <div className="roster-credit-grid">{students.map(student => {
       const usage = balances.get(student.id)
       return usage && <StudentCredits key={student.id} student={student} usage={usage} onSave={credits => { void feed.mutate(current => current && ({ students: current.students.map(row => row.student_id === student.id ? { ...row, credits } : row) }), { revalidate: false }) }} />
-    })}
+    })}</div>}
   </section>
 }

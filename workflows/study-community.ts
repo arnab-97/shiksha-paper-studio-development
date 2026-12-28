@@ -1,9 +1,8 @@
 import { sleep } from 'workflow'
 import { z } from 'zod'
-import webPush from 'web-push'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getStudentPushKeys } from '@/lib/student-push-device'
-import { allowedPushEndpoint } from '@/lib/student-push-input'
+import { sendStudentDeviceAlert } from '@/lib/student-push-delivery'
 import { generateGeminiStructuredReply } from '@/lib/ai/gemini'
 import { communityEnabled, communityRpc } from '@/lib/community/server'
 import { localPrivacyVerdict } from '@/lib/community/privacy'
@@ -59,26 +58,8 @@ async function deliverCommunityPush(revisionId: string) {
 
   for (let offset = 0; offset < parsed.data.length; offset += 6) {
     const outcomes = await Promise.allSettled(parsed.data.slice(offset, offset + 6).map(async target => {
-      const endpoint = allowedPushEndpoint(target.endpoint)
-      if (!endpoint) {
-        await admin.from('student_push_subscriptions').delete().eq('id', target.subscriptionId).eq('student_id', target.studentId)
-        return
-      }
-      try {
-        await webPush.sendNotification({ endpoint, keys: { p256dh: target.p256dh, auth: target.auth } }, JSON.stringify({
-          kind: 'community', id: target.notificationId, threadId: target.threadId, depth: target.depth,
-        }), {
-          vapidDetails: { subject: 'https://shiksha.studio', publicKey: keys.public_key, privateKey: keys.private_key },
-          TTL: 3600, urgency: 'normal', timeout: 6000, topic: target.notificationId.replaceAll('-', ''),
-        })
-      } catch (cause) {
-        const status = cause && typeof cause === 'object' && 'statusCode' in cause ? cause.statusCode : null
-        if (status === 404 || status === 410) {
-          await admin.from('student_push_subscriptions').delete().eq('id', target.subscriptionId).eq('student_id', target.studentId).eq('endpoint', endpoint)
-          return
-        }
-        if (typeof status !== 'number' || status === 401 || status === 403 || status === 408 || status === 429 || status >= 500) throw new Error('Community push delivery is temporarily unavailable.')
-      }
+      const result = await sendStudentDeviceAlert(target, { kind: 'community', id: target.notificationId, threadId: target.threadId, depth: target.depth }, keys)
+      if (result === 'expired') await admin.from('student_push_subscriptions').delete().eq('id', target.subscriptionId).eq('student_id', target.studentId).eq('endpoint', target.endpoint).eq('p256dh', target.p256dh).eq('auth_key', target.auth)
     }))
     if (outcomes.some(outcome => outcome.status === 'rejected')) throw new Error('Community push delivery is temporarily unavailable.')
   }

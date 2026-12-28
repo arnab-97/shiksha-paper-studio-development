@@ -4,6 +4,7 @@ import { ensureDailyFact } from '@/lib/portal-notifications'
 import { getRewardsProfile } from '@/lib/rewards'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getStudentSession } from '@/lib/student-session'
+import { getClassmate } from '@/lib/student-classmates'
 import { StudentDashboard } from './student-dashboard'
 
 export const metadata = { title: 'My study desk | shiksha.studio', description: 'View assessments assigned to you by your school, your daily check-in, daily fact and Daily Sprint.' }
@@ -44,15 +45,15 @@ export default async function StudentAssessmentsPage() {
     return { ...assessment, paper: safePaper, attempt: attemptByAssessment.get(assessment.id) ?? null, ...(missed ? { missed: true } : {}) }
   })
 
-  const [fact, sprint, rewards] = await Promise.all([
+  const [fact, sprint, rewards, monthly] = await Promise.all([
     ensureDailyFact(admin, { ownerId: student.owner_id, classLevel: student.class_level, studentId: student.id }).catch(() => null),
     getSprintSummary(admin, { id: student.id, owner_id: student.owner_id, class_level: student.class_level }).catch(() => ({ ready: false as const, date: '', submitted: false, nextPreview: null })),
     getRewardsProfile(admin, student.id, student.owner_id).catch(() => null),
+    getClassmate(student.id, student.id).catch(() => null),
   ])
   const dailyFact = fact ? { subject: fact.subject, fact: fact.fact, source: fact.source, date: fact.date } : null
-  const deskRewards = rewards
-    ? { xp: rewards.xp, stars: rewards.stars, currentStreak: rewards.currentStreak, longestStreak: rewards.longestStreak, checkedInToday: rewards.checkedInToday, level: rewards.level, levelXp: rewards.levelXp, nextUnlock: rewards.nextUnlock, equippedFrame: rewards.equipped.frame }
-    : { xp: 0, stars: 0, currentStreak: 0, longestStreak: 0, checkedInToday: false, level: 1, levelXp: 0, nextUnlock: null, equippedFrame: 'frame-slate' }
+  const { xp = 0, stars = 0, currentStreak = 0, checkedInToday = false, level = 1, levelXp = 0 } = rewards ?? {}
+  const deskRewards = { xp, stars, currentStreak, checkedInToday, level, levelXp, monthly: monthly ? { xp: monthly.xp, stars: monthly.stars } : null, equippedFrame: rewards?.equipped.frame ?? 'frame-slate' }
 
   return <StudentDashboard studentId={student.id} studentName={student.full_name} assessments={available} date={new Date(now)} rewards={deskRewards} dailyFact={dailyFact} sprint={sprint} />
 }

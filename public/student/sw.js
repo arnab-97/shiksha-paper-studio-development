@@ -85,19 +85,26 @@ self.addEventListener('push', event => {
     title = data.portalKind === 'storybook_published' ? 'New storybook in the School Library'
       : data.portalKind === 'daily_syllabus_fact' ? 'A new daily study fact is ready'
         : 'A note from your teacher'
-    body = data.portalKind === 'missed_exam_alert' ? 'Open Study Desk to read your teacher’s note.' : 'Open your notification centre for the update.'
+    body = data.portalKind === 'missed_exam_alert' ? 'Open Study Desk to read your teacher’s note.' : 'Open Study Desk for the update.'
+    path = data.portalKind === 'daily_syllabus_fact' ? `${desk}#daily-fact` : data.portalKind === 'storybook_published' ? '/student/storybooks' : inbox
   } else if (data.kind === 'community' && noticeId.test(data.threadId) && [0, 1, 2].includes(data.depth)) {
     title = data.depth === 1 ? 'New comment in Study Circle' : data.depth === 2 ? 'New reply in Study Circle' : 'New Study Circle discussion'
     body = 'Open Study Circle to read the approved discussion.'
     path = `/student/community?thread=${data.threadId}`
   } else return
 
+  if (typeof data.url === 'string') path = safeStudentPath(data.url, path)
+
   event.waitUntil(Promise.all([
     self.registration.showNotification(title, {
       body,
       icon,
+      badge: icon,
+      silent: false,
+      renotify: true,
+      timestamp: Number.isFinite(data.timestamp) ? data.timestamp : Date.now(),
       tag: data.id,
-      data: { id: data.id, kind: data.kind, portalKind: data.portalKind, threadId: data.threadId, path },
+      data: { id: data.id, kind: data.kind, portalKind: data.portalKind, threadId: data.threadId, url: path },
     }),
     pingStudentWindows(),
   ]))
@@ -116,20 +123,20 @@ async function pingStudentWindows() {
   try { (await studentWindows()).forEach(client => client.postMessage({ type: 'student-notification' })) } catch {}
 }
 
-function safeStudentPath(value) {
+function safeStudentPath(value, fallback = inbox) {
   try {
-    const destination = new URL(value || inbox, self.location.origin)
-    if (destination.origin !== self.location.origin || !destination.pathname.startsWith('/student/')) return inbox
+    const destination = new URL(value || fallback, self.location.origin)
+    if (destination.origin !== self.location.origin || !destination.pathname.startsWith('/student/')) return fallback
     return `${destination.pathname}${destination.search}${destination.hash}`
-  } catch { return inbox }
+  } catch { return fallback }
 }
 
 self.addEventListener('notificationclick', event => {
   event.notification.close()
   const data = event.notification.data ?? {}
-  const { id, kind, portalKind, threadId, path: previousPath } = data
+  const { id, kind, portalKind, threadId } = data
   event.waitUntil((async () => {
-    let path = safeStudentPath(previousPath)
+    let path = safeStudentPath(data.url ?? data.path)
     try {
       if (noticeId.test(id) && (kind === 'exam' || kind === 'result')) {
         const response = await fetch('/api/student/notifications', {

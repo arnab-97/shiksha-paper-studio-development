@@ -1,6 +1,7 @@
 import { educatorJson, foreignEducatorRequest, getSignedInEducator, readEducatorJson, UUID_PATTERN } from '@/lib/educator-auth'
 import { indiaDate } from '@/lib/portal-time'
 import { deliverPortalNotificationBatch } from '@/lib/student-push-delivery'
+import { notifyStudent, type PortalNotificationKind } from '@/lib/portal-notifications'
 import type { createAdminClient } from '@/lib/supabase/admin'
 
 type Admin = ReturnType<typeof createAdminClient>
@@ -87,47 +88,44 @@ export async function POST(request: Request) {
   const note = typeof body.note === 'string' ? body.note.trim().replace(/\s+/g, ' ').slice(0, 280) : ''
 
   const { admin } = educator
-  const { data: assessment } = await admin.from('assessments').select('id,title,status,owner_id').eq('id', assessmentId).eq('owner_id', educator.id).in('status', MISSED_STATUSES).maybeSingle()
+  const { data: assessment } = await admin.from('assessments').select('id,title,status,starts_at').eq('id', assessmentId).eq('owner_id', educator.id).in('status', MISSED_STATUSES).maybeSingle()
   if (!assessment) return educatorJson({ error: 'Assessment not found.' }, 404)
-
-  const [assignments, students] = await Promise.all([
+  const now = Date.now()
+  if (assessment.status === 'scheduled' && assessment.starts_at && Date.parse(assessment.starts_at) > now) return educatorJson({ error: 'This assessment has not started.' }, 400)
+  const [assignments, students, attempts, recent] = await Promise.all([
     admin.from('assessment_assignments').select('student_id').eq('assessment_id', assessmentId).in('student_id', studentIds),
-    admin.from('students').select('id,full_name').eq('owner_id', educator.id).eq('is_active', true).in('id', studentIds),
+    admin.from('students').select('id').eq('owner_id', educator.id).eq('is_active', true).in('id', studentIds),
+    admin.from('student_attempts').select('student_id,status,submitted_at').eq('assessment_id', assessmentId).in('student_id', studentIds),
+    admin.from('student_notifications').select('student_id').eq('owner_id', educator.id).eq('kind', 'missed_exam_alert').eq('metadata->>assessment_id', assessmentId).in('student_id', studentIds).gte('created_at', new Date(now - 48 * 60 * 60 * 1000).toISOString()),
   ])
+  if (assignments.error || students.error || attempts.error || recent.error) return educatorJson({ error: 'Could not check reminder eligibility.' }, 503)
   const assigned = new Set((assignments.data ?? []).map(row => row.student_id as string))
-  const eligible = (students.data ?? []).filter(row => assigned.has(row.id as string))
-  if (!eligible.length) return educatorJson({ error: 'None of the selected students are assigned to this assessment.' }, 400)
+  const submitted = new Set((attempts.data ?? []).filter(row => row.submitted_at || row.status === 'submitted' || row.status === 'evaluated').map(row => row.student_id as string))
+  const recentlyNotified = new Set((recent.data ?? []).map(row => row.student_id as string))
+  const eligible = (students.data ?? []).filter(row => assigned.has(row.id as string) && !submitted.has(row.id as string))
+  if (!eligible.length) return educatorJson({ error: 'None of the selected students is missing a submission for this assessment.' }, 400)
 
   const date = indiaDate()
   const summary = { sent: 0, failed: 0, alreadySentToday: 0 }
-  const pushNotices: { studentId: string; notificationId: string; kind: 'missed_exam_alert' }[] = []
+  const pushNotices: { studentId: string; notificationId: string; kind: PortalNotificationKind }[] = []
   for (const student of eligible) {
     const dedupeKey = `missed_exam:${assessmentId}:${date}`
-    let notificationId: string | null = null
-    let delivered = false
-    const { data: inserted, error } = await admin.from('student_notifications').insert({
-      student_id: student.id,
-      owner_id: educator.id,
+    if (recentlyNotified.has(student.id as string)) { summary.alreadySentToday += 1; continue }
+    const result = await notifyStudent(admin, {
+      studentId: student.id as string,
+      ownerId: educator.id,
       kind: 'missed_exam_alert',
-      title: `Missed exam: ${assessment.title}`.slice(0, 160),
-      body: note || `You have not submitted ${assessment.title} yet. Open your Study Desk to check what is still pending.`.slice(0, 600),
-      link_href: '/student/assessments',
+      title: `Missed exam: ${assessment.title}`,
+      body: note || `You have not submitted ${assessment.title} yet. Open your Study Desk to check what is still pending.`,
+      linkHref: '/student/assessments',
       metadata: { assessment_id: assessmentId, assessment_title: assessment.title, note },
-      dedupe_key: dedupeKey,
-    }).select('id').maybeSingle()
-    if (error?.code === '23505') {
-      summary.alreadySentToday += 1
-      const { data: existing } = await admin.from('student_notifications').select('id').eq('student_id', student.id).eq('dedupe_key', dedupeKey).maybeSingle()
-      notificationId = (existing?.id as string | undefined) ?? null
-      delivered = true
-    } else if (error) {
-      summary.failed += 1
-    } else {
-      notificationId = (inserted?.id as string | undefined) ?? null
-      delivered = true
-      summary.sent += 1
-      if (notificationId) pushNotices.push({ studentId: student.id as string, notificationId, kind: 'missed_exam_alert' })
-    }
+      dedupeKey,
+    }, pushNotices)
+    if (result.status === 'duplicate') { summary.alreadySentToday += 1; continue }
+    const delivered = result.status === 'created'
+    const notificationId = result.status === 'created' ? result.id : null
+    if (delivered) summary.sent += 1
+    else summary.failed += 1
     const { error: logError } = await admin.from('missed_exam_alerts').insert({
       owner_id: educator.id,
       assessment_id: assessmentId,

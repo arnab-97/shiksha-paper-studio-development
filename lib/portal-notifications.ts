@@ -2,6 +2,7 @@ import 'server-only'
 import { z } from 'zod'
 import { generateGeminiStructuredReply } from '@/lib/ai/gemini'
 import { indiaDate, indiaDayIndex } from '@/lib/portal-time'
+import { deliverPortalNotificationBatch } from '@/lib/student-push-delivery'
 import type { createAdminClient } from '@/lib/supabase/admin'
 
 type Admin = ReturnType<typeof createAdminClient>
@@ -32,7 +33,7 @@ type CreateNotification = {
 }
 
 export async function createStudentNotification(admin: Admin, input: CreateNotification) {
-  const { error } = await admin.from('student_notifications').insert({
+  const { data, error } = await admin.from('student_notifications').insert({
     student_id: input.studentId,
     owner_id: input.ownerId,
     kind: input.kind,
@@ -41,8 +42,10 @@ export async function createStudentNotification(admin: Admin, input: CreateNotif
     link_href: input.linkHref ?? null,
     metadata: input.metadata ?? {},
     dedupe_key: input.dedupeKey ?? null,
-  })
-  if (error && error.code !== '23505') return false
+  }).select('id').maybeSingle()
+  if (error?.code === '23505') return true
+  if (error || !data?.id) return false
+  await deliverPortalNotificationBatch(admin, [{ studentId: input.studentId, notificationId: data.id as string, kind: input.kind }])
   return true
 }
 

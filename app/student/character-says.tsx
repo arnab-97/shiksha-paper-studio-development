@@ -92,6 +92,8 @@ export function CharacterSays({ studentId, examInProgress = false, submittedAt =
   const [draftBuddy, setDraftBuddy] = useState<BuddyId>()
   const [draftNickname, setDraftNickname] = useState<string>()
   const [saveError, setSaveError] = useState('')
+  const [saveSuccess, setSaveSuccess] = useState('')
+  const [savedPreferenceOverride, setSavedPreferenceOverride] = useState<BuddyPreference | null>(null)
   const [reply, setReply] = useState('')
   const savePending = useRef(false)
   const preferenceKey = ['/api/student/pip/preferences', studentId] as const
@@ -99,7 +101,7 @@ export function CharacterSays({ studentId, examInProgress = false, submittedAt =
   const { trigger: savePreferences, isMutating: saving } = useSWRMutation(preferenceKey, requestPreferences, {
     populateCache: true, revalidate: false,
   })
-  const prefs = { ...tabPrefs, ...saved?.preferences }
+  const prefs = { ...tabPrefs, ...saved?.preferences, ...savedPreferenceOverride }
   const reducedMotion = systemMotionReduced || prefs.calm
   const christmas = clock !== null && isChristmasSeason(new Date(clock))
   const ambientState = clock === null ? examInProgress ? 'exam_focus' : 'idle' : deskBuddyState(clock, examInProgress, submittedAt)
@@ -148,6 +150,7 @@ export function CharacterSays({ studentId, examInProgress = false, submittedAt =
       setDraftBuddy(undefined)
       setDraftNickname(undefined)
       setSaveError('')
+      setSaveSuccess('')
     }
     setPanel(next)
   }, [clearTap])
@@ -424,11 +427,19 @@ export function CharacterSays({ studentId, examInProgress = false, submittedAt =
           const goBackToChat = returnToChat.current
           savePending.current = true
           setSaveError('')
+          setSaveSuccess('')
           try {
-            await savePreferences({ buddy: choice, nickname: nickname.trim() })
+            const result = await savePreferences({ buddy: choice, nickname: nickname.trim() })
             if (!form.isConnected || !dialog.current?.open) return
+            const persisted = result.preferences ?? { buddy: choice, nickname: nickname.trim() }
+            const updated = { ...preferences.current, ...persisted }
+            preferences.current = updated
+            setTabPrefs(updated)
+            setSavedPreferenceOverride(persisted)
+            setDraftBuddy(undefined)
+            setDraftNickname(undefined)
+            setSaveSuccess(`${buddies[persisted.buddy].animal} is saved to your account. Pip has updated on your Study Desk.`)
             if (goBackToChat) openPanel('chat')
-            else dialog.current.close()
           } catch (error) {
             if (form.isConnected) setSaveError(error instanceof Error ? error.message : 'Could not save your buddy. Please try again.')
           } finally {
@@ -439,16 +450,17 @@ export function CharacterSays({ studentId, examInProgress = false, submittedAt =
             <legend>Choose a character</legend>
             <div className="pip-characters">
               {buddyIds.map(buddy => <label key={buddy} className="pip-character-option">
-                <input className="sr-only" type="radio" name={`${id}-character`} value={buddy} checked={choice === buddy} onChange={() => setDraftBuddy(buddy)} />
+                <input className="sr-only" type="radio" name={`${id}-character`} value={buddy} checked={choice === buddy} onChange={() => { setDraftBuddy(buddy); setSaveError(''); setSaveSuccess('') }} />
                 <span className="pip-option-art"><BuddyIllustration id={buddy} christmas={christmas} /></span>
                 <strong>{buddies[buddy].animal}</strong>{buddy !== 'puppy' && <span>{buddies[buddy].name}</span>}
               </label>)}
             </div>
           </fieldset>
-          <label className="pip-nickname" htmlFor={`${id}-name`}>Buddy nickname<input id={`${id}-name`} value={nickname} maxLength={buddyNicknameLimit} placeholder={buddies[choice].name} disabled={saving || loadingPreferences} aria-describedby={`${id}-hint`} onChange={event => setDraftNickname(event.target.value)} /></label>
+          <label className="pip-nickname" htmlFor={`${id}-name`}>Buddy nickname<input id={`${id}-name`} value={nickname} maxLength={buddyNicknameLimit} placeholder={buddies[choice].name} disabled={saving || loadingPreferences} aria-describedby={`${id}-hint`} onChange={event => { setDraftNickname(event.target.value); setSaveError(''); setSaveSuccess('') }} /></label>
           <p className="pip-customize-hint" id={`${id}-hint`}>Your character and nickname are saved to your student account. Leave the nickname blank to use the character&apos;s name.</p>
           {loadError && !saved && <p className="pip-customize-hint" role="status">Could not load your saved buddy. You can choose and save it again.</p>}
           {saveError && <p className="pip-customize-hint" role="alert">{saveError}</p>}
+          {saveSuccess && <p className="pip-save-success" role="status">{saveSuccess}</p>}
           {christmas && <p className="pip-customize-hint">Christmas portraits · {christmasSeasonLabel}, India time</p>}
           <label className="pip-switch"><input type="checkbox" checked={prefs.calm} onChange={event => { settleHome(); updateTab({ calm: event.target.checked }) }} aria-describedby={`${id}-motion`} />Calm motion</label>
           <p className="pip-customize-hint" id={`${id}-motion`}>{systemMotionReduced ? 'Your device already requests reduced motion.' : 'Use gentle fades and smaller movements in this tab.'}</p>

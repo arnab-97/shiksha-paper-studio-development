@@ -1,28 +1,28 @@
 .student-surface {
-  --sp-canvas: #0e131f;
-  --sp-surface: #141b2b;
-  --sp-card: #182132;
-  --sp-ink: #f3f5fa;
-  --sp-body: #d1d8e5;
-  --sp-muted: #a1aec2;
-  --sp-line: rgb(255 255 255 / 9%);
-  --sp-control-line: #536078;
-  --sp-brand: #f5b942;
-  --sp-brand-hover: #ffd16a;
-  --sp-brand-soft: rgb(245 185 66 / 14%);
+  --sp-canvas: #101b18;
+  --sp-surface: #172622;
+  --sp-card: #1d302b;
+  --sp-ink: #eff6f1;
+  --sp-body: #c5d4cc;
+  --sp-muted: #9dafaa;
+  --sp-line: rgb(220 242 229 / 11%);
+  --sp-control-line: #536c60;
+  --sp-brand: #70d1aa;
+  --sp-brand-hover: #a0e7c5;
+  --sp-brand-soft: rgb(112 209 170 / 15%);
   --sp-cobalt: var(--sp-brand);
-  --sp-marker: var(--sp-brand);
-  --sp-marker-ink: var(--sp-button-ink);
-  --sp-success: #34d399;
-  --sp-success-soft: rgb(52 211 153 / 14%);
-  --sp-warning: #fbbf24;
-  --sp-warning-soft: rgb(251 191 36 / 14%);
-  --sp-danger: #fb7185;
+  --sp-marker: #e3c86a;
+  --sp-marker-ink: #1a2b24;
+  --sp-success: #70d1aa;
+  --sp-success-soft: rgb(112 209 170 / 15%);
+  --sp-warning: #e3c86a;
+  --sp-warning-soft: rgb(227 200 106 / 15%);
+  --sp-danger: #ff8d9a;
   --sp-gutter: clamp(16px, 4vw, 48px);
   --sp-card-radius: 14px;
   --sp-control-radius: 10px;
-  --sp-focus: #f5b942;
-  --sp-button-ink: #1a1407;
+  --sp-focus: #a0e7c5;
+  --sp-button-ink: #14271f;
   --sp-rail: 228px;
   --sp-mobile-nav: calc(62px + env(safe-area-inset-bottom, 0px));
   --studio-button-ink: var(--sp-button-ink);
@@ -1760,10 +1760,12 @@
 @media (prefers-color-scheme: dark) {
   .student-surface {
     color-scheme: dark;
-    --sp-canvas: #141d2a;
-    --sp-surface: #202c3e;
-    --sp-ink: #eef0ee;
-    --sp-brand: #a8bcff;
+    --sp-canvas: #101b18;
+    --sp-surface: #172622;
+    --sp-ink: #eff6f1;
+    --sp-brand: #70d1aa;
+    --sp-brand-hover: #a0e7c5;
+    --sp-brand-soft: rgb(112 209 170 / 15%);
     --sp-focus: var(--sp-marker);
     --sp-button-ink: var(--sp-canvas);
     --sp-danger: #ffb0b0;
@@ -1912,6 +1914,7 @@
 .pip-nickname { display: flex; flex-direction: column; gap: 5px; }
 .pip-nickname input { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--sp-control-line); border-radius: 9px; color: var(--sp-ink); background: var(--sp-canvas); font-size: 16px; font-weight: 480; }
 .pip-customize-hint { margin: 0; color: var(--sp-body); font-size: 14px; line-height: 1.45; }
+.pip-save-success { margin: 0; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--sp-success) 50%, var(--sp-line)); border-radius: 10px; background: var(--sp-success-soft); color: var(--sp-ink); font-size: 14px; line-height: 1.45; }
 .pip-customize-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
 .pip-save, .pip-reset { min-height: 44px; padding: 6px 12px; border-radius: 9px; font-size: 14px; font-weight: 700; cursor: pointer; }
 .pip-save { border: 1px solid var(--pip-blue); color: var(--pip-paper); background: var(--pip-blue); }
@@ -2593,13 +2596,13 @@
 .sprint-failure { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 
 .rewards-card {
-  --sp-canvas: #0e131f;
-  --sp-surface: #141b2b;
-  --sp-ink: #f3f5fa;
-  --sp-body: #d1d8e5;
-  --sp-muted: #a1aec2;
-  --sp-line: rgb(255 255 255 / 9%);
-  --sp-control-line: #536078;
+  --sp-canvas: #101b18;
+  --sp-surface: #172622;
+  --sp-ink: #eff6f1;
+  --sp-body: #c5d4cc;
+  --sp-muted: #9dafaa;
+  --sp-line: rgb(220 242 229 / 11%);
+  --sp-control-line: #536c60;
   --sp-button-ink: #1a1407;
   --sp-focus: #f5b942;
   --reward-accent: var(--sp-brand);
@@ -3378,7 +3381,7 @@
 .student-surface .portal-page .portal-file-preview,
 .student-surface .portal-page .portal-file-doc span { background: var(--sp-surface); color: var(--sp-body); }
 
-.field-shell { border-color: var(--sp-line); background: rgb(20 27 43 / 96%); backdrop-filter: blur(16px); }
+.field-shell { border-color: var(--sp-line); background: color-mix(in srgb, var(--sp-surface) 96%, transparent); backdrop-filter: blur(16px); }
 .field-masthead { border-color: var(--sp-line); }
 .field-account { border-color: var(--sp-line); }
 .field-nav-group { margin-top: 14px; }
@@ -3682,7 +3685,7 @@
 }
 
 @media (min-width: 900px) {
-  .field-shell { background: #141b2b; border-inline-end-color: var(--sp-line); }
+  .field-shell { background: var(--sp-surface); border-inline-end-color: var(--sp-line); }
   .field-nav-group { margin-block: 15px 8px; }
   .field-account { background: #141b2b; }
   .field-desktop-nav { padding-inline: 14px; }

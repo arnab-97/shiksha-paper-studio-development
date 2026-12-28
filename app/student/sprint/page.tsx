@@ -4,7 +4,6 @@ import { ArrowLeft, Zap } from 'lucide-react'
 import { getStudentSprintView } from '@/lib/daily-sprint'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getStudentSession } from '@/lib/student-session'
-import { StudentPortalHeader } from '../student-portal-header'
 import { SprintRunner } from './sprint-runner'
 import { StudentRewardCelebration } from '../reward-celebration'
 import type { SprintView } from './sprint-types'
@@ -33,7 +32,6 @@ export default async function StudentSprintPage() {
   }
 
   return <div className="portal-page field-desk font-sans">
-    <StudentPortalHeader studentName={student.full_name} current="assessments" />
     <StudentRewardCelebration />
     <main id="student-main" tabIndex={-1} className="portal-container sprint-container">
       <div className="sprint-top">

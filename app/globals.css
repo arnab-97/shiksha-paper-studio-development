@@ -6,21 +6,21 @@
 
 :root {
   color-scheme: light;
-  --background: #f5f7f3;
-  --foreground: #172d2b;
+  --background: #f3f8f5;
+  --foreground: #173c32;
   --card: #ffffff;
-  --muted: #71817d;
-  --border: #e3e9e4;
-  --navy: #132d2b;
-  --blue: #28756d;
-  --accent: #d7f26a;
-  --accent-foreground: #172d2b;
-  --secondary: #eef2fd;
-  --secondary-foreground: #1b2b4b;
+  --muted: #637a70;
+  --border: #dce8e1;
+  --navy: #173c32;
+  --blue: #2d7662;
+  --accent: #e3c86a;
+  --accent-foreground: #173c32;
+  --secondary: #e8f2ed;
+  --secondary-foreground: #214438;
   --destructive: #b84242;
   --destructive-foreground: #ffffff;
-  --input: #d5dce8;
-  --ring: #28756d;
+  --input: #d2e0d8;
+  --ring: #2d7662;
   --radius: 0.9rem;
   --studio-ink: #17243d;
   --studio-muted: #526078;
@@ -61,7 +61,7 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--background); color: var(--foreground); font-family: Inter, "SF Pro Display", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 14px; -webkit-font-smoothing: antialiased; }
+body { margin: 0; background: var(--background); color: var(--foreground); font-family: var(--studio-sans), ui-sans-serif, system-ui, sans-serif; font-size: 14px; -webkit-font-smoothing: antialiased; }
 button, input, select { font: inherit; }
 button { cursor: pointer; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #8db9fb; outline-offset: 2px; }
@@ -113,8 +113,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .heading-period { color: #3679d7; }
 .welcome-subtitle { margin: 0; color: #7b8897; font-size: 12px; }
 .primary-button, .secondary-button { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 37px; border-radius: 8px; padding: 0 14px; font-size: 11px; font-weight: 650; transition: .15s ease; }
-.primary-button { border: 1px solid #2e70cc; color: #fff; background: #3277d5; box-shadow: 0 3px 6px #3677ce20; }
-.primary-button:hover { background: #2867bd; transform: translateY(-1px); }
+.primary-button { border: 1px solid var(--workspace-accent, #2d7662); color: #fff; background: var(--workspace-accent, #2d7662); box-shadow: 0 3px 8px #173c3218; }
+.primary-button:hover { background: color-mix(in srgb, var(--workspace-accent, #2d7662) 88%, #173c32); transform: translateY(-1px); }
 .primary-button:disabled { opacity: .6; cursor: wait; transform: none; }
 .secondary-button { border: 1px solid #e0e6ed; color: #455970; background: #fff; }
 .secondary-button:hover { border-color: #b9cde7; background: #f7faff; }
@@ -1193,17 +1193,17 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 }
 
 :root {
-  --workspace-ink: #0f1e3a;
-  --workspace-ink-soft: #34445b;
-  --workspace-muted: #526078;
-  --workspace-accent: #b89a59;
-  --workspace-line: #dfe5e3;
-  --workspace-canvas: #f5f7f3;
-  --workspace-success: #245d43;
-  --workspace-warning: #765a1c;
-  --shiksha-mark-ink: #0f1e3a;
-  --shiksha-mark-paper: #f7f5ed;
-  --shiksha-mark-fold: #e6bd78;
+  --workspace-ink: #173c32;
+  --workspace-ink-soft: #3c5b50;
+  --workspace-muted: #637a70;
+  --workspace-accent: #2d7662;
+  --workspace-line: #dce8e1;
+  --workspace-canvas: #f3f8f5;
+  --workspace-success: #286349;
+  --workspace-warning: #795d24;
+  --shiksha-mark-ink: #173c32;
+  --shiksha-mark-paper: #f7faf8;
+  --shiksha-mark-fold: #e3c86a;
 }
 
 .brand-logo { display: inline-flex; align-items: center; gap: 10px; min-width: 0; color: var(--workspace-ink); text-decoration: none; }
@@ -1245,7 +1245,7 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 .admin-nav-group > summary > svg { transition: transform .18s ease; }
 .nav-item { min-height: 30px; gap: 9px; padding: 5px 8px; border-radius: 8px; color: #425168; font-size: 12px; text-decoration: none; }
 .nav-item:hover { background: #eef1ef; color: var(--workspace-ink); transform: none; }
-.nav-item.nav-active { color: var(--workspace-ink); background: #e8ecf2; font-weight: 700; }
+.nav-item.nav-active { color: var(--workspace-ink); background: #e4f0e9; font-weight: 700; }
 .nav-active::before { left: -12px; top: 5px; bottom: 5px; background: var(--workspace-accent); }
 .nav-item-label { min-width: 0; flex: 1; }
 .nav-dot { width: 7px; height: 7px; margin-left: auto; background: var(--workspace-accent); }

@@ -27,7 +27,7 @@ export type Submission = Presentation & NamedAuthor & {
   status: 'checking' | 'review' | 'changes' | 'published' | 'removed'; reason: string | null; editable: boolean; threadId: string | null; createdAt: string
 }
 export type Report = Presentation & NamedAuthor & { id: string; revisionId: string; title: string | null; body: string | null; reason: keyof typeof reportReasons; own: boolean; createdAt: string }
-export type Notice = { id: string; thread_id: string; created_at: string; read_at: string | null; kind: 'community'; title: string }
+export type Notice = { id: string; thread_id: string; created_at: string; read_at: string | null; kind: 'community' | 'comment' | 'reply'; title: string }
 export type Draft = { title: string; body: string; subject: Subject; kind: PostKind; document?: StoryDocument }
 export type Listing<T> = { rows: T[]; target?: Post; retryAt?: string | null }
 export const reportReasons = { privacy: 'Personal details', bullying: 'Bullying or unkind language', unsafe: 'Safety concern', off_topic: 'Not about schoolwork', other: 'Something else' }

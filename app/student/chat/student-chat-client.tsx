@@ -231,10 +231,17 @@ export function StudentChatClient({ name, buddy, active, tip, aiTip, onReply }: 
     if (fileInputRef.current) fileInputRef.current.value = ''
 
     const now = new Date().toISOString()
+    const localId = `local-${now}`
     const shownContent = attachment
       ? `${trimmed || 'Please look at my attached file.'}\n[Attached: ${attachment.name}]`
       : trimmed
-    setRecent(previous => [...previous, { id: `local-${now}`, role: 'user', content: shownContent, created_at: now }])
+    setRecent(previous => [...previous, { id: localId, role: 'user', content: shownContent, created_at: now }])
+
+    const rollback = () => {
+      setRecent(previous => previous.filter(message => message.id !== localId))
+      setDraft(previous => previous || trimmed)
+      if (attachment) setFile(attachment)
+    }
 
     const body = new FormData()
     body.append('message', trimmed)
@@ -242,14 +249,16 @@ export function StudentChatClient({ name, buddy, active, tip, aiTip, onReply }: 
 
     try {
       const response = await fetch('/api/student/chat', { method: 'POST', body })
-      const data = (await response.json()) as ChatResponse
+      const data = (await response.json().catch(() => ({}))) as ChatResponse
       if (!response.ok) {
         if (data.limitReached) setUsageOverride(data.messagesUsed ?? messageLimit)
+        rollback()
         setError(data.error || 'The chatbot could not reply just now. Please try again.')
         endLiveMode()
         return
       }
       if (!data.reply) {
+        rollback()
         setError('The chatbot sent an empty reply. Please try again.')
         endLiveMode()
         return
@@ -267,6 +276,7 @@ export function StudentChatClient({ name, buddy, active, tip, aiTip, onReply }: 
         speak(reply)
       }
     } catch {
+      rollback()
       setError('Network trouble. Your message did not reach the chatbot. Please try again.')
       endLiveMode()
     } finally {

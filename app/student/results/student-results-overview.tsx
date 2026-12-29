@@ -37,12 +37,13 @@ export function StudentResultsOverview({ reports, children }: { reports: ReportS
         <button type="button" aria-pressed={subject === null} onClick={() => setSubject(null)}>All subjects</button>
         {subjects.map(option => <button type="button" key={option} aria-pressed={subject === option} onClick={() => setSubject(option)}>{option}</button>)}
       </div>
+      <p className="sr-only" role="status">{`Showing ${visibleRows.length} of ${reports.length} ${reports.length === 1 ? 'report' : 'reports'}${subject ? ` for ${subject}` : ''}.`}</p>
       <div className="results-metrics">
         <div><span>Total reports</span><strong>{visibleRows.length}</strong></div>
         <div><span>Average score</span><strong>{average === null ? '—' : percentLabel(average)}</strong></div>
         <div><span>Best score</span><strong>{best === null ? '—' : percentLabel(best)}</strong></div>
       </div>
-      <figure className="results-trend results-trend-v2">
+      <figure className="results-trend results-trend-v2" aria-label="Score trend by submission date">
         <figcaption className="results-trend-heading"><span><ChartNoAxesColumnIncreasing size={18} aria-hidden="true" /> Score trend</span><small>{trend.length ? `${trend.length} dated ${trend.length === 1 ? 'report' : 'reports'}` : 'No dated scores yet'}</small></figcaption>
         {points.length ? <>
           <p className="results-trend-caption">Percentage scored by submission date, oldest to newest.</p>

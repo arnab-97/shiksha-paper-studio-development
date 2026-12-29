@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 
 type Point = { x: number; y: number }
 
+const spotlightSelector = '.field-next, .desk-studio-focus, .desk-today-card, .portal-stat, .result-report, .portal-resource, .classmate-row, .profile-card, .story-shelf-item, .typing-game-card, .sc-post, .sc-card'
+
 export function AmbientField() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [enabled, setEnabled] = useState(false)
@@ -13,6 +15,11 @@ export function AmbientField() {
     const context = canvas?.getContext('2d', { alpha: true })
     if (!canvas || !context) return
 
+    const spotlight = document.createElement('div')
+    spotlight.className = 'student-spotlight-overlay'
+    spotlight.setAttribute('aria-hidden', 'true')
+    spotlight.dataset.visible = 'false'
+    document.body.appendChild(spotlight)
     const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
     const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory
     const lowMemory = typeof memory === 'number' && memory <= 4
@@ -22,8 +29,21 @@ export function AmbientField() {
     let height = 0
     let points: Point[] = []
     let pointer: Point | null = null
+    let latestMousePosition: Point | null = null
+    let spotlightFrame = 0
+    let pendingSpotlight: Point | null = null
     let visible = !document.hidden
     let active = false
+
+    const hideSpotlight = () => {
+      latestMousePosition = null
+      pendingSpotlight = null
+      if (spotlightFrame) {
+        cancelAnimationFrame(spotlightFrame)
+        spotlightFrame = 0
+      }
+      spotlight.dataset.visible = 'false'
+    }
 
     const resize = () => {
       const bounds = canvas.getBoundingClientRect()
@@ -82,34 +102,83 @@ export function AmbientField() {
     const start = () => {
       active = !motionPreference.matches && !lowMemory
       setEnabled(active)
+      if (!active) {
+        pointer = null
+        hideSpotlight()
+      }
       if (!active || !visible || frame) return
       resize()
       frame = requestAnimationFrame(draw)
     }
     const onVisibility = () => {
       visible = !document.hidden
-      if (!visible && frame) {
-        cancelAnimationFrame(frame)
-        frame = 0
-      } else if (visible) start()
+      if (!visible) {
+        pointer = null
+        hideSpotlight()
+        if (frame) {
+          cancelAnimationFrame(frame)
+          frame = 0
+        }
+      } else start()
+    }
+    const updateSpotlight = (x: number, y: number) => {
+      const node = document.elementFromPoint(x, y)
+      const target = node instanceof Element ? node.closest<HTMLElement>(spotlightSelector) : null
+      if (!target) { spotlight.dataset.visible = 'false'; return }
+      const bounds = target.getBoundingClientRect()
+      const targetStyle = getComputedStyle(target)
+      spotlight.style.setProperty('--spot-left', `${bounds.left}px`)
+      spotlight.style.setProperty('--spot-top', `${bounds.top}px`)
+      spotlight.style.setProperty('--spot-width', `${bounds.width}px`)
+      spotlight.style.setProperty('--spot-height', `${bounds.height}px`)
+      spotlight.style.setProperty('--spot-radius', targetStyle.borderRadius)
+      spotlight.style.setProperty('--spot-color', targetStyle.getPropertyValue('--sp-brand').trim() || '#70d1aa')
+      spotlight.style.setProperty('--spot-x', `${x - bounds.left}px`)
+      spotlight.style.setProperty('--spot-y', `${y - bounds.top}px`)
+      spotlight.dataset.visible = 'true'
+    }
+    const scheduleSpotlight = (x: number, y: number) => {
+      pendingSpotlight = { x, y }
+      if (spotlightFrame) return
+      spotlightFrame = requestAnimationFrame(() => {
+        spotlightFrame = 0
+        const position = pendingSpotlight
+        pendingSpotlight = null
+        if (position && active && !motionPreference.matches) updateSpotlight(position.x, position.y)
+      })
     }
     const onPointerMove = (event: PointerEvent) => {
+      if (!active || motionPreference.matches) { pointer = null; hideSpotlight(); return }
       pointer = { x: event.clientX, y: event.clientY }
+      if (event.pointerType !== 'mouse') { hideSpotlight(); return }
+      latestMousePosition = { x: event.clientX, y: event.clientY }
+      scheduleSpotlight(event.clientX, event.clientY)
     }
-    const onPointerLeave = (event: PointerEvent) => { if (event.relatedTarget === null) pointer = null }
+    const onScroll = () => {
+      if (active && latestMousePosition) scheduleSpotlight(latestMousePosition.x, latestMousePosition.y)
+    }
+    const onPointerLeave = (event: PointerEvent) => {
+      if (event.relatedTarget !== null) return
+      pointer = null
+      hideSpotlight()
+    }
 
     start()
     window.addEventListener('resize', resize, { passive: true })
     window.addEventListener('pointermove', onPointerMove, { passive: true })
     window.addEventListener('pointerout', onPointerLeave, { passive: true })
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true })
     document.addEventListener('visibilitychange', onVisibility)
     motionPreference.addEventListener('change', start)
     return () => {
       active = false
       if (frame) cancelAnimationFrame(frame)
+      if (spotlightFrame) cancelAnimationFrame(spotlightFrame)
+      spotlight.remove()
       window.removeEventListener('resize', resize)
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerout', onPointerLeave)
+      document.removeEventListener('scroll', onScroll, true)
       document.removeEventListener('visibilitychange', onVisibility)
       motionPreference.removeEventListener('change', start)
     }

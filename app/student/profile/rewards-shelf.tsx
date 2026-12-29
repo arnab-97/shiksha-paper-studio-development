@@ -81,7 +81,6 @@ function BadgeCard({ badge, studentName, sharePath, featured = false }: { badge:
   >
     <span className="medallion-art" data-badge={badge.id} aria-hidden="true">
       <span className="medallion-rim"><span className="medallion-enamel"><BadgeIcon icon={earned ? badge.icon : 'lock'} /></span></span>
-      {!earned && <span className="medallion-progress-ring" style={{ '--badge-progress': `${badge.progressPercent}%` } as React.CSSProperties} />}
       <span className="medallion-glare" />
       <span className="medallion-shimmer" />
       {!earned && <span className="medallion-lock"><Lock size={12} aria-hidden="true" /></span>}

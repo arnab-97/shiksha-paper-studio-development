@@ -402,7 +402,7 @@ export function CharacterSays({ studentId, examInProgress = false, submittedAt =
       <button className="pip-chat-launch" type="button" aria-haspopup="dialog" aria-label={`Chat with ${name}`} onClick={event => openPanel('chat', event.currentTarget)}><MessageCircle size={17} aria-hidden="true" />{reply ? 'Read reply' : 'Buddy chat'}</button>
     </div>
 
-    <dialog ref={dialog} className="pip-dialog" data-panel={panel} aria-labelledby={`${id}-title`} data-lenis-prevent
+    <dialog ref={dialog} className="pip-dialog" data-panel={panel} aria-labelledby={`${id}-title`}
       onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}
       onClose={() => { setPanel(null); opener.current?.focus({ preventScroll: true }); opener.current = null }}>
       <div className="pip-dialog-surface">

@@ -268,22 +268,3 @@
 .sc-private-name bdi { font-weight: 650; color: var(--sc-ink); }
 .sc-name-settings { width: min(100%, 340px); }
 .sc-name-settings .sc-btn { align-self: flex-start; }
-
-.study-circle .sc-post { transition: transform .2s cubic-bezier(.22, 1, .36, 1), border-color .2s ease, background-color .2s ease; }
-.study-circle .sc-post:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--sc-brand) 38%, var(--sc-line)); }
-.study-circle .sc-composer { transition: transform .2s cubic-bezier(.22, 1, .36, 1), border-color .18s ease; }
-.study-circle .sc-composer:focus-within { transform: translateY(-1px); border-color: color-mix(in srgb, var(--sc-brand) 45%, var(--sc-line)); }
-.study-circle .sc-btn:active:not(:disabled), .study-circle .sc-tab:active { transform: scale(.98); }
-.study-circle .sc-post-actions .sc-btn { transition: transform .16s cubic-bezier(.22, 1, .36, 1), background .16s ease, color .16s ease; }
-@media (prefers-reduced-motion: no-preference) {
-  .study-circle .sc-stack > .sc-post { animation: sc-feed-arrive .38s cubic-bezier(.22, 1, .36, 1) both; }
-  .study-circle .sc-stack > .sc-post:nth-child(2) { animation-delay: 45ms; }
-  .study-circle .sc-stack > .sc-post:nth-child(3) { animation-delay: 90ms; }
-}
-@keyframes sc-feed-arrive { from { opacity: 0; transform: translate3d(0, 10px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
-@media (prefers-reduced-motion: reduce) {
-  .study-circle .sc-post, .study-circle .sc-composer { transition: none; }
-  .study-circle .sc-post:hover, .study-circle .sc-composer:focus-within,
-  .study-circle .sc-btn:active:not(:disabled), .study-circle .sc-tab:active { transform: none; }
-  .study-circle .sc-stack > .sc-post { animation: none; }
-}

@@ -2,14 +2,9 @@
 
 import Image from 'next/image'
 import Link from 'next/link'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { gsap } from 'gsap'
-import { Flip } from 'gsap/Flip'
-import { useGSAP } from '@gsap/react'
-import { ArrowRight, BookOpen, ExternalLink, FileText, Image as ImageIcon, Search, X, Zap } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { ArrowRight, BookOpen, ExternalLink, FileText, Image as ImageIcon, Search, Zap } from 'lucide-react'
 import { isImageType } from '@/lib/shared-resources'
-
-gsap.registerPlugin(Flip, useGSAP)
 
 export type StudentSharedFile = { id: string; name: string; type: string; size: number; url: string | null }
 export type StudentSharedResource = { id: string; title: string; description: string | null; created_at: string; files: StudentSharedFile[] }
@@ -46,26 +41,9 @@ function matchesType(file: StudentSharedFile, filter: ResourceFilter) {
   return true
 }
 
-export function StudentResourceList({ resources, initialQuery = '' }: { resources: StudentSharedResource[]; initialQuery?: string }) {
+export function StudentResourceList({ resources }: { resources: StudentSharedResource[] }) {
   const [filter, setFilter] = useState<ResourceFilter>('all')
-  const [query, setQuery] = useState(initialQuery)
-  const [preview, setPreview] = useState<StudentSharedFile | null>(null)
-  const previewDialog = useRef<HTMLDialogElement>(null)
-  const resourceBrowser = useRef<HTMLElement>(null)
-  const { contextSafe } = useGSAP({ scope: resourceBrowser })
-  useEffect(() => setQuery(initialQuery), [initialQuery])
-
-  function updateWithFlip(update: () => void) {
-    const cards = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? null : resourceBrowser.current?.querySelectorAll('.portal-resource, .portal-file')
-    const state = cards?.length ? Flip.getState(cards) : null
-    update()
-    if (state) requestAnimationFrame(contextSafe(() => Flip.from(state, { duration: .28, ease: 'power3.out', absolute: false, scale: false, stagger: .012 })))
-  }
-
-  function openPreview(file: StudentSharedFile) {
-    setPreview(file)
-    previewDialog.current?.showModal()
-  }
+  const [query, setQuery] = useState('')
   const normalizedQuery = query.trim().toLocaleLowerCase()
   const visibleResources = useMemo(() => resources.map(resource => {
     const titleMatches = !normalizedQuery || `${resource.title} ${resource.description ?? ''}`.toLocaleLowerCase().includes(normalizedQuery)
@@ -90,15 +68,15 @@ export function StudentResourceList({ resources, initialQuery = '' }: { resource
     </section>
   }
 
-  return <section ref={resourceBrowser} className="resource-browser" aria-label="Shared class resources">
+  return <section className="resource-browser" aria-label="Shared class resources">
     <div className="resource-toolbar">
       <div className="resource-filters" role="group" aria-label="Filter files by type">
-        {FILTERS.map(option => <button key={option.id} type="button" aria-pressed={filter === option.id} onClick={() => updateWithFlip(() => setFilter(option.id))}>{option.label}</button>)}
+        {FILTERS.map(option => <button key={option.id} type="button" aria-pressed={filter === option.id} onClick={() => setFilter(option.id)}>{option.label}</button>)}
       </div>
       <label className="resource-search">
         <span className="sr-only">Search resources and files</span>
         <Search size={17} aria-hidden="true" />
-        <input type="search" value={query} onChange={event => updateWithFlip(() => setQuery(event.target.value))} placeholder="Search resources" />
+        <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search resources" />
       </label>
     </div>
     {visibleResources.length ? <div className="portal-resource-stack">
@@ -130,7 +108,7 @@ export function StudentResourceList({ resources, initialQuery = '' }: { resource
                   <p className="portal-file-meta">{label} · {formatSize(file.size)}</p>
                 </div>
                 {file.url
-                  ? <div className="portal-file-actions"><button type="button" className="portal-button portal-button-secondary" onClick={() => openPreview(file)}>Preview<span className="sr-only"> {file.name}</span></button><a className="portal-button portal-button-secondary" href={file.url} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} aria-hidden="true" /> Open file <span className="sr-only">{file.name} (opens in a new tab)</span></a></div>
+                  ? <div className="portal-file-actions"><a className="portal-button portal-button-secondary" href={file.url} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} aria-hidden="true" /> Open file <span className="sr-only">{file.name} (opens in a new tab)</span></a></div>
                   : <p className="portal-file-unavailable">Unavailable right now. Refresh the page to try again.</p>}
               </li>
             })}
@@ -138,15 +116,5 @@ export function StudentResourceList({ resources, initialQuery = '' }: { resource
         </section>
       })}
     </div> : <p className="resource-no-results" role="status">No shared files match this search or file type.</p>}
-    <dialog ref={previewDialog} className="resource-preview-drawer" aria-labelledby="resource-preview-heading" data-lenis-prevent onClick={event => {
-      if (event.target === event.currentTarget) event.currentTarget.close()
-    }} onClose={() => setPreview(null)}>
-      <header className="resource-preview-header"><div><p className="portal-eyebrow">Resource preview</p><h2 id="resource-preview-heading">{preview?.name ?? 'Preview'}</h2></div><button type="button" className="portal-button portal-button-secondary" onClick={() => previewDialog.current?.close()} aria-label="Close preview"><X size={18} aria-hidden="true" /></button></header>
-      {preview?.url && (isImageType(preview.type)
-        ? <img className="resource-preview-image" src={preview.url} alt={preview.name} />
-        : preview.type === 'application/pdf'
-          ? <iframe className="resource-preview-pdf" title={`PDF preview: ${preview.name}`} src={preview.url} loading="lazy" referrerPolicy="no-referrer" sandbox="allow-scripts" />
-          : <p className="resource-preview-unavailable">This file type opens in a new tab instead.</p>)}
-    </dialog>
   </section>
 }

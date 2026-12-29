@@ -7,7 +7,6 @@ type Level = 'warm-up' | 'steady' | 'challenge'
 type Phase = 'ready' | 'armed' | 'running' | 'finished'
 
 type Passage = { label: string; text: string }
-type TypingSample = { time: number; wpm: number; accuracy: number }
 
 const passages: Record<Level, Passage[]> = {
   'warm-up': [
@@ -50,8 +49,6 @@ export function TypingGame() {
   const resultRef = useRef<HTMLDivElement>(null)
   const focusResult = useRef(false)
   const typedValueRef = useRef('')
-  const wpmSamples = useRef<TypingSample[]>([])
-  const lastSampledAt = useRef(0)
   const rewardRequestSent = useRef(false)
   const [rewardNotice, setRewardNotice] = useState('')
 
@@ -81,17 +78,6 @@ export function TypingGame() {
         return
       }
       setClockNow(now)
-      if (now - lastSampledAt.current >= 900) {
-        const currentText = Array.from(typedValueRef.current)
-        const currentCorrect = currentText.reduce((total, character, index) => total + Number(character === target[index]), 0)
-        const elapsed = Math.max(1, now - (startedAt ?? now))
-        wpmSamples.current = [...wpmSamples.current, {
-          time: now,
-          wpm: Math.round(currentCorrect / 5 / (elapsed / 60_000)),
-          accuracy: currentText.length ? Math.round(currentCorrect / currentText.length * 100) : 100,
-        }].slice(-12)
-        lastSampledAt.current = now
-      }
     }, 250)
 
     return () => window.clearInterval(timer)
@@ -113,8 +99,6 @@ export function TypingGame() {
     setPhase(nextPhase)
     setTyped('')
     typedValueRef.current = ''
-    wpmSamples.current = []
-    lastSampledAt.current = 0
     rewardRequestSent.current = false
     setRewardNotice('')
     setStartedAt(null)
@@ -185,10 +169,6 @@ export function TypingGame() {
     if (next === passage.text) finishRound(now, next)
   }
 
-  const samples = wpmSamples.current
-  const peakWpm = Math.max(10, ...samples.map(sample => sample.wpm))
-  const wpmPoints = samples.map((sample, index) => `${samples.length === 1 ? 60 : index * 120 / (samples.length - 1)},${32 - sample.wpm / peakWpm * 26}`).join(' ')
-  const accuracyPoints = samples.map((sample, index) => `${samples.length === 1 ? 60 : index * 120 / (samples.length - 1)},${32 - sample.accuracy / 100 * 26}`).join(' ')
   const scoreCards = [
     { label: 'Speed', value: wordsPerMinute === null ? '—' : String(wordsPerMinute), suffix: wordsPerMinute === null ? '' : 'WPM' },
     { label: 'Accuracy', value: accuracy === null ? '—' : `${accuracy}%`, suffix: '' },
@@ -317,13 +297,6 @@ export function TypingGame() {
             </div>
           ))}
         </dl>
-        <figure className="typing-sparkline" aria-label="Live typing pace and accuracy">
-          <figcaption><span>Live pace</span><span>{wordsPerMinute ?? 0} WPM · {accuracy ?? 100}% accuracy</span></figcaption>
-          <svg viewBox="0 0 120 36" preserveAspectRatio="none" aria-hidden="true">
-            <polyline className="typing-sparkline-wpm" points={wpmPoints} />
-            <polyline className="typing-sparkline-accuracy" points={accuracyPoints} />
-          </svg>
-        </figure>
         <p className="typing-score-note">Scores use the text currently in the box. Five correct characters count as one word for WPM.</p>
         {phase !== 'finished' && <div className="typing-coach-note"><strong>Try this:</strong> {coachTip}</div>}
       </aside>

@@ -93,7 +93,7 @@ export function StoryReader({ bookId, snapshot, publication, assetSource, initia
         {[...nearbySources].map(url => <ReaderImage key={url} source={url} alt={url === activeSource ? page.art?.alt : undefined} />)}
       </div>
     }>
-      <div key={`${active}:${plain}`} className="story-page-turn"><StoryText doc={page.doc} plain={plain} /></div>
+      <StoryText doc={page.doc} plain={plain} />
     </StoryPageLayout>
   </section>
 }

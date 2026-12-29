@@ -10,6 +10,7 @@ import { AvatarCreator } from './avatar-creator'
 import { RewardsShelf } from './rewards-shelf'
 import { ProfileRewardPreviewProvider, StudentProfileSummary } from './profile-reward-preview'
 import { ProfileTabs } from './profile-tabs'
+import { StudentRewardCelebration } from '../reward-celebration'
 import { getProfileBooks, getProfileUsername } from '@/lib/student-roster-profile'
 import { studentProfilePath } from '@/lib/student-profile-links'
 import { ProfileUsername } from './profile-links'
@@ -23,7 +24,7 @@ export const metadata = {
 
 export default async function StudentProfilePage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const { tab } = await searchParams
-  const activeTab = tab === 'badges' ? 'badges' : tab === 'rewards' ? 'rewards' : 'avatar'
+  const activeTab = tab === 'badges' ? 'badges' : 'avatar'
   const student = await getActiveCharacterStudent()
   if (!student) redirect('/student/login')
   const admin = createAdminClient()
@@ -77,8 +78,9 @@ export default async function StudentProfilePage({ searchParams }: { searchParam
           />
         </section>
         <ProfileUsername id={student.id} username={username ?? null} />
-        <ProfileTabs initialTab={activeTab} badgeCount={badgeCount} avatar={avatarPanel} badges={badgesPanel} rewards={shopPanel} />
+        <ProfileTabs key={activeTab} initialTab={activeTab} badgeCount={badgeCount} avatar={avatarPanel} badges={badgesPanel} rewards={shopPanel} />
         {shelf && <ProfileBookshelf shelf={shelf} path={studentProfilePath(student.id)} />}
+        <StudentRewardCelebration />
       </main>
     </div>
   </ProfileRewardPreviewProvider>

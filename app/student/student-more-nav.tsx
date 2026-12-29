@@ -26,7 +26,7 @@ export function StudentMoreNav({ currentLabel, children }: { currentLabel?: stri
       <Ellipsis size={22} aria-hidden="true" /><span>More</span>
       {currentLabel && <span className="sr-only">, current page: {currentLabel}</span>}
     </button>
-    <dialog ref={dialog} className="field-more-dialog" aria-labelledby={headingId} data-lenis-prevent onClick={event => {
+    <dialog ref={dialog} className="field-more-dialog" aria-labelledby={headingId} onClick={event => {
       if (event.target === event.currentTarget) event.currentTarget.close()
     }} onClose={() => {
       setOpen(false)

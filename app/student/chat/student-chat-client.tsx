@@ -42,10 +42,10 @@ const MAX_FILE_SIZE = 10 * 1024 * 1024
 const ACCEPTED_FILE_TYPES = 'image/png,image/jpeg,image/webp,application/pdf'
 
 const SUGGESTIONS = [
+  "Explain today's Daily Fact",
+  "Prep me for tomorrow's Science Sprint",
   'Explain photosynthesis simply',
   'Help me revise fractions',
-  'Give me a quick study tip',
-  'Who created you?',
 ]
 
 function getSpeechRecognition(): SpeechRecognitionConstructor | null {
@@ -349,7 +349,7 @@ export function StudentChatClient({ name, buddy, active, tip, aiTip, onReply }: 
         </p>
       )}
 
-      <div ref={scrollRef} role="log" aria-label="Messages" aria-relevant="additions" tabIndex={0} className="pip-transcript">
+      <div ref={scrollRef} role="log" aria-label="Messages" aria-relevant="additions" tabIndex={0} className="pip-transcript" data-lenis-prevent>
         <div className="pip-transcript-note">
           <span><NotebookPen size={16} aria-hidden="true" />{aiTip ? 'AI study tip' : 'Study note'}</span>
           <p>{tip}</p>

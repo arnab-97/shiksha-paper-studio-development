@@ -2,6 +2,7 @@
 
 import { Children, useMemo, useState, type ReactNode } from 'react'
 import { ChartNoAxesColumnIncreasing, Trophy } from 'lucide-react'
+import { AnimatedNumber } from '../reward-celebration'
 
 type ReportSummary = { id: string; title: string; subject: string | null; submittedAt: string | null; score: number; totalMarks: number | null }
 
@@ -39,9 +40,9 @@ export function StudentResultsOverview({ reports, children }: { reports: ReportS
       </div>
       <p className="sr-only" role="status">{`Showing ${visibleRows.length} of ${reports.length} ${reports.length === 1 ? 'report' : 'reports'}${subject ? ` for ${subject}` : ''}.`}</p>
       <div className="results-metrics">
-        <div><span>Total reports</span><strong>{visibleRows.length}</strong></div>
-        <div><span>Average score</span><strong>{average === null ? '—' : percentLabel(average)}</strong></div>
-        <div><span>Best score</span><strong>{best === null ? '—' : percentLabel(best)}</strong></div>
+        <div><span>Total reports</span><strong><AnimatedNumber value={visibleRows.length} /></strong></div>
+        <div><span>Average score</span><strong>{average === null ? '—' : <><AnimatedNumber value={average} precision={average % 1 ? 1 : 0} />%</>}</strong></div>
+        <div><span>Best score</span><strong>{best === null ? '—' : <><AnimatedNumber value={best} precision={best % 1 ? 1 : 0} />%</>}</strong></div>
       </div>
       <figure className="results-trend results-trend-v2" aria-label="Score trend by submission date">
         <figcaption className="results-trend-heading"><span><ChartNoAxesColumnIncreasing size={18} aria-hidden="true" /> Score trend</span><small>{trend.length ? `${trend.length} dated ${trend.length === 1 ? 'report' : 'reports'}` : 'No dated scores yet'}</small></figcaption>

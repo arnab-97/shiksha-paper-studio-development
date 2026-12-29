@@ -93,7 +93,8 @@ export function StudyDeskToday({ fact, sprint, showSprint }: { fact: DeskFact; s
         {sprint.submitted
           ? <>
             <div className="desk-sprint-completion">
-              <div className="desk-sprint-ring" role="img" aria-label={`${sprintPercent}% score`} style={{ background: `conic-gradient(var(--sp-success) ${sprintPercent}%, var(--sp-line) 0)` }}>
+              <div className="desk-sprint-ring" role="img" aria-label={`${sprintPercent}% score`}>
+                <svg viewBox="0 0 100 100" aria-hidden="true"><circle className="desk-sprint-ring-track" cx="50" cy="50" r="42" pathLength="100" /><circle className="desk-sprint-ring-value" cx="50" cy="50" r="42" pathLength="100" style={{ '--score-offset': `${100 - sprintPercent}` } as React.CSSProperties} /></svg>
                 <span><strong>{sprintPercent}%</strong><small>score</small></span>
               </div>
               <div className="desk-sprint-completion-copy">
@@ -101,7 +102,7 @@ export function StudyDeskToday({ fact, sprint, showSprint }: { fact: DeskFact; s
                 {sprint.nextPreview && <p className="desk-sprint-next"><Clock3 size={15} aria-hidden="true" /> Tomorrow: <strong>{sprint.nextPreview.subject}</strong> · {sprint.nextPreview.topic}</p>}
               </div>
             </div>
-            <Link className="portal-button portal-button-secondary desk-sprint-link" href="/student/sprint">Review answers <ArrowRight size={16} aria-hidden="true" /></Link>
+            <Link className="portal-button portal-button-secondary desk-sprint-link" href="/student/sprint" onClick={() => { if (sprintPercent === 100) celebrateStudentReward({ title: 'Perfect Sprint', detail: 'You scored 100% today.' }) }}>Review answers <ArrowRight size={16} aria-hidden="true" /></Link>
           </>
           : <><p className="desk-sprint-meta"><Star size={15} aria-hidden="true" /> Earn XP and stars for finishing today&apos;s set.</p><Link className="portal-button desk-sprint-link" href="/student/sprint">Start today&apos;s sprint <ArrowRight size={16} aria-hidden="true" /></Link></>}
       </> : <>

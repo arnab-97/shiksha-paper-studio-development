@@ -7,7 +7,6 @@ import { StudentPortalHeader } from '../student-portal-header'
 import { ReadyAssessmentLink, StudentAssessmentList, type Assessment } from './student-assessment-list'
 import { DeskProgress, StudyDeskToday, type DeskFact, type DeskRewards, type DeskSprint } from './study-desk-today'
 import { StudentDeviceInvite } from '../notifications/student-device-invite'
-import { StudentRewardCelebration } from '../reward-celebration'
 
 const schoolDate = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' })
 const schoolDay = new Intl.DateTimeFormat('sv-SE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Kolkata' })
@@ -18,7 +17,7 @@ const studyTools = [
   { label: 'Typing Practice', description: 'Build speed and accuracy', href: '/student/typing', icon: Keyboard },
 ]
 
-export function StudentDashboard({ studentId, studentName, assessments, date, rewards, dailyFact, sprint }: { studentId: string; studentName: string; assessments: Assessment[]; date: Date; rewards: DeskRewards; dailyFact: DeskFact; sprint: DeskSprint }) {
+export function StudentDashboard({ studentId, studentName, assessments, date, rewards, dailyFact, sprint, assessmentQuery = '' }: { studentId: string; studentName: string; assessments: Assessment[]; date: Date; rewards: DeskRewards; dailyFact: DeskFact; sprint: DeskSprint; assessmentQuery?: string }) {
   const firstName = studentName.trim().split(/\s+/)[0]
   const resume = assessments.find(assessment => assessment.attempt?.status === 'in_progress')
   const ready = assessments.find(assessment => !assessment.attempt && !assessment.missed)
@@ -27,7 +26,6 @@ export function StudentDashboard({ studentId, studentName, assessments, date, re
   return (
     <div className="portal-page field-desk font-sans" data-season={christmas ? 'christmas' : undefined}>
       <StudentPortalHeader studentName={studentName} current="assessments" equippedFrame={rewards.equippedFrame} />
-      <StudentRewardCelebration />
       <main id="student-main" tabIndex={-1} className="portal-container field-desk-main">
         <header className="desk-studio-hero">
           <div className="desk-studio-copy">
@@ -54,7 +52,7 @@ export function StudentDashboard({ studentId, studentName, assessments, date, re
             </section>
             <section aria-labelledby="assessment-queue-heading" className="field-queue">
               <div className="field-section-title"><h2 id="assessment-queue-heading">Assessment queue</h2><span>{assessments.length} {assessments.length === 1 ? 'assessment' : 'assessments'}</span></div>
-              <StudentAssessmentList assessments={assessments} />
+              <StudentAssessmentList assessments={assessments} initialQuery={assessmentQuery} />
             </section>
           </div>
           <aside className="field-tools desk-studio-column" aria-labelledby="study-tools-heading">

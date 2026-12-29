@@ -1,7 +1,14 @@
 'use client'
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import dynamic from 'next/dynamic'
 import { Download } from 'lucide-react'
+import { MotionProvider } from './motion-provider'
+import { StudentPersistentNavigation } from './persistent-navigation'
+import { QuickCommandBar } from './quick-command-bar'
+import { StudentRewardCelebration } from './reward-celebration'
+
+const AmbientField = dynamic(() => import('./ambient-field').then(module => module.AmbientField), { ssr: false, loading: () => null })
 
 type InstallPrompt = Event & { prompt: () => Promise<{ outcome: 'accepted' | 'dismissed' }> }
 const StudentAppContext = createContext<{ installed: boolean; installPrompt: InstallPrompt | null }>({ installed: false, installPrompt: null })
@@ -24,6 +31,7 @@ export async function registerStudentWorker() {
 export function StudentAppProvider({ children }: { children: ReactNode }) {
   const [installed, setInstalled] = useState(false)
   const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(null)
+  const spotlightRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const display = matchMedia('(display-mode: standalone)')
     const updateMode = () => setInstalled(display.matches || (navigator as Navigator & { standalone?: boolean }).standalone === true)
@@ -46,7 +54,71 @@ export function StudentAppProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('appinstalled', appInstalled)
     }
   }, [])
-  return <StudentAppContext.Provider value={{ installed, installPrompt }}>{children}</StudentAppContext.Provider>
+  useEffect(() => {
+    const root = shell.current
+    if (!root) return
+    const selector = '.field-next, .desk-studio-focus, .desk-today-card, .portal-stat, .result-report, .portal-resource, .classmate-row, .profile-card, .story-shelf-item, .typing-game-card, .sc-post, .sc-card'
+    let activeCard: HTMLElement | null = null
+    let latestPointer: PointerEvent | null = null
+    let frame = 0
+
+    const updateSpotlight = () => {
+      frame = 0
+      if (!latestPointer) return
+      const node = document.elementFromPoint(latestPointer.clientX, latestPointer.clientY)
+      const nextCard = node instanceof Element ? node.closest<HTMLElement>(selector) : null
+      const card = nextCard && root.contains(nextCard) ? nextCard : null
+      if (activeCard !== card) {
+        activeCard?.classList.remove('student-spotlight-active')
+        activeCard?.style.removeProperty('--tilt-x')
+        activeCard?.style.removeProperty('--tilt-y')
+        activeCard = card
+        activeCard?.classList.add('student-spotlight-active')
+      }
+      if (!activeCard) return
+      const bounds = activeCard.getBoundingClientRect()
+      const x = latestPointer.clientX - bounds.left
+      const y = latestPointer.clientY - bounds.top
+      activeCard.style.setProperty('--spot-x', `${x}px`)
+      activeCard.style.setProperty('--spot-y', `${y}px`)
+      if (activeCard.matches('.desk-today-card') && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        activeCard.style.setProperty('--tilt-x', `${(0.5 - y / bounds.height) * 4}deg`)
+        activeCard.style.setProperty('--tilt-y', `${(x / bounds.width - 0.5) * 4}deg`)
+      }
+    }
+    const onPointerMove = (event: PointerEvent) => {
+      if (event.pointerType !== 'mouse') return
+      latestPointer = event
+      if (!frame) frame = requestAnimationFrame(updateSpotlight)
+    }
+    const onPointerOut = (event: PointerEvent) => {
+      if (event.relatedTarget !== null) return
+      latestPointer = null
+      activeCard?.classList.remove('student-spotlight-active')
+      activeCard?.style.removeProperty('--tilt-x')
+      activeCard?.style.removeProperty('--tilt-y')
+      activeCard = null
+    }
+
+    root.addEventListener('pointermove', onPointerMove, { passive: true })
+    root.addEventListener('pointerout', onPointerOut, { passive: true })
+    return () => {
+      if (frame) cancelAnimationFrame(frame)
+      activeCard?.classList.remove('student-spotlight-active')
+      root.removeEventListener('pointermove', onPointerMove)
+      root.removeEventListener('pointerout', onPointerOut)
+    }
+  }, [])
+
+  return <StudentAppContext.Provider value={{ installed, installPrompt }}>
+    <div ref={shell} className="student-surface student-shell-root font-sans">
+      <AmbientField />
+      <StudentPersistentNavigation />
+      <QuickCommandBar />
+      <StudentRewardCelebration />
+      <MotionProvider><div className="student-route-content">{children}</div></MotionProvider>
+    </div>
+  </StudentAppContext.Provider>
 }
 
 export function StudentInstallControl() {

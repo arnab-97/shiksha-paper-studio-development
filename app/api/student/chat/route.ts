@@ -39,6 +39,21 @@ function matchesSignature(type: string, bytes: Uint8Array) {
   return false
 }
 
+function historyTurns(rows: Array<{ role: string; content: string }>): GeminiTurn[] {
+  const turns: GeminiTurn[] = []
+  for (const row of rows) {
+    const role = row.role === 'assistant' ? 'model' : 'user'
+    const text = typeof row.content === 'string' ? row.content.trim() : ''
+    if (!text) continue
+    const last = turns[turns.length - 1]
+    if (last?.role === role) last.parts.push({ text })
+    else turns.push({ role, parts: [{ text }] })
+  }
+  while (turns.length && turns[0].role !== 'user') turns.shift()
+  while (turns.length && turns[turns.length - 1].role === 'user') turns.pop()
+  return turns
+}
+
 type ChatInput = { message: string; file: File | null }
 
 async function readChatInput(request: Request): Promise<{ ok: true; input: ChatInput } | { ok: false; error: string }> {
@@ -78,7 +93,7 @@ export async function GET() {
 
   const since = new Date(Date.now() - WINDOW_MS).toISOString()
   const [history, usage] = await Promise.all([
-    admin.from('chatbot_messages').select('id,role,content,created_at').eq('student_id', session.studentId).order('created_at', { ascending: false }).limit(200),
+    admin.from('chatbot_messages').select('id,role,content,created_at').eq('student_id', session.studentId).order('created_at', { ascending: false }).order('role', { ascending: true }).limit(200),
     admin.from('chatbot_messages').select('id', { count: 'exact', head: true }).eq('student_id', session.studentId).eq('role', 'user').gte('created_at', since),
   ])
   if (history.error || usage.error) return errorResponse('Could not load your chat. Please try again.', 500)
@@ -106,7 +121,7 @@ export async function POST(request: Request) {
   const since = new Date(Date.now() - WINDOW_MS).toISOString()
   const [usage, history] = await Promise.all([
     admin.from('chatbot_messages').select('id', { count: 'exact', head: true }).eq('student_id', session.studentId).eq('role', 'user').gte('created_at', since),
-    admin.from('chatbot_messages').select('role,content,created_at').eq('student_id', session.studentId).order('created_at', { ascending: false }).limit(MAX_HISTORY_MESSAGES),
+    admin.from('chatbot_messages').select('role,content,created_at').eq('student_id', session.studentId).order('created_at', { ascending: false }).order('role', { ascending: true }).limit(MAX_HISTORY_MESSAGES),
   ])
   if (usage.error || history.error || usage.count === null) return errorResponse('Could not open the conversation. Please try again.', 500)
   const messagesUsed = usage.count
@@ -130,18 +145,8 @@ export async function POST(request: Request) {
   const storedContent = file
     ? `${message || 'Please look at my attached file.'}\n[Attached: ${file.name}]`
     : message
-  const { data: savedUserMessage, error: insertError } = await admin
-    .from('chatbot_messages')
-    .insert({ student_id: session.studentId, role: 'user', content: storedContent })
-    .select('id')
-    .single()
-  if (insertError || !savedUserMessage) return errorResponse('The message could not be saved. Please try again.', 500)
-
   const attachedData = file ? Buffer.from(await file.arrayBuffer()).toString('base64') : null
-  const previousTurns: GeminiTurn[] = (history.data ?? []).reverse().map(row => ({
-    role: row.role === 'assistant' ? 'model' : 'user',
-    parts: [{ text: row.content }],
-  }))
+  const previousTurns = historyTurns([...(history.data ?? [])].reverse())
   const currentTurn: GeminiTurn = {
     role: 'user',
     parts: [
@@ -157,10 +162,13 @@ export async function POST(request: Request) {
       turns: [...previousTurns, currentTurn],
     })
 
-    const { error: replyError } = await admin
-      .from('chatbot_messages')
-      .insert({ student_id: session.studentId, role: 'assistant', content: reply })
-    if (replyError) return errorResponse('The chatbot replied, but the reply could not be saved.', 500)
+    // Persist both turns only after a successful reply, so a failed AI call
+    // never consumes the daily allowance or leaves an unanswered user turn.
+    const { error: saveError } = await admin.from('chatbot_messages').insert([
+      { student_id: session.studentId, role: 'user', content: storedContent },
+      { student_id: session.studentId, role: 'assistant', content: reply },
+    ])
+    if (saveError) return errorResponse('The chatbot replied, but the conversation could not be saved. Please try again.', 500)
 
     return NextResponse.json({
       reply,
@@ -169,6 +177,6 @@ export async function POST(request: Request) {
       resetsAt: new Date(Date.now() + WINDOW_MS),
     }, { headers: { 'Cache-Control': 'no-store' } })
   } catch {
-    return errorResponse('The chatbot could not answer just now. Your message was saved, so try sending it again shortly.', 502)
+    return errorResponse('The chatbot could not answer just now. Please try again in a moment.', 502)
   }
 }

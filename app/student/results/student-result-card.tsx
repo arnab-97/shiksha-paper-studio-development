@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { BookOpenCheck, ChevronDown, ClipboardList, Download, FileCheck2, PencilLine } from 'lucide-react'
+import { BookOpenCheck, Check, ChevronDown, ClipboardList, Download, FileCheck2, Minus, PencilLine, X } from 'lucide-react'
 import type { ResultAnalysis } from '@/lib/result-analysis'
 import { QuestionText } from '@/components/question-text'
 import { formatReportQuestion } from '@/lib/question-format'
@@ -44,6 +44,15 @@ function ScoreRing({ percent, subject }: { percent: number | null; subject: stri
   </span>
 }
 
+function questionOutcome(awarded: number | null | undefined, marks: number) {
+  if (awarded === null || awarded === undefined) return 'pending'
+  if (Number(awarded) >= Number(marks)) return 'full'
+  return Number(awarded) > 0 ? 'partial' : 'missed'
+}
+
+const outcomeIcons = { full: Check, partial: Minus, missed: X, pending: Minus } as const
+const outcomeLabels = { full: 'Full marks', partial: 'Part marks', missed: 'No marks', pending: 'Not graded' } as const
+
 export function StudentResultCard({ attemptId, title, subject, submittedAt, score, totalMarks, insight, questions, practice, setsUsed }: Props) {
   const date = submittedAt ? new Date(submittedAt).toLocaleDateString('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' }) : null
   const percent = totalMarks && totalMarks > 0 ? Math.max(0, Math.min(100, Math.round(score * 100 / totalMarks))) : null
@@ -59,11 +68,17 @@ export function StudentResultCard({ attemptId, title, subject, submittedAt, scor
           <span className="result-report-title">
             <span className="result-report-subject">{subject ?? 'Assessment'}</span>
             <h3 id={`result-${attemptId}`} className="result-report-name">{title}</h3>
-            <span className="result-report-date">{date ? `Submitted ${date}` : 'Released assessment'}</span>
-            <span className="result-report-status">{insight ? 'Teacher reviewed' : 'Marks released'}</span>
+            <span className="result-report-meta">
+              <span className="result-report-date">{date ? `Submitted ${date}` : 'Released assessment'}</span>
+              <span className="result-report-status">{insight ? 'Teacher reviewed' : 'Marks released'}</span>
+            </span>
           </span>
           <ScoreRing percent={percent} subject={subject} />
-          <span className="result-report-expand">Review report <ChevronDown size={17} aria-hidden="true" /></span>
+          <span className="result-report-expand">
+            <span className="result-report-expand-closed">Review report</span>
+            <span className="result-report-expand-open">Hide report</span>
+            <ChevronDown size={18} aria-hidden="true" />
+          </span>
         </summary>
         <div className="result-report-body">
           <section className="result-report-score" aria-label="Assessment score">
@@ -72,19 +87,25 @@ export function StudentResultCard({ attemptId, title, subject, submittedAt, scor
           </section>
           {(questions.length > 0 || insight || hasPractice) && <div className="result-report-sections">
             {questions.length > 0 && <ResultDisclosure label="Question-by-question marks" icon={ClipboardList}>
-              <ol className="result-question-list">{questions.map((question, index) => <li key={question.id}>
-                <details className="result-question">
-                  <summary className="result-question-top">
-                    <h4>Question {index + 1}</h4>
-                    <span className="result-question-score">{question.response?.awarded_marks ?? '—'} / {question.marks}</span>
-                    <ChevronDown className="result-question-chevron" size={16} aria-hidden="true" />
-                  </summary>
-                  <div className="result-question-body">
-                    <p className="result-question-copy"><QuestionText text={formatReportQuestion(question.question_text)} /></p>
-                    {question.response?.feedback && <p className="result-question-feedback"><strong>Feedback: </strong><QuestionText text={question.response.feedback} /></p>}
-                  </div>
-                </details>
-              </li>)}</ol>
+              <ol className="result-question-list">{questions.map((question, index) => {
+                const awarded = question.response?.awarded_marks
+                const outcome = questionOutcome(awarded, question.marks)
+                const OutcomeIcon = outcomeIcons[outcome]
+                return <li key={question.id} className="result-question-item">
+                  <details className="result-question">
+                    <summary className="result-question-top">
+                      <span className="result-question-mark" data-outcome={outcome} aria-hidden="true"><OutcomeIcon size={14} /></span>
+                      <h4>Question {index + 1}</h4>
+                      <span className="result-question-score" data-outcome={outcome} aria-label={`${awarded ?? 'Not graded'} out of ${question.marks} marks · ${outcomeLabels[outcome]}`}>{awarded ?? '—'} <span aria-hidden="true">/</span><span className="sr-only"> out of </span>{question.marks}</span>
+                      <ChevronDown className="result-question-chevron" size={16} aria-hidden="true" />
+                    </summary>
+                    <div className="result-question-body">
+                      <p className="result-question-copy"><QuestionText text={formatReportQuestion(question.question_text)} /></p>
+                      {question.response?.feedback && <p className="result-question-feedback"><strong>Feedback: </strong><QuestionText text={question.response.feedback} /></p>}
+                    </div>
+                  </details>
+                </li>
+              })}</ol>
             </ResultDisclosure>}
             {insight && <ResultDisclosure label="Teacher feedback" icon={BookOpenCheck}><StudentResultInsights analysis={insight.analysis} teacherNote={insight.teacherNote} /></ResultDisclosure>}
             {hasPractice && <ResultDisclosure label={practiceInProgress ? 'Practice in progress' : 'Targeted practice'} icon={PencilLine} initiallyOpen={practiceInProgress}>

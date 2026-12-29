@@ -10,7 +10,9 @@ export const metadata = { title: 'Shared resources | shiksha.studio', descriptio
 type ResourceRow = { id: string; title: string; description: string | null; created_at: string }
 type FileRow = { id: string; resource_id: string; file_name: string; file_type: string; file_size: number; storage_path: string }
 
-export default async function StudentResourcesPage() {
+export default async function StudentResourcesPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  const params = await searchParams
+  const initialQuery = typeof params.q === 'string' ? params.q.slice(0, 80) : ''
   const session = await getStudentSession()
   if (!session) redirect('/student/login')
 
@@ -73,7 +75,7 @@ export default async function StudentResourcesPage() {
           </div>
           <p className="field-page-count">{sharedResources.length} {sharedResources.length === 1 ? 'resource' : 'resources'} · {fileCount} {fileCount === 1 ? 'file' : 'files'}</p>
         </section>
-        <StudentResourceList resources={sharedResources} />
+        <StudentResourceList resources={sharedResources} initialQuery={initialQuery} />
       </main>
     </div>
   )

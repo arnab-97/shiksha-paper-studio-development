@@ -58,7 +58,8 @@ function ClassmatePreview({ student }: { student: Classmate }) {
   </PreviewCard.Root>
 }
 
-export function ClassmateRow({ student, isViewer }: { student: Classmate; isViewer: boolean }) {
+export function ClassmateRow({ student, isViewer, maxXp }: { student: Classmate; isViewer: boolean; maxXp: number }) {
+  const progress = maxXp > 0 ? Math.max(0, Math.min(1, student.xp / maxXp)) : 0
   return <li className="classmate-row" data-podium={student.rank <= 3 && student.xp > 0}>
     <span className="classmate-rank" aria-label={`Rank ${student.rank}`}>{student.rank}</span>
     <ClassmatePreview student={student} />
@@ -67,6 +68,7 @@ export function ClassmateRow({ student, isViewer }: { student: Classmate; isView
       <span>Level {student.level}{isViewer ? ' · You' : ''}</span>
     </div>
     <MonthlyStats student={student} />
+    <div className="classmate-xp-track" role="progressbar" aria-label={`${student.name} monthly XP`} aria-valuenow={student.xp} aria-valuemax={maxXp}><span style={{ '--xp-progress': `${progress}` } as React.CSSProperties} /></div>
     <div className="classmate-row-badges"><ClassmateBadges badges={student.badges} /></div>
   </li>
 }

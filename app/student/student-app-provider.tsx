@@ -1,7 +1,14 @@
 'use client'
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import dynamic from 'next/dynamic'
 import { Download } from 'lucide-react'
+import { MotionProvider } from './motion-provider'
+import { StudentPersistentNavigation } from './persistent-navigation'
+import { QuickCommandBar } from './quick-command-bar'
+import { StudentRewardCelebration } from './reward-celebration'
+
+const AmbientField = dynamic(() => import('./ambient-field').then(module => module.AmbientField), { ssr: false, loading: () => null })
 
 type InstallPrompt = Event & { prompt: () => Promise<{ outcome: 'accepted' | 'dismissed' }> }
 const StudentAppContext = createContext<{ installed: boolean; installPrompt: InstallPrompt | null }>({ installed: false, installPrompt: null })
@@ -46,7 +53,15 @@ export function StudentAppProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('appinstalled', appInstalled)
     }
   }, [])
-  return <StudentAppContext.Provider value={{ installed, installPrompt }}>{children}</StudentAppContext.Provider>
+  return <StudentAppContext.Provider value={{ installed, installPrompt }}>
+    <div className="student-surface student-shell-root font-sans">
+      <AmbientField />
+      <StudentPersistentNavigation />
+      <QuickCommandBar />
+      <StudentRewardCelebration />
+      <MotionProvider><div className="student-route-content">{children}</div></MotionProvider>
+    </div>
+  </StudentAppContext.Provider>
 }
 
 export function StudentInstallControl() {

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import useSWRMutation from 'swr/mutation'
 import Link from 'next/link'
 import { ArrowRight, Clock3, Flame, Sparkles, Star, Target, Zap } from 'lucide-react'
@@ -70,11 +70,30 @@ export function DeskProgress({ rewards }: { rewards: DeskRewards }) {
   </section>
 }
 
+function trackDeskCardTilt(event: ReactPointerEvent<HTMLElement>) {
+  if (event.pointerType !== 'mouse' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const card = event.currentTarget
+  const bounds = card.getBoundingClientRect()
+  if (!bounds.width || !bounds.height) return
+  const x = (event.clientX - bounds.left) / bounds.width
+  const y = (event.clientY - bounds.top) / bounds.height
+  card.style.setProperty('--tilt-x', `${(0.5 - y) * 6}deg`)
+  card.style.setProperty('--tilt-y', `${(x - 0.5) * 6}deg`)
+  card.dataset.tiltActive = 'true'
+}
+
+function resetDeskCardTilt(event: ReactPointerEvent<HTMLElement>) {
+  const card = event.currentTarget
+  card.style.removeProperty('--tilt-x')
+  card.style.removeProperty('--tilt-y')
+  delete card.dataset.tiltActive
+}
+
 export function StudyDeskToday({ fact, sprint, showSprint }: { fact: DeskFact; sprint: DeskSprint; showSprint: boolean }) {
   const sprintPercent = Math.max(0, Math.min(100, sprint.score ?? 0))
 
   return <section className="desk-today desk-studio-daily" aria-label="Today at a glance">
-    <article className="desk-today-card desk-fact" id="daily-fact" aria-labelledby="desk-fact-heading">
+    <article className="desk-today-card desk-fact" id="daily-fact" aria-labelledby="desk-fact-heading" onPointerMove={trackDeskCardTilt} onPointerLeave={resetDeskCardTilt}>
       <div className="desk-today-head">
         <span className="desk-today-icon desk-today-icon-green"><Sparkles size={18} aria-hidden="true" /></span>
         <div><h2 id="desk-fact-heading">Daily fact</h2><p>{fact ? `${fact.subject} · ${fact.source === 'ai' ? 'Curriculum-grounded' : 'Curated'}` : 'Syllabus fact of the day'}</p></div>
@@ -83,7 +102,7 @@ export function StudyDeskToday({ fact, sprint, showSprint }: { fact: DeskFact; s
       <p className="desk-today-foot"><span className="sr-only">Also delivered to your</span><Link href="/student/notifications">Notification centre <ArrowRight size={14} aria-hidden="true" /></Link></p>
     </article>
 
-    {showSprint && <article className={`desk-today-card desk-sprint${sprint.submitted && sprint.correctCount === sprint.total ? ' desk-sprint-perfect' : ''}`} aria-labelledby="desk-sprint-heading">
+    {showSprint && <article className={`desk-today-card desk-sprint${sprint.submitted && sprint.correctCount === sprint.total ? ' desk-sprint-perfect' : ''}`} aria-labelledby="desk-sprint-heading" onPointerMove={trackDeskCardTilt} onPointerLeave={resetDeskCardTilt}>
       <div className="desk-today-head">
         <span className="desk-today-icon desk-today-icon-blue"><Zap size={18} aria-hidden="true" /></span>
         <div><h2 id="desk-sprint-heading">Daily Sprint</h2><p>10 MCQs · {sprint.ready ? sprint.subject : 'Every day'}</p></div>
@@ -93,7 +112,8 @@ export function StudyDeskToday({ fact, sprint, showSprint }: { fact: DeskFact; s
         {sprint.submitted
           ? <>
             <div className="desk-sprint-completion">
-              <div className="desk-sprint-ring" role="img" aria-label={`${sprintPercent}% score`} style={{ background: `conic-gradient(var(--sp-success) ${sprintPercent}%, var(--sp-line) 0)` }}>
+              <div className="desk-sprint-ring" role="img" aria-label={`${sprintPercent}% score`}>
+                <svg viewBox="0 0 100 100" aria-hidden="true"><circle className="desk-sprint-ring-track" cx="50" cy="50" r="42" pathLength="100" /><circle className="desk-sprint-ring-value" cx="50" cy="50" r="42" pathLength="100" style={{ '--score-offset': `${100 - sprintPercent}` } as React.CSSProperties} /></svg>
                 <span><strong>{sprintPercent}%</strong><small>score</small></span>
               </div>
               <div className="desk-sprint-completion-copy">
@@ -101,7 +121,7 @@ export function StudyDeskToday({ fact, sprint, showSprint }: { fact: DeskFact; s
                 {sprint.nextPreview && <p className="desk-sprint-next"><Clock3 size={15} aria-hidden="true" /> Tomorrow: <strong>{sprint.nextPreview.subject}</strong> · {sprint.nextPreview.topic}</p>}
               </div>
             </div>
-            <Link className="portal-button portal-button-secondary desk-sprint-link" href="/student/sprint">Review answers <ArrowRight size={16} aria-hidden="true" /></Link>
+            <Link className="portal-button portal-button-secondary desk-sprint-link" href="/student/sprint" onClick={() => { if (sprintPercent === 100) celebrateStudentReward({ title: 'Perfect Sprint', detail: 'You scored 100% today.' }) }}>Review answers <ArrowRight size={16} aria-hidden="true" /></Link>
           </>
           : <><p className="desk-sprint-meta"><Star size={15} aria-hidden="true" /> Earn XP and stars for finishing today&apos;s set.</p><Link className="portal-button desk-sprint-link" href="/student/sprint">Start today&apos;s sprint <ArrowRight size={16} aria-hidden="true" /></Link></>}
       </> : <>

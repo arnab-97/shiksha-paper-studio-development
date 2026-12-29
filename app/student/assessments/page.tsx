@@ -9,7 +9,9 @@ import { StudentDashboard } from './student-dashboard'
 
 export const metadata = { title: 'My study desk | shiksha.studio', description: 'View assessments assigned to you by your school, your daily check-in, daily fact and Daily Sprint.' }
 
-export default async function StudentAssessmentsPage() {
+export default async function StudentAssessmentsPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  const params = await searchParams
+  const assessmentQuery = typeof params.q === 'string' ? params.q.slice(0, 80) : ''
   const session = await getStudentSession()
   if (!session) redirect('/student/login')
   const admin = createAdminClient()
@@ -55,5 +57,5 @@ export default async function StudentAssessmentsPage() {
   const { xp = 0, stars = 0, currentStreak = 0, checkedInToday = false, level = 1, levelXp = 0 } = rewards ?? {}
   const deskRewards = { xp, stars, currentStreak, checkedInToday, level, levelXp, monthly: monthly ? { xp: monthly.xp, stars: monthly.stars } : null, equippedFrame: rewards?.equipped.frame ?? 'frame-slate' }
 
-  return <StudentDashboard studentId={student.id} studentName={student.full_name} assessments={available} date={new Date(now)} rewards={deskRewards} dailyFact={dailyFact} sprint={sprint} />
+  return <StudentDashboard studentId={student.id} studentName={student.full_name} assessments={available} date={new Date(now)} rewards={deskRewards} dailyFact={dailyFact} sprint={sprint} assessmentQuery={assessmentQuery} />
 }

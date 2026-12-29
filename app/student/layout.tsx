@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import type { ReactNode } from 'react'
+import 'lenis/dist/lenis.css'
 import { StudentAppProvider } from './student-app-provider'
 import './student-portal.css'
 import './student-cosmetics.css'
@@ -15,5 +16,5 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { colorScheme: 'dark', themeColor: '#101b18' }
 
 export default function StudentLayout({ children }: { children: ReactNode }) {
-  return <StudentAppProvider><div className="student-surface font-sans">{children}</div></StudentAppProvider>
+  return <StudentAppProvider>{children}</StudentAppProvider>
 }

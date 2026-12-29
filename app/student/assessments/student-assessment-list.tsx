@@ -1,9 +1,14 @@
 'use client'
 
-import { FormEvent, useMemo, useState } from 'react'
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, ChevronDown, FileCheck2, LoaderCircle } from 'lucide-react'
+import { gsap } from 'gsap'
+import { Flip } from 'gsap/Flip'
+import { useGSAP } from '@gsap/react'
+import { ArrowRight, ChevronDown, FileCheck2, LoaderCircle, Search } from 'lucide-react'
+
+gsap.registerPlugin(Flip, useGSAP)
 
 export type Assessment = { id: string; title: string; status: string; starts_at: string | null; ends_at: string | null; results_released: boolean; missed?: boolean; paper: { subject: string; class_level: number; duration_minutes: number; total_marks: number } | null; attempt: { status: string; score: number | null; submitted_at?: string | null } | null }
 type AssessmentState = 'in-progress' | 'ready' | 'submitted' | 'missed'
@@ -116,19 +121,35 @@ function queueDate(assessment: Assessment) {
   return date ? Date.parse(date) || 0 : 0
 }
 
-export function StudentAssessmentList({ assessments }: { assessments: Assessment[] }) {
+export function StudentAssessmentList({ assessments, initialQuery = '' }: { assessments: Assessment[]; initialQuery?: string }) {
   const [filter, setFilter] = useState<QueueFilter>('all')
   const [showAll, setShowAll] = useState(false)
+  const [query, setQuery] = useState(initialQuery)
+  const listRef = useRef<HTMLDivElement>(null)
+  const { contextSafe } = useGSAP({ scope: listRef })
+  const normalizedQuery = query.trim().toLocaleLowerCase()
+  useEffect(() => setQuery(initialQuery), [initialQuery])
+
   const filtered = useMemo(() => assessments
     .filter(assessment => {
       const state = stateOf(assessment)
-      if (filter === 'missed') return state === 'missed'
-      if (filter === 'awaiting') return state === 'submitted' && !assessment.results_released
-      if (filter === 'released') return state === 'submitted' && assessment.results_released
+      if (filter === 'missed' && state !== 'missed') return false
+      if (filter === 'awaiting' && !(state === 'submitted' && !assessment.results_released)) return false
+      if (filter === 'released' && !(state === 'submitted' && assessment.results_released)) return false
+      if (normalizedQuery && !`${assessment.title} ${assessment.paper?.subject ?? ''}`.toLocaleLowerCase().includes(normalizedQuery)) return false
       return true
     })
-    .sort((first, second) => queueDate(second) - queueDate(first)), [assessments, filter])
+    .sort((first, second) => queueDate(second) - queueDate(first)), [assessments, filter, normalizedQuery])
   const visible = showAll ? filtered : filtered.slice(0, 3)
+
+  function selectFilter(nextFilter: QueueFilter) {
+    if (nextFilter === filter) return
+    const rows = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? null : listRef.current?.querySelectorAll('.field-assessment-row')
+    const state = rows?.length ? Flip.getState(rows) : null
+    setFilter(nextFilter)
+    setShowAll(false)
+    if (state) requestAnimationFrame(contextSafe(() => Flip.from(state, { duration: .4, ease: 'power3.out', absolute: false, scale: false, stagger: .018 })))
+  }
 
   if (!assessments.length) return (
     <div className="field-queue-empty">
@@ -136,12 +157,16 @@ export function StudentAssessmentList({ assessments }: { assessments: Assessment
       <div><strong>No assessments yet</strong><p>Your assigned and submitted assessments will appear here.</p></div>
     </div>
   )
-  return <div className="field-queue-list">
-    <div className="field-queue-filters" role="group" aria-label="Filter assessments">
-      {FILTERS.map(option => <button key={option.id} type="button" className="field-queue-filter" aria-pressed={filter === option.id} onClick={() => { setFilter(option.id); setShowAll(false) }}>{option.label}</button>)}
+  return <div ref={listRef} className="field-queue-list">
+    <div className="field-queue-toolbar">
+      <div className="field-queue-filters" role="group" aria-label="Filter assessments">
+        {FILTERS.map(option => <button key={option.id} type="button" className="field-queue-filter" aria-pressed={filter === option.id} onClick={() => selectFilter(option.id)}>{option.label}</button>)}
+      </div>
+      <label className="field-queue-search"><Search size={16} aria-hidden="true" /><span className="sr-only">Search assessments</span><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search assessments" /></label>
     </div>
+    <p className="sr-only" role="status">{`Showing ${visible.length} of ${filtered.length} assessments${normalizedQuery ? ` matching ${query.trim()}` : ''}.`}</p>
     {visible.length ? <ul className="field-queue-items">{visible.map(assessment => <AssessmentRow key={assessment.id} assessment={assessment} state={stateOf(assessment)} />)}</ul>
-      : <p className="field-queue-filter-empty">No assessments in this view.</p>}
+      : <p className="field-queue-filter-empty">{normalizedQuery ? 'No assessments match this search.' : 'No assessments in this view.'}</p>}
     {filtered.length > 3 && <button type="button" className="field-queue-show-all" onClick={() => setShowAll(value => !value)} aria-expanded={showAll}>{showAll ? 'Show less' : `Show all ${filtered.length}`}</button>}
   </div>
 }

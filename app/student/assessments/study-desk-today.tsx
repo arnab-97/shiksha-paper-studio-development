@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import useSWRMutation from 'swr/mutation'
 import Link from 'next/link'
 import { ArrowRight, Clock3, Flame, Sparkles, Star, Target, Zap } from 'lucide-react'
@@ -70,30 +70,11 @@ export function DeskProgress({ rewards }: { rewards: DeskRewards }) {
   </section>
 }
 
-function trackDeskCardTilt(event: ReactPointerEvent<HTMLElement>) {
-  if (event.pointerType !== 'mouse' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  const card = event.currentTarget
-  const bounds = card.getBoundingClientRect()
-  if (!bounds.width || !bounds.height) return
-  const x = (event.clientX - bounds.left) / bounds.width
-  const y = (event.clientY - bounds.top) / bounds.height
-  card.style.setProperty('--tilt-x', `${(0.5 - y) * 6}deg`)
-  card.style.setProperty('--tilt-y', `${(x - 0.5) * 6}deg`)
-  card.dataset.tiltActive = 'true'
-}
-
-function resetDeskCardTilt(event: ReactPointerEvent<HTMLElement>) {
-  const card = event.currentTarget
-  card.style.removeProperty('--tilt-x')
-  card.style.removeProperty('--tilt-y')
-  delete card.dataset.tiltActive
-}
-
 export function StudyDeskToday({ fact, sprint, showSprint }: { fact: DeskFact; sprint: DeskSprint; showSprint: boolean }) {
   const sprintPercent = Math.max(0, Math.min(100, sprint.score ?? 0))
 
   return <section className="desk-today desk-studio-daily" aria-label="Today at a glance">
-    <article className="desk-today-card desk-fact" id="daily-fact" aria-labelledby="desk-fact-heading" onPointerMove={trackDeskCardTilt} onPointerLeave={resetDeskCardTilt}>
+    <article className="desk-today-card desk-fact" id="daily-fact" aria-labelledby="desk-fact-heading">
       <div className="desk-today-head">
         <span className="desk-today-icon desk-today-icon-green"><Sparkles size={18} aria-hidden="true" /></span>
         <div><h2 id="desk-fact-heading">Daily fact</h2><p>{fact ? `${fact.subject} · ${fact.source === 'ai' ? 'Curriculum-grounded' : 'Curated'}` : 'Syllabus fact of the day'}</p></div>
@@ -102,7 +83,7 @@ export function StudyDeskToday({ fact, sprint, showSprint }: { fact: DeskFact; s
       <p className="desk-today-foot"><span className="sr-only">Also delivered to your</span><Link href="/student/notifications">Notification centre <ArrowRight size={14} aria-hidden="true" /></Link></p>
     </article>
 
-    {showSprint && <article className={`desk-today-card desk-sprint${sprint.submitted && sprint.correctCount === sprint.total ? ' desk-sprint-perfect' : ''}`} aria-labelledby="desk-sprint-heading" onPointerMove={trackDeskCardTilt} onPointerLeave={resetDeskCardTilt}>
+    {showSprint && <article className={`desk-today-card desk-sprint${sprint.submitted && sprint.correctCount === sprint.total ? ' desk-sprint-perfect' : ''}`} aria-labelledby="desk-sprint-heading">
       <div className="desk-today-head">
         <span className="desk-today-icon desk-today-icon-blue"><Zap size={18} aria-hidden="true" /></span>
         <div><h2 id="desk-sprint-heading">Daily Sprint</h2><p>10 MCQs · {sprint.ready ? sprint.subject : 'Every day'}</p></div>

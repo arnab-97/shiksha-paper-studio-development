@@ -2048,9 +2048,11 @@
   .student-cursor { position: fixed; inset: 0; z-index: 60; display: block; overflow: clip; visibility: hidden; pointer-events: none; color: var(--sp-brand-hover); }
   .student-cursor[data-visible='true'] { visibility: visible; }
   .student-cursor[data-season='christmas'] { color: var(--christmas-brass); }
-  .student-cursor-follower { position: absolute; inset: 0 auto auto 0; will-change: transform; }
-  .student-cursor-mark { display: block; opacity: .8; filter: drop-shadow(0 0 1px var(--sp-canvas)); transform: translate(10px, 10px); transition: transform .16s ease, opacity .16s ease; }
-  .student-cursor[data-season='christmas'] .student-cursor-mark { filter: drop-shadow(0 0 1px var(--christmas-ink)); }
+  .student-cursor :is(.student-cursor-follower, .student-cursor-particle) { position: absolute; inset: 0 auto auto 0; }
+  .student-cursor-particle { opacity: 0; }
+  .student-cursor-mark, .student-cursor-particle { filter: drop-shadow(0 0 1px var(--sp-canvas)); }
+  .student-cursor-mark { display: block; opacity: .8; transform: translate(10px, 10px); transition: transform .22s ease, opacity .22s ease; }
+  .student-cursor[data-season='christmas'] :is(.student-cursor-mark, .student-cursor-particle) { filter: drop-shadow(0 0 1px var(--christmas-ink)); }
   .student-cursor[data-interactive='true'] .student-cursor-mark { opacity: 1; transform: translate(12px, 9px) rotate(27deg) scale(1.25); }
 }
 
@@ -4087,9 +4089,9 @@
 
 .student-route-content :is(.portal-button, .field-queue-filter, .resource-filters button, .results-subject-filters button) { transition: transform .16s cubic-bezier(.22, 1, .36, 1), background-color .16s ease, border-color .16s ease, color .16s ease; }
 .student-route-content :is(.portal-button, .field-queue-filter, .resource-filters button, .results-subject-filters button):active { transform: scale(.98); }
-.student-spotlight-overlay { position: fixed; z-index: 2; top: 0; left: 0; width: var(--spot-width, 0px); height: var(--spot-height, 0px); border-radius: var(--spot-radius, 14px); opacity: 0; pointer-events: none; transform: translate3d(var(--spot-left, -100vw), var(--spot-top, -100vh), 0); transition: opacity .16s ease; will-change: transform; }
-.student-spotlight-overlay[data-visible='true'] { opacity: 1; }
-.student-spotlight-overlay::before { position: absolute; inset: 0; border: 1px solid color-mix(in srgb, var(--spot-color, #70d1aa) 32%, transparent); border-radius: inherit; background: radial-gradient(180px circle at var(--spot-x, 50%) var(--spot-y, 50%), color-mix(in srgb, var(--spot-color, #70d1aa) 9%, transparent), transparent 72%); content: ''; }
+.student-spotlight-active { isolation: isolate; }
+.student-spotlight-active::after { position: absolute; z-index: 0; top: 0; left: 0; width: 17rem; aspect-ratio: 1; border: 1px solid color-mix(in srgb, var(--sp-brand) 32%, transparent); border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--sp-brand) 10%, transparent), transparent 68%); content: ''; opacity: .9; pointer-events: none; transform: translate3d(var(--spot-x, 0), var(--spot-y, 0), 0) translate(-50%, -50%); transition: opacity .16s ease; will-change: transform; }
+.student-spotlight-active > * { position: relative; z-index: 1; }
 
 /* The floating buddy becomes a compact dock while the assessment queue is in view. */
 .field-desk:has(.field-queue:hover) .pip-widget .pip-message,
@@ -4182,7 +4184,7 @@
 .desk-sprint-ring-track { stroke: var(--sp-line); }
 .desk-sprint-ring-value { stroke: var(--sp-success); stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: var(--score-offset); animation: desk-ring-draw .52s cubic-bezier(.22, 1, .36, 1) both; }
 @keyframes desk-ring-draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: var(--score-offset); } }
-.desk-today-card[data-tilt-active='true'] { transform: perspective(900px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) translateY(-2px); transform-style: preserve-3d; transition: transform .16s ease; }
+.desk-today-card.student-spotlight-active { transform: perspective(900px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)); transform-style: preserve-3d; transition: transform .16s ease; }
 .desk-studio-streak .desk-today-icon-amber { will-change: transform; }
 .field-chip-waiting { display: inline-flex; align-items: center; gap: 6px; }
 .field-chip-waiting::before { width: 6px; height: 6px; flex: none; border-radius: 50%; background: currentColor; content: ''; animation: student-status-breathe 1.8s ease-in-out infinite; }
@@ -4255,11 +4257,9 @@
   .pip-chat-message[data-role='assistant'] .pip-chat-bubble,
   .results-metrics > div,
   .typing-result { animation: none !important; }
-  .student-spotlight-overlay,
-  .desk-today-card[data-tilt-active='true'],
+  .desk-today-card.student-spotlight-active,
   .classmate-xp-track > span,
   .story-paper { transition: none; }
-  .desk-today-card[data-tilt-active='true'],
-  .desk-today-card:hover { transform: none; }
+  .desk-today-card.student-spotlight-active { transform: none; }
   .profile-active-pill { transition: none; }
 }

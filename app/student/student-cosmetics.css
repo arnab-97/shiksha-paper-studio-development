@@ -17,7 +17,10 @@
   .field-brand-lockup .shiksha-logo { max-inline-size: 100%; }
   .field-bottom-link { font-size: clamp(11px, 3.35vw, 14px); }
 }
-.field-account-actions > :is(button, a) { flex-shrink: 0; min-inline-size: 44px; min-block-size: 44px; }
+.field-account-actions { align-items: center; justify-content: flex-end; gap: 8px; }
+.field-account-actions > :is(button, a) { flex-shrink: 0; min-inline-size: 44px; min-block-size: 44px; box-sizing: border-box; }
+.field-account-profile { min-block-size: 44px; }
+.field-account-profile .field-account-avatar { flex: none; }
 .field-notifications-link:has(.ntf-badge)::after { display: none; }
 .ntf-bell .ntf-badge { inset: 0 0 auto auto; outline: 2px solid var(--sp-surface); }
 .ntf-native-dialog:not([open]) { display: none; }

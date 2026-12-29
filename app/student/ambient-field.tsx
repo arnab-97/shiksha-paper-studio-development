@@ -24,7 +24,6 @@ export function AmbientField() {
     const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory
     const lowMemory = typeof memory === 'number' && memory <= 4
     let frame = 0
-    let lastFrame = 0
     let width = 0
     let height = 0
     let points: Point[] = []
@@ -45,31 +44,9 @@ export function AmbientField() {
       spotlight.dataset.visible = 'false'
     }
 
-    const resize = () => {
-      const bounds = canvas.getBoundingClientRect()
-      width = bounds.width
-      height = bounds.height
-      const ratio = Math.min(window.devicePixelRatio || 1, 1.5)
-      canvas.width = Math.round(width * ratio)
-      canvas.height = Math.round(height * ratio)
-      context.setTransform(ratio, 0, 0, ratio, 0, 0)
-      points = []
-      const columns = Math.ceil(width / 64)
-      const rows = Math.ceil(height / 64)
-      for (let row = 0; row <= rows; row += 1) {
-        for (let column = 0; column <= columns; column += 1) {
-          points.push({ x: column * 64 + (row % 2 ? 14 : 0), y: row * 64 })
-        }
-      }
-    }
-
-    const draw = (time: number) => {
+    const draw = () => {
       frame = 0
-      if (!active || !visible || time - lastFrame < 33) {
-        if (active && visible) frame = requestAnimationFrame(draw)
-        return
-      }
-      lastFrame = time
+      if (!active || !visible) return
       context.clearRect(0, 0, width, height)
       context.lineWidth = 0.7
       for (let index = 0; index < points.length; index += 1) {
@@ -96,7 +73,30 @@ export function AmbientField() {
           }
         }
       }
-      if (active && visible) frame = requestAnimationFrame(draw)
+    }
+
+    const scheduleDraw = () => {
+      if (!active || !visible || frame) return
+      frame = requestAnimationFrame(draw)
+    }
+
+    const resize = () => {
+      const bounds = canvas.getBoundingClientRect()
+      width = bounds.width
+      height = bounds.height
+      const ratio = Math.min(window.devicePixelRatio || 1, 1.5)
+      canvas.width = Math.round(width * ratio)
+      canvas.height = Math.round(height * ratio)
+      context.setTransform(ratio, 0, 0, ratio, 0, 0)
+      points = []
+      const columns = Math.ceil(width / 64)
+      const rows = Math.ceil(height / 64)
+      for (let row = 0; row <= rows; row += 1) {
+        for (let column = 0; column <= columns; column += 1) {
+          points.push({ x: column * 64 + (row % 2 ? 14 : 0), y: row * 64 })
+        }
+      }
+      scheduleDraw()
     }
 
     const start = () => {
@@ -106,9 +106,9 @@ export function AmbientField() {
         pointer = null
         hideSpotlight()
       }
-      if (!active || !visible || frame) return
+      if (!active || !visible) return
       resize()
-      frame = requestAnimationFrame(draw)
+      scheduleDraw()
     }
     const onVisibility = () => {
       visible = !document.hidden
@@ -150,6 +150,7 @@ export function AmbientField() {
     const onPointerMove = (event: PointerEvent) => {
       if (!active || motionPreference.matches) { pointer = null; hideSpotlight(); return }
       pointer = { x: event.clientX, y: event.clientY }
+      scheduleDraw()
       if (event.pointerType !== 'mouse') { hideSpotlight(); return }
       latestMousePosition = { x: event.clientX, y: event.clientY }
       scheduleSpotlight(event.clientX, event.clientY)
@@ -160,6 +161,7 @@ export function AmbientField() {
     const onPointerLeave = (event: PointerEvent) => {
       if (event.relatedTarget !== null) return
       pointer = null
+      scheduleDraw()
       hideSpotlight()
     }
 

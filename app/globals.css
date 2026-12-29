@@ -1293,6 +1293,8 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 .breadcrumbs { font-size: 12px; }
 .breadcrumbs strong { color: var(--workspace-ink); }
 .topbar-right { gap: 10px; }
+.topbar-right > .icon-button, .topbar-right > .account-menu > .top-avatar { width: 40px; height: 40px; min-width: 40px; min-height: 40px; box-sizing: border-box; }
+.topbar-right > .account-menu { display: flex; align-items: center; justify-content: center; }
 .secure-label { color: var(--workspace-muted); font-size: 12px; }
 .secure-label svg { color: var(--workspace-success); }
 .search-button { border-color: #e2e7e5; color: var(--workspace-ink-soft); background: #fff; }

@@ -2048,11 +2048,9 @@
   .student-cursor { position: fixed; inset: 0; z-index: 60; display: block; overflow: clip; visibility: hidden; pointer-events: none; color: var(--sp-brand-hover); }
   .student-cursor[data-visible='true'] { visibility: visible; }
   .student-cursor[data-season='christmas'] { color: var(--christmas-brass); }
-  .student-cursor :is(.student-cursor-follower, .student-cursor-particle) { position: absolute; inset: 0 auto auto 0; }
-  .student-cursor-particle { opacity: 0; }
-  .student-cursor-mark, .student-cursor-particle { filter: drop-shadow(0 0 1px var(--sp-canvas)); }
-  .student-cursor-mark { display: block; opacity: .8; transform: translate(10px, 10px); transition: transform .22s ease, opacity .22s ease; }
-  .student-cursor[data-season='christmas'] :is(.student-cursor-mark, .student-cursor-particle) { filter: drop-shadow(0 0 1px var(--christmas-ink)); }
+  .student-cursor-follower { position: absolute; inset: 0 auto auto 0; will-change: transform; }
+  .student-cursor-mark { display: block; opacity: .8; filter: drop-shadow(0 0 1px var(--sp-canvas)); transform: translate(10px, 10px); transition: transform .16s ease, opacity .16s ease; }
+  .student-cursor[data-season='christmas'] .student-cursor-mark { filter: drop-shadow(0 0 1px var(--christmas-ink)); }
   .student-cursor[data-interactive='true'] .student-cursor-mark { opacity: 1; transform: translate(12px, 9px) rotate(27deg) scale(1.25); }
 }
 

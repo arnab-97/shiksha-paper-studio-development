@@ -3,7 +3,7 @@ import { educatorJson, foreignEducatorRequest, getSignedInEducator, readEducator
 import { z } from 'zod'
 import { sprintDifficulties, teachingMaterialCount, teachingMaterialTextLimit } from '@/lib/teaching-material'
 
-export const maxDuration = 60
+export const maxDuration = 120
 
 const generationOptions = z.strictObject({
   classLevel: z.number().int().min(1).max(12),

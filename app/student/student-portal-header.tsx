@@ -3,7 +3,7 @@ import { BookOpen, ChartNoAxesColumnIncreasing, FolderOpen, Keyboard, LogOut, Me
 import { PortalNotificationBell } from './notifications/notification-drawer'
 import { ShikshaLogo } from '@/components/shiksha-logo'
 import { StudentPortalAvatar } from './profile/profile-reward-preview'
-import { isChristmasSeason } from './christmas-season'
+import { isNewYearSeason } from './new-year-season'
 import { StudentCursor } from './student-cursor'
 import { StudentMoreNav } from './student-more-nav'
 import { getStudentSession } from '@/lib/student-session'
@@ -94,7 +94,7 @@ export async function StudentPortalHeader({ studentName, current, avatarUpdatedA
           </StudentMoreNav>
         </nav>
       </header>
-      <StudentCursor christmas={isChristmasSeason(new Date())} />
+      <StudentCursor newYear={isNewYearSeason(new Date())} />
     </>
   )
 }

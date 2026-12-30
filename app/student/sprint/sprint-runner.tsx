@@ -63,6 +63,7 @@ export function SprintRunner({ view }: { view: SprintView }) {
       if (!payload.alreadySubmitted && earned) celebrateStudentReward({
         title: earned.newBadges.length ? 'Badge earned' : earned.levelUp ? 'Level up' : 'Daily Sprint complete',
         detail: [...earned.newBadges.map(badge => badge.name), `+${earned.xpAwarded} XP`, `+${earned.starsAwarded} stars`].join(' · '),
+        intensity: payload.result.score >= 80 ? 'high' : 'gentle',
       })
       setConfirming(false)
       router.refresh()

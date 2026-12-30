@@ -2,14 +2,14 @@
 
 import Image from 'next/image'
 import { useMemo, useState, type FormEvent } from 'react'
-import { Dice5, Save, Snowflake } from 'lucide-react'
+import { Dice5, Save, Sparkles } from 'lucide-react'
 import { avatarChoices, type AvatarGender, type ManualAvatarSettings } from '@/lib/student-avatar-options'
 import { createManualAvatar } from '@/lib/student-avatar-renderer'
 
 type ManualAvatarCreatorProps = {
   initialSeed: string
   gender: AvatarGender
-  christmas: boolean
+  newYear: boolean
   onSaved: (updatedAt: string) => void
 }
 
@@ -92,7 +92,7 @@ const defaults = {
   backgroundColor: 'd6e3ff',
 } satisfies Omit<ManualDraft, 'seed'>
 
-export function ManualAvatarCreator({ initialSeed, gender, christmas, onSaved }: ManualAvatarCreatorProps) {
+export function ManualAvatarCreator({ initialSeed, gender, newYear, onSaved }: ManualAvatarCreatorProps) {
   const [draft, setSettings] = useState<ManualDraft>(() => ({
     ...defaults,
     seed: initialSeed.replace(/[^\p{L}\p{N} ._'-]/gu, '').trim().slice(0, 32) || 'my-avatar',
@@ -111,15 +111,16 @@ export function ManualAvatarCreator({ initialSeed, gender, christmas, onSaved }:
     setSettings(current => ({ ...current, [key]: value }))
   }
 
-  function applyChristmasLook() {
+  function applyNewYearLook() {
     setSettings(current => ({
       ...current,
-      hair: { style: 'winterHat1', forGender: gender },
+      hair: { style: 'hat', forGender: gender },
+      hairColor: 'b58143',
       outfit: 'collarAndSweater',
       outfitColor: '25557c',
-      backgroundColor: 'b6e3f4',
+      backgroundColor: 'd6e3ff',
     }))
-    setStatus('Christmas look applied to the preview. Save it when you’re ready.')
+    setStatus('New Year look applied to the preview. Save it when you’re ready.')
   }
 
   function surpriseMe() {
@@ -179,10 +180,10 @@ export function ManualAvatarCreator({ initialSeed, gender, christmas, onSaved }:
       </aside>
 
       <form className="avatar-manual-form" onSubmit={saveAvatar}>
-        {christmas && <div className="avatar-season-panel">
-          <Snowflake size={20} aria-hidden="true" />
-          <div><strong>Christmas wardrobe</strong><p>A cosy beanie, a knit sweater, and an icy blue backdrop.</p></div>
-          <button className="portal-button portal-button-secondary" type="button" onClick={applyChristmasLook} disabled={saving}>Try the Christmas look</button>
+        {newYear && <div className="avatar-season-panel">
+          <Sparkles size={20} aria-hidden="true" />
+          <div><strong>New Year wardrobe</strong><p>An indigo cap and sweater with a little gold for the new year.</p></div>
+          <button className="portal-button portal-button-secondary" type="button" onClick={applyNewYearLook} disabled={saving}>Try the New Year look</button>
         </div>}
         <div className="avatar-manual-toolbar">
           <label className="avatar-select-field avatar-seed-field" htmlFor="avatar-seed">

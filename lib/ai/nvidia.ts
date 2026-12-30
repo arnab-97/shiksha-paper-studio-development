@@ -93,6 +93,35 @@ async function nvidiaChatPrimary({ model, messages, maxTokens = 4096, json = fal
   throw new NvidiaServiceError('NVIDIA service is temporarily unavailable.', lastStatus || 503)
 }
 
+export async function checkNvidiaProvider() {
+  const configured = Boolean(process.env.NVIDIA_API_KEY)
+  const labels = Object.entries(MODEL_IDS)
+  if (!configured) return { configured: false, connected: false, error: 'NVIDIA is not configured on the server.', models: labels.map(([name, model]) => ({ name, model, available: false, working: false })) }
+
+  let available = new Set<string>()
+  try {
+    const result = await nvidiaRequest<{ data?: Array<{ id?: string }> }>('/models')
+    available = new Set((result.data ?? []).map(model => model.id).filter((id): id is string => Boolean(id)))
+  } catch {
+    return { configured: true, connected: false, error: 'NVIDIA model availability could not be checked.', models: labels.map(([name, model]) => ({ name, model, available: false, working: false })) }
+  }
+
+  const uniqueModels = [...new Set(labels.map(([, model]) => model))]
+  const checks = await Promise.all(uniqueModels.map(async model => {
+    if (!available.has(model)) return [model, false] as const
+    try {
+      const output = await nvidiaChatPrimary({ model, messages: [{ role: 'user', content: 'Reply with the word READY.' }], maxTokens: 8, timeoutMs: 9_000, maxAttempts: 1 })
+      return [model, Boolean(output.trim())] as const
+    } catch {
+      return [model, false] as const
+    }
+  }))
+  const working = new Map(checks)
+  const models = labels.map(([name, model]) => ({ name, model, available: available.has(model), working: working.get(model) === true }))
+  const connected = models.every(model => model.available && model.working)
+  return { configured: true, connected, error: connected ? undefined : 'One or more configured NVIDIA models are unavailable or did not return a test response.', models }
+}
+
 async function geminiGenerate({ messages, maxTokens = 4096, json = false, fallbackTimeoutMs = 90_000 }: ChatOptions) {
   const key = process.env.GCP_API_KEY
   if (!key) throw new NvidiaServiceError('Gemini fallback is not configured.', 503)

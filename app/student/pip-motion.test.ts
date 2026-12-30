@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { isChristmasSeason } from './christmas-season'
+import { isNewYearSeason } from './new-year-season'
 import { buddyIds } from './pip-buddies'
 import { actionLength, blendBuddyPose, buddyPose, deskBuddyState, motionPreviews, postExamRestMs, travelPose } from './pip-motion'
 import { travelFrames } from './pip-perches'
@@ -102,9 +102,9 @@ test('Study Desk sleeps from 10 PM inclusive to 6 AM exclusive in India time', (
   assert.equal(deskBuddyState(wakeUp, false, wakeUp + 1), 'idle')
 })
 
-test('Christmas portraits use inclusive winter dates in India time', () => {
-  assert.equal(isChristmasSeason(new Date('2026-12-14T18:29:59Z')), false)
-  assert.equal(isChristmasSeason(new Date('2026-12-14T18:30:00Z')), true)
-  assert.equal(isChristmasSeason(new Date('2027-01-01T18:29:59Z')), true)
-  assert.equal(isChristmasSeason(new Date('2027-01-01T18:30:00Z')), false)
+test('New Year season includes January dates in India time', () => {
+  assert.equal(isNewYearSeason(new Date('2026-12-31T18:29:59Z')), false)
+  assert.equal(isNewYearSeason(new Date('2026-12-31T18:30:00Z')), true)
+  assert.equal(isNewYearSeason(new Date('2027-01-31T18:29:59Z')), true)
+  assert.equal(isNewYearSeason(new Date('2027-01-31T18:30:00Z')), false)
 })

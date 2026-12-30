@@ -7,7 +7,7 @@ import { buddies, type BuddyId } from './pip-buddies'
 import type { BuddyJourney } from './pip-perches'
 import { actionLength, blendBuddyPose, buddyPose, isRestingBuddy, unit, type AnimalPose, type BuddyState } from './pip-motion'
 
-export type PoseProps = { id: BuddyId; reducedMotion: boolean; peeking: boolean; journey: BuddyJourney | null; state: BuddyState; revision: number; christmas: boolean; active: boolean }
+export type PoseProps = { id: BuddyId; reducedMotion: boolean; peeking: boolean; journey: BuddyJourney | null; state: BuddyState; revision: number; newYear: boolean; active: boolean }
 
 type Vec3 = [number, number, number]
 const ink = '#2d2230'
@@ -51,7 +51,7 @@ function foxTailPoint(t: number, curl: number, wag: number): Vec3 {
   ]
 }
 
-function Animal({ id, reducedMotion, peeking, journey, state, revision, christmas, active }: PoseProps) {
+function Animal({ id, reducedMotion, peeking, journey, state, revision, newYear, active }: PoseProps) {
   const body = useRef<Group>(null)
   const feet = useRef<Group>(null)
   const arms = useRef<Group>(null)
@@ -166,8 +166,8 @@ function Animal({ id, reducedMotion, peeking, journey, state, revision, christma
     <Clay at={[0.13, -0.46, 0.06]} size={[0.365, 0.29, 0.36]} color={coat} />
     <Clay at={[0.13, -0.78, -0.1]} size={[0.68, 0.52, 0.44]} color={coat} />
     <Clay at={[0.14, -0.84, 0.253]} size={[0.46, 0.39, 0.17]} color={soft} />
-    <Clay at={[0.16, -0.62, 0.28]} size={[0.56, 0.128, 0.18]} color={christmas ? '#a82f3a' : focused && puppy ? '#397860' : ribbon} turn={[0, 0, -0.07]} />
-    <Clay at={[0.42, -0.76, 0.435]} size={[0.15, focused && puppy ? .28 : .214, 0.067]} color={christmas ? '#a82f3a' : focused && puppy ? '#397860' : ribbon} turn={[0, 0, 0.54]} />
+    <Clay at={[0.16, -0.62, 0.28]} size={[0.56, 0.128, 0.18]} color={newYear ? '#e0bd68' : focused && puppy ? '#397860' : ribbon} turn={[0, 0, -0.07]} />
+    <Clay at={[0.42, -0.76, 0.435]} size={[0.15, focused && puppy ? .28 : .214, 0.067]} color={newYear ? '#e0bd68' : focused && puppy ? '#397860' : ribbon} turn={[0, 0, 0.54]} />
     <Clay at={[0.365, -0.67, 0.48]} size={[0.073, 0.065, 0.031]} color={light} />
 
     <group position={[0.095, 0, 0]} ref={head}>
@@ -192,11 +192,11 @@ function Animal({ id, reducedMotion, peeking, journey, state, revision, christma
         })}
       </group>
       <Clay at={[0, 0.334, 0]} size={[otter ? 0.95 : 0.88, owl ? 0.74 : 0.67, 0.57]} color={coat} />
-      {christmas && <group position={[rabbit ? .20 : -.18, .99, .15]} rotation={[0, 0, .32]} scale={rabbit ? .69 : .84}>
-        <Clay at={[0, .09, 0]} size={[.46, .29, .29]} color="#a82f3a" />
-        <Clay at={[.12, .29, -.02]} size={[.28, .22, .21]} color="#a82f3a" />
-        <Clay at={[0, -.02, .05]} size={[.50, .103, .31]} color={light} />
-        <Clay at={[.31, .43, -.02]} size={[.12, .12, .12]} color={light} />
+      {newYear && <group position={[rabbit ? .20 : -.18, .99, .15]} rotation={[0, 0, .32]} scale={rabbit ? .69 : .84}>
+        <mesh position={[0, .20, 0]} rotation={[0, 0, .12]}><coneGeometry args={[.38, .64, 5]} /><meshStandardMaterial color="#8997e9" roughness={.58} /></mesh>
+        <Clay at={[0, -.105, .02]} size={[.40, .067, .30]} color="#e9c76d" />
+        <Clay at={[.08, .535, 0]} size={[.075, .075, .075]} color={light} />
+        <Clay at={[.12, .28, .27]} size={[.035, .035, .025]} color="#e9c76d" />
       </group>}
       {puppy && <Clay at={[0, .09, .479]} size={[.40, .252, .20]} color={soft} />}
       {owl && focused && <group position={[0, .445, .66]}>

@@ -11,7 +11,7 @@ import { buddies, buddyIds, buddyNicknameLimit, buddyTabKey, isBuddyId, type Bud
 import { BuddyIllustration, MascotArt } from './pip-mascot-art'
 import { actionLength, buddySleepSchedule, deskBuddyState, isRestingBuddy, postExamRestMs, type BuddyState } from './pip-motion'
 import { BuddyMovementPreview } from './pip-movement-preview'
-import { christmasSeasonLabel, isChristmasSeason } from './christmas-season'
+import { newYearSeasonLabel, isNewYearSeason } from './new-year-season'
 
 type Position = { x: number; y: number }
 type Preferences = BuddyPreference & { position: Position | null; calm: boolean }
@@ -103,7 +103,7 @@ export function CharacterSays({ studentId, examInProgress = false, submittedAt =
   })
   const prefs = { ...tabPrefs, ...saved?.preferences, ...savedPreferenceOverride }
   const reducedMotion = systemMotionReduced || prefs.calm
-  const christmas = clock !== null && isChristmasSeason(new Date(clock))
+  const newYear = clock !== null && isNewYearSeason(new Date(clock))
   const ambientState = clock === null ? examInProgress ? 'exam_focus' : 'idle' : deskBuddyState(clock, examInProgress, submittedAt)
   const resting = isRestingBuddy(ambientState)
   const state: BuddyState = dragging ? 'dragging' : reaction === 'landing' ? 'landing' : resting ? ambientState : reaction ?? ambientState
@@ -377,7 +377,7 @@ export function CharacterSays({ studentId, examInProgress = false, submittedAt =
         data-moving={!!journey}
         data-state={state}
         data-reduced={reducedMotion}
-        data-season={christmas ? 'christmas' : undefined}
+        data-season={newYear ? 'new-year' : undefined}
         style={perch ? { left: perch.left, top: perch.top, right: 'auto', bottom: 'auto' } : position ? { left: `${position.x * 100}%`, top: `${position.y * 100}%`, transform: `translate(${-position.x * 100}%, ${-position.y * 100}%)`, right: 'auto', bottom: 'auto' } : undefined}
       >
         <div className="pip-dock">
@@ -394,7 +394,7 @@ export function CharacterSays({ studentId, examInProgress = false, submittedAt =
           >
             <span className="pip-name-tag"><span className="pip-name-dot" aria-hidden="true" /><span className="truncate">{name}</span></span>
           </button>
-          <MascotArt id={prefs.buddy} reducedMotion={reducedMotion} peeking={peeking} journey={journey} state={journey && !dragging ? 'idle' : state} revision={revision} christmas={christmas} active={!panel && mounted && clock !== null} />
+          <MascotArt id={prefs.buddy} reducedMotion={reducedMotion} peeking={peeking} journey={journey} state={journey && !dragging ? 'idle' : state} revision={revision} newYear={newYear} active={!panel && mounted && clock !== null} />
           <span id={`${id}-gesture`} className="sr-only">{resting ? 'Your buddy stays quiet while resting.' : examInProgress ? 'Tap once to pet your buddy.' : 'Tap once to pet and explore, or twice quickly for zoomies.'} Drag or use the arrow keys to move 16 pixels. Hold Shift with an arrow key to move 48 pixels. Press and hold or use the context menu to open Buddy settings.</span>
         </div>
         <span className="sr-only" role="status">{perch && !journey ? `${name} landed by ${perch.label}.` : reply ? `${name} has replied. Open chat to read the message.` : ''}</span>
@@ -407,7 +407,7 @@ export function CharacterSays({ studentId, examInProgress = false, submittedAt =
       onClose={() => { setPanel(null); opener.current?.focus({ preventScroll: true }); opener.current = null }}>
       <div className="pip-dialog-surface">
         <header className="pip-dialog-header">
-          <span className="pip-dialog-avatar"><BuddyIllustration id={prefs.buddy} christmas={christmas} /></span>
+          <span className="pip-dialog-avatar"><BuddyIllustration id={prefs.buddy} newYear={newYear} /></span>
           <div className="pip-dialog-title"><p>{panel === 'customize' ? 'Make it yours' : 'Your study buddy'}</p><h2 id={`${id}-title`}>{panel === 'movement' ? 'Buddy movement lab' : panel === 'customize' ? 'Personalize your buddy' : panel === 'note' ? `A note from ${name}` : `Chat with ${name}`}</h2></div>
           {panel === 'chat' && <button type="button" className="pip-dialog-icon" aria-label="Personalize buddy" onClick={() => openPanel('customize')}><SlidersHorizontal size={18} aria-hidden="true" /></button>}
           <button ref={closeButton} type="button" className="pip-dialog-icon" aria-label="Close dialog" onClick={() => dialog.current?.close()}><X size={21} aria-hidden="true" /></button>
@@ -419,7 +419,7 @@ export function CharacterSays({ studentId, examInProgress = false, submittedAt =
         {chatOpened && <div className="pip-chat-body" hidden={panel !== 'chat'}>
           <StudentChatClient name={name} buddy={prefs.buddy} active={panel === 'chat'} tip={tip} aiTip={data?.ai ?? false} onReply={setReply} />
         </div>}
-        {panel === 'movement' && <BuddyMovementPreview buddy={choice} reducedMotion={reducedMotion} christmas={christmas} onBack={() => setPanel('customize')} />}
+        {panel === 'movement' && <BuddyMovementPreview buddy={choice} reducedMotion={reducedMotion} newYear={newYear} onBack={() => setPanel('customize')} />}
         {panel === 'customize' && <form className="pip-customize" onSubmit={async event => {
           event.preventDefault()
           if (savePending.current || loadingPreferences) return
@@ -451,7 +451,7 @@ export function CharacterSays({ studentId, examInProgress = false, submittedAt =
             <div className="pip-characters">
               {buddyIds.map(buddy => <label key={buddy} className="pip-character-option">
                 <input className="sr-only" type="radio" name={`${id}-character`} value={buddy} checked={choice === buddy} onChange={() => { setDraftBuddy(buddy); setSaveError(''); setSaveSuccess('') }} />
-                <span className="pip-option-art"><BuddyIllustration id={buddy} christmas={christmas} /></span>
+                <span className="pip-option-art"><BuddyIllustration id={buddy} newYear={newYear} /></span>
                 <strong>{buddies[buddy].animal}</strong>{buddy !== 'puppy' && <span>{buddies[buddy].name}</span>}
               </label>)}
             </div>
@@ -461,7 +461,7 @@ export function CharacterSays({ studentId, examInProgress = false, submittedAt =
           {loadError && !saved && <p className="pip-customize-hint" role="status">Could not load your saved buddy. You can choose and save it again.</p>}
           {saveError && <p className="pip-customize-hint" role="alert">{saveError}</p>}
           {saveSuccess && <p className="pip-save-success" role="status">{saveSuccess}</p>}
-          {christmas && <p className="pip-customize-hint">Christmas portraits · {christmasSeasonLabel}, India time</p>}
+          {newYear && <p className="pip-customize-hint">New Year portraits & badges · {newYearSeasonLabel}, India time</p>}
           <label className="pip-switch"><input type="checkbox" checked={prefs.calm} onChange={event => { settleHome(); updateTab({ calm: event.target.checked }) }} aria-describedby={`${id}-motion`} />Calm motion</label>
           <p className="pip-customize-hint" id={`${id}-motion`}>{systemMotionReduced ? 'Your device already requests reduced motion.' : 'Use gentle fades and smaller movements in this tab.'}</p>
           <p className="pip-customize-hint"><strong>Default sleep hours:</strong> {buddySleepSchedule.label} (India time).</p>

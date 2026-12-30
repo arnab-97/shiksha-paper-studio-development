@@ -4,7 +4,7 @@ import { ArrowLeft, UserRound } from 'lucide-react'
 import { DAILY_IMAGE_LIMIT, dailyImageUsage, getActiveCharacterStudent, getStudentAvatarGender, getStudentAvatarUpdatedAt } from '@/lib/student-characters'
 import { getRewardsProfile } from '@/lib/rewards'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { isChristmasSeason } from '../christmas-season'
+import { isNewYearSeason } from '../new-year-season'
 import { StudentPortalHeader } from '../student-portal-header'
 import { AvatarCreator } from './avatar-creator'
 import { RewardsShelf } from './rewards-shelf'
@@ -48,7 +48,7 @@ export default async function StudentProfilePage({ searchParams }: { searchParam
   const earnedBadgeCount = rewardsData?.badges.filter(badge => badge.earnedAt).length ?? 0
   const badgeCount = `${earnedBadgeCount}/${rewardsData?.badges.length ?? 0}`
   const avatarPanel = <section id="avatar-settings" tabIndex={-1} aria-label="Avatar settings">
-    <AvatarCreator studentName={student.full_name} initialGender={gender} avatarUpdatedAt={avatarUpdatedAt} imagesRemaining={usage.error ? null : Math.max(0, DAILY_IMAGE_LIMIT - imagesUsed)} imageLimit={DAILY_IMAGE_LIMIT} christmas={isChristmasSeason(new Date())} />
+    <AvatarCreator studentName={student.full_name} initialGender={gender} avatarUpdatedAt={avatarUpdatedAt} imagesRemaining={usage.error ? null : Math.max(0, DAILY_IMAGE_LIMIT - imagesUsed)} imageLimit={DAILY_IMAGE_LIMIT} newYear={isNewYearSeason(new Date())} />
   </section>
   const rewardsUnavailable = <section className="profile-card profile-rewards-unavailable"><h2>Rewards are temporarily unavailable</h2><p>Your avatar studio is ready. Please return to rewards in a little while.</p></section>
   const badgesPanel = rewardsData ? <RewardsShelf initial={rewardsData} studentName={student.full_name} avatarUpdatedAt={avatarUpdatedAt} view="badges" sharePath={studentProfilePath(student.id)} /> : rewardsUnavailable

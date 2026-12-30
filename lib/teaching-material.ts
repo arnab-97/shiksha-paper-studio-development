@@ -7,11 +7,11 @@ export const syllabusNotesLimit = 12_000
 export const teachingModel = 'google/gemini-3.5-flash-lite'
 
 export const sprintDifficulties = {
-  easy: 'Test recall or a single direct step.',
-  moderate: 'Ask students to apply one familiar idea in context.',
-  hard: 'Require several steps or a careful comparison within the topic.',
-  complex: 'Combine multiple ideas or ask students to interpret a realistic scenario.',
-  tricky: 'Use plausible distractors based on common misconceptions and require careful reasoning. Do not use misleading wording or ambiguous answers.',
+  easy: 'Use direct recall, definitions, and basic identification stated in the provided chapter material.',
+  moderate: 'Use a standard application, simple conversion, or one-step reasoning shown by the provided chapter material.',
+  hard: 'Use multi-step problem solving or compare concepts taught in the same provided chapter.',
+  tricky: 'Test a common misconception, careful reading, or a plausible distractor based only on rules stated in the provided chapter. Keep wording fair and unambiguous.',
+  complex: 'Use a scenario or word problem that combines multiple subtopics from the same provided chapter without introducing outside concepts.',
 } as const
 
 export type SprintDifficulty = keyof typeof sprintDifficulties

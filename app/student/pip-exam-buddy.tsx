@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { buddyTabKey, type BuddyId } from './pip-buddies'
 import { MascotArt } from './pip-mascot-art'
 
-export function ExamBuddy({ id, studentId, christmas }: { id: BuddyId; studentId: string; christmas: boolean }) {
+export function ExamBuddy({ id, studentId, newYear }: { id: BuddyId; studentId: string; newYear: boolean }) {
   const [calm, setCalm] = useState(true)
   useEffect(() => {
     const media = matchMedia('(prefers-reduced-motion: reduce)')
@@ -18,6 +18,6 @@ export function ExamBuddy({ id, studentId, christmas }: { id: BuddyId; studentId
     return () => media.removeEventListener('change', sync)
   }, [studentId])
   return <span className="pip-exam-buddy" data-state="exam_focus" aria-hidden="true">
-    <MascotArt id={id} christmas={christmas} reducedMotion={calm} active peeking={false} journey={null} state="exam_focus" revision={0} />
+    <MascotArt id={id} newYear={newYear} reducedMotion={calm} active peeking={false} journey={null} state="exam_focus" revision={0} />
   </span>
 }

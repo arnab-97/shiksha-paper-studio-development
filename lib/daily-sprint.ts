@@ -270,17 +270,19 @@ async function generateStructuredOutput<T>(input: { system: string; prompt: stri
     })
     return { output, model: teachingModel }
   } catch {
-    const fallbackTimeoutMs = Math.min(input.fallbackTimeoutMs, remaining())
-    if (fallbackTimeoutMs <= 0) throw new SprintError('Daily Sprint generation timed out. Please try again.', 503)
+    const fallbackBudgetMs = Math.min(input.fallbackTimeoutMs, remaining())
+    if (fallbackBudgetMs <= 0) throw new SprintError('Daily Sprint generation timed out. Please try again.', 503)
+    const nvidiaTimeoutMs = Math.floor(fallbackBudgetMs * 0.4)
+    const geminiTimeoutMs = fallbackBudgetMs - nvidiaTimeoutMs
     try {
       const output = await nvidiaChat({
         model: MODEL_IDS.generation,
         messages: [{ role: 'system', content: input.system }, { role: 'user', content: input.prompt }],
         maxTokens: input.maxOutputTokens,
         json: true,
-        timeoutMs: fallbackTimeoutMs,
+        timeoutMs: nvidiaTimeoutMs,
         maxAttempts: 1,
-        fallbackTimeoutMs: Math.min(2_500, fallbackTimeoutMs),
+        fallbackTimeoutMs: geminiTimeoutMs,
       }, response => input.schema.parse(extractJsonObject(response)))
       return { output, model: MODEL_IDS.generation }
     } catch {

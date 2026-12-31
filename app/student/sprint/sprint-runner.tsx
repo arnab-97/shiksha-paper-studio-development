@@ -6,10 +6,15 @@ import { useRouter } from 'next/navigation'
 import { ArrowLeft, ArrowRight, Check, LoaderCircle, Send, Sparkles, Star, X } from 'lucide-react'
 import { StrictExamGuard, type GuardEvent } from '@/components/strict-exam-guard'
 import { NextDayPreview } from './next-day-preview'
-import { celebrateStudentReward } from '../reward-celebration'
+import { AnimatedNumber, celebrateStudentReward } from '../reward-celebration'
 import type { SprintNextPreview, SprintResult, SprintRewardSummary, SprintView } from './sprint-types'
 
 const LETTERS = ['A', 'B', 'C', 'D']
+type RewardRecovery = { rewards: SprintRewardSummary; recoveredAttempts: number }
+
+function hasEarnedRewards(rewards: SprintRewardSummary) {
+  return rewards.xpAwarded > 0 || rewards.starsAwarded > 0 || rewards.newBadges.length > 0
+}
 
 export function SprintRunner({ view }: { view: SprintView }) {
   const router = useRouter()
@@ -23,6 +28,8 @@ export function SprintRunner({ view }: { view: SprintView }) {
   const [result, setResult] = useState<SprintResult | null>(view.result)
   const [nextPreview, setNextPreview] = useState<SprintNextPreview | null>(view.nextPreview)
   const [rewards, setRewards] = useState<SprintRewardSummary | null>(null)
+  const [rewardStatus, setRewardStatus] = useState<'idle' | 'checking' | 'recovered' | 'pending' | 'already'>(view.attempt.submitted ? 'checking' : 'idle')
+  const rewardRecoveryRef = useRef<Promise<RewardRecovery> | null>(null)
   const submittedRef = useRef(view.attempt.submitted)
   const eventsRef = useRef<GuardEvent[]>([])
   const submitted = Boolean(result)
@@ -38,6 +45,44 @@ export function SprintRunner({ view }: { view: SprintView }) {
       body: JSON.stringify({ action: 'integrity', setId: view.set.id, kind: event.kind, detail: event.detail }),
     }).catch(() => undefined)
   }, [view.set.id])
+
+  const recoverPendingRewards = useCallback((force = false) => {
+    if (!force && rewardRecoveryRef.current) return rewardRecoveryRef.current
+    const request = fetch('/api/student/daily-sprint', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
+      body: JSON.stringify({ action: 'recover-rewards' }),
+    }).then(async response => {
+      const payload = await response.json().catch(() => null)
+      if (!response.ok || !payload?.rewards) throw new Error(payload?.error || 'Saved rewards could not be recovered.')
+      return payload as RewardRecovery
+    })
+    rewardRecoveryRef.current = request
+    void request.then(() => {
+      if (rewardRecoveryRef.current === request) rewardRecoveryRef.current = null
+    }, () => {
+      if (rewardRecoveryRef.current === request) rewardRecoveryRef.current = null
+    })
+    return request
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    void recoverPendingRewards().then(({ rewards: recovered }) => {
+      if (!active) return
+      if (hasEarnedRewards(recovered)) {
+        if (view.attempt.submitted) {
+          setRewards(recovered)
+          setRewardStatus('recovered')
+        }
+        celebrateStudentReward({ title: 'Sprint rewards synced', detail: recovered.newBadges.map(badge => badge.name).join(' · ') || undefined, xpEarned: recovered.xpAwarded, starsEarned: recovered.starsAwarded })
+      } else if (view.attempt.submitted) {
+        setRewardStatus('already')
+      }
+    }).catch(() => {
+      if (active && view.attempt.submitted) setRewardStatus('pending')
+    })
+    return () => { active = false }
+  }, [recoverPendingRewards, view.attempt.submitted])
 
   function choose(questionId: string, option: number) {
     if (submitted || submitting) return
@@ -59,12 +104,29 @@ export function SprintRunner({ view }: { view: SprintView }) {
       setResult(payload.result as SprintResult)
       setNextPreview((payload.next as SprintNextPreview) ?? null)
       const earned = (payload.rewards as SprintRewardSummary) ?? null
-      setRewards(earned)
-      if (!payload.alreadySubmitted && earned) celebrateStudentReward({
+      setRewards(payload.alreadySubmitted || payload.rewardPending ? null : earned)
+      setRewardStatus(payload.alreadySubmitted || payload.rewardPending ? 'checking' : 'idle')
+      if (!payload.alreadySubmitted && earned && hasEarnedRewards(earned)) celebrateStudentReward({
         title: earned.newBadges.length ? 'Badge earned' : earned.levelUp ? 'Level up' : 'Daily Sprint complete',
-        detail: [...earned.newBadges.map(badge => badge.name), `+${earned.xpAwarded} XP`, `+${earned.starsAwarded} stars`].join(' · '),
+        detail: earned.newBadges.map(badge => badge.name).join(' · ') || undefined,
+        xpEarned: earned.xpAwarded,
+        starsEarned: earned.starsAwarded,
         intensity: payload.result.score >= 80 ? 'high' : 'gentle',
       })
+      if (payload.alreadySubmitted || payload.rewardPending) {
+        try {
+          const recovered = await recoverPendingRewards(true)
+          if (hasEarnedRewards(recovered.rewards)) {
+            setRewards(recovered.rewards)
+            setRewardStatus('recovered')
+            celebrateStudentReward({ title: 'Sprint rewards synced', detail: recovered.rewards.newBadges.map(badge => badge.name).join(' · ') || undefined, xpEarned: recovered.rewards.xpAwarded, starsEarned: recovered.rewards.starsAwarded })
+          } else {
+            setRewardStatus('already')
+          }
+        } catch {
+          setRewardStatus('pending')
+        }
+      }
       setConfirming(false)
       router.refresh()
     } catch (cause) {
@@ -108,13 +170,13 @@ export function SprintRunner({ view }: { view: SprintView }) {
           </div>
           <div className="sprint-reward-panel">
             <h2>Today&apos;s rewards</h2>
-            <ul>
-              <li><Sparkles size={17} aria-hidden="true" /> <strong>+{rewards?.xpAwarded ?? 0} XP</strong></li>
-              <li><Star size={17} aria-hidden="true" /> <strong>+{rewards?.starsAwarded ?? 0} stars</strong></li>
-              {(rewards?.newBadges ?? []).map(badge => <li key={badge.id}><Check size={17} aria-hidden="true" /> <strong>New badge: {badge.name}</strong></li>)}
-              {rewards?.newBadges.length ? <p className="sprint-reward-note">Badges are now on your profile shelf.</p> : null}
-            </ul>
-            <p className="sprint-reward-meta">XP and stars are saved to My profile.</p>
+            {rewards ? <ul>
+              <li><Sparkles size={17} aria-hidden="true" /> <strong className="sprint-reward-earned">+<AnimatedNumber value={rewards.xpAwarded} animateFrom={0} /> XP</strong></li>
+              <li><Star size={17} aria-hidden="true" /> <strong className="sprint-reward-earned">+<AnimatedNumber value={rewards.starsAwarded} animateFrom={0} /> stars</strong></li>
+              {rewards.newBadges.map(badge => <li key={badge.id}><Check size={17} aria-hidden="true" /> <strong>New badge: {badge.name}</strong></li>)}
+              {rewards.newBadges.length ? <p className="sprint-reward-note">Badges are now on your profile shelf.</p> : null}
+            </ul> : <p className="sprint-reward-meta" role="status">{rewardStatus === 'checking' ? 'Checking saved rewards…' : rewardStatus === 'pending' ? 'Reward sync is pending. Reopen your Daily Sprint to try again.' : 'These rewards were already added to your profile.'}</p>}
+            {rewards && <p className="sprint-reward-meta">XP and stars are saved to My profile.</p>}
           </div>
         </div>
         {nextPreview && <NextDayPreview preview={nextPreview} />}

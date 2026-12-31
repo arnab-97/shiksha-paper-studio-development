@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev --webpack",
     "build": "next build",
+    "test:brain-break": "node --test lib/brain-break/catalog.test.ts",
     "start": "next start"
   },
   "dependencies": {

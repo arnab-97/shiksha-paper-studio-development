@@ -67,7 +67,7 @@ export function StudentDashboard({ studentId, studentName, assessments, date, re
           </div>
           <aside className="field-tools desk-studio-column" aria-labelledby="study-tools-heading">
             <StudyDeskToday fact={dailyFact} sprint={sprint} showSprint={Boolean(next) || Boolean(sprint.submitted)} />
-            {!resume && <BrainBreakCard key={studentId} />}
+            {!resume && <BrainBreakCard key={studentId} studentId={studentId} season={newYear && schoolYear.format(date) === '2027'} canPreview={process.env.NODE_ENV === 'development' || process.env.VERCEL_ENV === 'preview'} />}
             <div className="field-section-title"><h2 id="study-tools-heading">Study tools</h2></div>
             <ul>
               {studyTools.map(({ label, description, href, icon: Icon }) => <li key={href}>

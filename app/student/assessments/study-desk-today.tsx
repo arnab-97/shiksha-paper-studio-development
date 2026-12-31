@@ -39,8 +39,8 @@ export function DeskProgress({ rewards }: { rewards: DeskRewards }) {
   const started = useRef(false)
   const [error, setError] = useState(false)
   const { data, trigger } = useSWRMutation('/api/student/checkin', saveCheckIn)
-  const profile = data?.profile ?? rewards
-  const monthly = data ? data.monthly : rewards.monthly
+  const profile = rewards.checkedInToday ? rewards : data?.profile ?? rewards
+  const monthly = !rewards.checkedInToday && data ? data.monthly : rewards.monthly
 
   useEffect(() => {
     if (rewards.checkedInToday || started.current) return

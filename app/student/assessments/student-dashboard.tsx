@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import Image from 'next/image'
-import { ArrowRight, ArrowUpRight, BookOpen, CalendarDays, Keyboard, PartyPopper } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, BookOpen, CalendarDays, Keyboard, PartyPopper, Sparkle } from 'lucide-react'
+import { BrainBreakCard } from './brain-break/brain-break-card'
 import { LazyCharacterSays } from '../lazy-character'
 import { newYearSeasonLabel, isNewYearSeason } from '../new-year-season'
 import { StudentPortalHeader } from '../student-portal-header'
@@ -34,10 +35,16 @@ export function StudentDashboard({ studentId, studentName, assessments, date, re
           <div className="desk-studio-copy">
             <time dateTime={schoolDay.format(date)}><CalendarDays size={15} aria-hidden="true" />{schoolDate.format(date)}</time>
             <h1 className="text-balance">Study Desk</h1>
-            <p>{newYear ? `Happy New Year${firstName ? `, ${firstName}` : ''}! Ready to level up in ${schoolYear.format(date)}?` : `Welcome back${firstName ? `, ${firstName}` : ''}!`}</p>
+            <p className="text-balance">{newYear ? `Happy New Year${firstName ? `, ${firstName}` : ''}! Ready to level up in ${schoolYear.format(date)}?` : `Welcome back${firstName ? `, ${firstName}` : ''}!`}</p>
             {newYear && <Link className="field-season" href="/student/profile#avatar-settings"><PartyPopper size={15} aria-hidden="true" /><span>New Year portraits &amp; badges <span className="sr-only">({newYearSeasonLabel}, India time)</span></span><ArrowUpRight size={14} aria-hidden="true" /></Link>}
           </div>
           <Image className="desk-studio-art" src="/student/desk-studio.webp" alt="" width={1200} height={800} sizes="(max-width: 599px) 53vw, 480px" preload />
+          {newYear && <div className="desk-year-art" aria-hidden="true">
+            <span className="desk-year-mark">{schoolYear.format(date)}</span>
+            <span className="desk-year-trail"><Sparkle size={22} /></span>
+            <span className="desk-year-trail"><Sparkle size={16} /></span>
+            <span className="desk-year-trail"><Sparkle size={12} /></span>
+          </div>}
         </header>
         <DeskProgress key={`${studentId}:${schoolDay.format(date)}`} rewards={rewards} />
         <div className="field-desk-work desk-studio-work">
@@ -60,6 +67,7 @@ export function StudentDashboard({ studentId, studentName, assessments, date, re
           </div>
           <aside className="field-tools desk-studio-column" aria-labelledby="study-tools-heading">
             <StudyDeskToday fact={dailyFact} sprint={sprint} showSprint={Boolean(next) || Boolean(sprint.submitted)} />
+            {!resume && <BrainBreakCard key={studentId} />}
             <div className="field-section-title"><h2 id="study-tools-heading">Study tools</h2></div>
             <ul>
               {studyTools.map(({ label, description, href, icon: Icon }) => <li key={href}>

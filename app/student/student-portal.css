@@ -4029,6 +4029,86 @@
   .desk-studio-totals { gap: 8px 12px; }
 }
 
+/* ===== Study Desk: Brain Break and January artwork ===== */
+.desk-year-art { position: absolute; z-index: 1; inset: 0 0 0 auto; width: 42%; pointer-events: none; }
+.desk-year-mark { position: absolute; inset: auto 9% 10% auto; color: transparent; -webkit-text-stroke: 1px var(--studio-desk-honey); font-size: clamp(44px, 10vw, 148px); font-weight: 780; line-height: .84; letter-spacing: -.085em; filter: drop-shadow(0 2px 4px var(--studio-desk-ink)); }
+.desk-year-trail { position: absolute; inset: 17% 23% auto auto; display: flex; align-items: center; gap: 4px; color: var(--studio-desk-honey); }
+.desk-year-trail::before { width: clamp(18px, 4vw, 66px); height: 1px; content: ''; background: linear-gradient(90deg, transparent, currentColor); }
+.desk-year-trail:nth-of-type(3) { inset: 40% 5% auto auto; color: var(--studio-desk-violet); }
+.desk-year-trail:nth-of-type(4) { inset: 34% 67% auto auto; }
+
+.brain-break { --brain-accent: var(--studio-desk-violet); --brain-detail: var(--studio-desk-honey); display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 12px; padding: clamp(14px, 2vw, 19px); border: 1px solid var(--sp-line); border-block-end: 4px solid color-mix(in srgb, var(--brain-accent) 55%, var(--sp-line)); border-radius: 19px; background: var(--sp-surface); color: var(--sp-ink); }
+.field-desk[data-season='new-year'] .brain-break { border-block-end-color: var(--brain-detail); }
+.brain-break-intro { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 9px; }
+.brain-break-copy { min-width: 0; }
+.brain-break-eyebrow { display: inline-flex; align-items: center; gap: 6px; color: var(--sp-muted); font-size: 14px; font-weight: 650; }
+.brain-break :is(h2, h3, p) { margin: 0; }
+.brain-break h2 { font-size: clamp(23px, 3vw, 28px); line-height: 1.2; letter-spacing: -.045em; }
+.brain-break p { color: var(--sp-muted); font-size: 14px; line-height: 1.5; }
+.brain-break-stamp { display: grid; flex: none; grid-template-columns: 23px 42px; grid-template-rows: 25px 31px; align-items: center; }
+.brain-break-stamp > span { display: grid; grid-row: 1 / -1; grid-column: 1 / -1; place-items: center; width: 41px; aspect-ratio: 1; border: 1px solid var(--studio-desk-ink); border-radius: 10px; color: var(--studio-desk-ink); }
+.brain-break-stamp-back { justify-self: start; align-self: start; background: var(--brain-detail); transform: rotate(-14deg); }
+.brain-break-stamp-front { justify-self: end; align-self: end; background: var(--brain-accent); transform: rotate(11deg); }
+.brain-break button { cursor: pointer; min-height: 44px; scroll-margin-block: 5rem; }
+.brain-break :is(button, h3):focus-visible { outline: 2px solid var(--sp-brand-hover); outline-offset: 3px; }
+.brain-break .portal-button { min-height: 44px; justify-content: flex-start; border-radius: 11px; font-size: 14px; white-space: normal; }
+.brain-break .brain-break-launch { background: var(--sp-brand-soft); color: var(--sp-brand-hover); }
+.brain-break .brain-break-launch:hover, .brain-break .brain-break-replay:hover { border-color: var(--sp-brand-hover); }
+.brain-break .brain-break-back { align-self: flex-start; border-color: transparent; background: transparent; color: var(--sp-brand-hover); }
+.brain-break .brain-break-back:hover { background: var(--sp-brand-soft); color: var(--sp-brand-hover); }
+.brain-break .brain-break-replay { align-self: flex-start; background: var(--brain-accent); color: var(--studio-desk-ink); }
+.brain-break > div[id] { align-self: stretch; }
+.brain-break-panel, .brain-break-round { display: flex; min-width: 0; flex-direction: column; gap: 10px; }
+.brain-break-panel { padding-block-start: 12px; border-block-start: 1px solid var(--sp-line); }
+.brain-break-panel h3 { align-self: flex-start; border-radius: 3px; font-size: 18px; font-weight: 730; letter-spacing: -.02em; scroll-margin-block: 5rem; }
+.brain-break-picker { display: flex; flex-direction: column; gap: 7px; }
+.brain-break-game, .brain-break-answer, .brain-break-tile { border: 1px solid var(--sp-line); background: var(--sp-canvas); color: var(--sp-ink); }
+.brain-break-game { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px; border-radius: 12px; text-align: start; }
+.brain-break-game:hover, .brain-break-answer:not([aria-disabled='true']):hover, .brain-break-tile:not([aria-disabled='true']):hover { border-color: var(--sp-brand-hover); background: var(--sp-brand-soft); }
+.brain-break-game-icon { display: grid; flex: none; width: 32px; height: 32px; place-items: center; border-radius: 8px; background: var(--sp-brand-soft); color: var(--sp-brand-hover); }
+.brain-break-game > span:nth-child(2) { flex: 1; min-width: 0; }
+.brain-break-game > svg { flex: none; color: var(--sp-brand-hover); }
+.brain-break-game strong, .brain-break-game small { display: block; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.brain-break-game small { color: var(--sp-muted); }
+.brain-break .brain-break-prompt { color: var(--sp-ink); font-size: 16px; font-weight: 650; }
+.brain-break-terms { display: flex; flex-wrap: wrap; gap: 5px; font-variant-numeric: tabular-nums; }
+.brain-break-terms span, .brain-break-memory-stats span { padding: 4px 8px; border-radius: 7px; background: var(--sp-brand-soft); color: var(--sp-brand-hover); font-weight: 700; }
+.brain-break-terms span:last-child { background: var(--brain-accent); color: var(--studio-desk-ink); }
+.brain-break-answers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.brain-break-answer { display: flex; align-items: center; justify-content: space-between; gap: 5px; padding: 6px 9px; border-radius: 9px; text-align: start; font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
+.brain-break-answer > svg { flex: none; }
+.brain-break button[aria-disabled='true'] { cursor: default; }
+.brain-break-answer[data-result='retry'] { border-style: dashed; border-color: var(--sp-brand-hover); }
+.brain-break-answer[data-result='correct'], .brain-break-tile[data-face='matched'] { border-color: var(--brain-accent); background: var(--brain-accent); color: var(--studio-desk-ink); }
+.brain-break-live { display: flex; flex-direction: column; gap: 8px; }
+.brain-break-live:empty { margin-block-start: -10px; }
+.brain-break .brain-break-hint { padding: 8px 10px; border-radius: 9px; background: var(--sp-brand-soft); color: var(--sp-ink); }
+.brain-break .brain-break-success { display: flex; align-items: center; gap: 9px; color: var(--sp-ink); }
+.brain-break-completion-mark { position: relative; display: grid; flex: none; width: 30px; height: 30px; place-items: center; border-radius: 9px; background: var(--brain-detail); color: var(--studio-desk-ink); }
+.brain-break-completion-spark { display: none; pointer-events: none; }
+.brain-break-memory-stats { display: flex; flex-wrap: wrap; gap: 6px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.brain-break-memory { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.brain-break-tile { position: relative; display: grid; place-items: center; aspect-ratio: 1.15; max-height: 66px; border-radius: 10px; font-size: 19px; font-weight: 700; }
+.brain-break-tile[data-face='hidden'] { background: var(--sp-brand-soft); color: var(--sp-brand-hover); }
+.brain-break-tile[data-face='revealed'] { border-color: var(--brain-detail); background: var(--brain-detail); color: var(--studio-desk-ink); }
+.brain-break-tile-check { position: absolute; inset: 3px 3px auto auto; }
+
+@media (max-width: 599px) {
+  .desk-year-mark { inset: auto 8% 9% auto; font-size: clamp(38px, 10vw, 64px); }
+  .desk-year-trail:nth-of-type(4) { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .desk-year-mark { animation: desk-year-reveal .8s .14s ease-out both; }
+  .desk-year-trail { animation: desk-year-shoot .66s .22s cubic-bezier(.2, .7, .25, 1) both; }
+  .desk-year-trail:nth-of-type(3) { animation-delay: .38s; }
+  .desk-year-trail:nth-of-type(4) { animation-delay: .5s; }
+  .field-desk[data-season='new-year'] .brain-break-completion-spark { position: absolute; inset: 0; display: block; margin: auto; color: var(--sp-brand-hover); animation: brain-break-spark .68s ease-out both; }
+}
+@keyframes desk-year-reveal { from { opacity: 0; transform: translateY(11px); } to { opacity: 1; transform: none; } }
+@keyframes desk-year-shoot { from { opacity: 0; transform: translate(-28px, 13px) rotate(-22deg) scale(.65); } to { opacity: 1; transform: rotate(-22deg); } }
+@keyframes brain-break-spark { from { opacity: 0; transform: scale(.5); } 35% { opacity: 1; } to { opacity: 0; transform: translate(16px, -18px) scale(1.25); } }
+@media (prefers-reduced-motion: reduce) { .desk-year-trail { transform: rotate(-22deg); } }
+
 /* Keep the floating study buddy from covering reading text on phones. */
 @media (max-width: 639px) {
   .pip-widget .pip-message { display: none; }

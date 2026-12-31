@@ -48,7 +48,9 @@ export function DeskProgress({ rewards }: { rewards: DeskRewards }) {
     void trigger().then(result => {
       if (!result.alreadyCheckedIn) celebrateStudentReward({
         title: `Day ${result.profile.currentStreak} streak!`,
-        detail: [`+${result.awarded.xp} XP`, `+${result.awarded.stars} stars`, ...result.newBadges.map(badge => badge.name)].join(' · '),
+        detail: result.newBadges.map(badge => badge.name).join(' · ') || undefined,
+        xpEarned: result.awarded.xp,
+        starsEarned: result.awarded.stars,
       })
     }).catch(() => setError(true))
   }, [rewards.checkedInToday, trigger])

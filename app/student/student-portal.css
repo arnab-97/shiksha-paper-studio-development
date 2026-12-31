@@ -2568,6 +2568,7 @@
 .sprint-reward-panel ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .sprint-reward-panel li { display: flex; align-items: center; gap: 7px; font-size: 14.5px; color: var(--sp-ink); }
 .sprint-reward-panel li svg { color: var(--sp-brand-hover); }
+.sprint-reward-earned { font-variant-numeric: tabular-nums; animation: reward-earned-pop .44s cubic-bezier(.2,.7,.2,1) both; }
 .sprint-reward-note, .sprint-reward-meta { margin: 6px 0 0; color: var(--sp-muted); font-size: 13px; }
 .sprint-result-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .sprint-preview { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; border: 1px solid var(--sp-ink); border-radius: 16px; background: linear-gradient(115deg, color-mix(in srgb, var(--sp-brand-soft) 80%, var(--sp-surface)), color-mix(in srgb, var(--sp-marker) 36%, var(--sp-surface))); }
@@ -2952,12 +2953,15 @@
 .reward-celebration-copy { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
 .reward-celebration-copy strong { font-size: 14px; }
 .reward-celebration-copy small { color: var(--sp-muted); font-size: 12px; line-height: 1.4; }
+.reward-earnings { display: flex; flex-wrap: wrap; gap: 10px; }
+.reward-earnings > span { display: inline-flex; align-items: center; gap: 3px; color: var(--reward-accent, var(--sp-brand-hover)); font-size: 13px; font-weight: 760; font-variant-numeric: tabular-nums; animation: reward-earned-pop .44s cubic-bezier(.2,.7,.2,1) both; }
 .reward-confetti { display: flex; width: 26px; height: 26px; flex: none; align-items: center; justify-content: center; }
 .reward-confetti i { position: absolute; width: 5px; height: 8px; border-radius: 2px; background: var(--reward-accent, var(--sp-brand)); opacity: 0; animation: reward-confetti-pop .9s calc(var(--confetti-index) * 18ms) ease-out both; }
 .reward-confetti i:nth-child(4n) { background: var(--sp-marker); }
 .reward-confetti i:nth-child(4n + 1) { background: var(--sp-brand); }
 .reward-confetti i:nth-child(4n + 2) { background: var(--reward-accent, var(--sp-brand)); }
 @keyframes reward-crossfade { from { opacity: .35; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes reward-earned-pop { 0% { transform: scale(.82); opacity: .5; } 65% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
 @keyframes reward-toast-in { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @keyframes reward-confetti-pop { 0% { opacity: 0; transform: rotate(0) translateY(4px) scale(.5); } 20% { opacity: 1; } 100% { opacity: 0; transform: rotate(calc(var(--confetti-index) * 35deg)) translateY(calc(12px + var(--confetti-index) * -2px)) scale(1); } }
 @keyframes frame-gold-sweep { 0%, 68%, 100% { transform: translateX(-100%); opacity: 0; } 74% { opacity: .85; } 90% { transform: translateX(100%); opacity: .2; } }
@@ -2967,6 +2971,9 @@
   .reward-milestone-list { padding-inline-start: 8px; border-inline-start: 1px solid var(--sp-line); }
   .reward-item { transition: transform .24s cubic-bezier(.2,.7,.2,1), border-color .24s ease, box-shadow .24s ease; }
   .reward-item:hover { box-shadow: 0 12px 28px #060b123a; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sprint-reward-earned, .reward-earnings > span { animation: none; }
 }
 @media (max-width: 640px) {
   .profile-summary { flex-direction: column; align-items: center; gap: 16px; padding: 20px 16px; text-align: center; }

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { getStudentSprintView, recordSprintIntegrityEvent, SprintError, submitStudentSprint } from '@/lib/daily-sprint'
+import { getStudentSprintView, recordSprintIntegrityEvent, recoverStudentSprintRewards, SprintError, submitStudentSprint } from '@/lib/daily-sprint'
 import { getStudentSession } from '@/lib/student-session'
 import { createAdminClient } from '@/lib/supabase/admin'
 
@@ -54,8 +54,13 @@ export async function POST(request: Request) {
   const access = await activeStudent()
   if (!access) return NextResponse.json({ error: 'Sign in required.' }, { status: 401, headers })
   const body = await readObject(request)
-  if (!body || typeof body.setId !== 'string') return NextResponse.json({ error: 'Choose today’s Daily Sprint.' }, { status: 400, headers })
+  if (!body) return NextResponse.json({ error: 'Choose a valid Daily Sprint action.' }, { status: 400, headers })
   try {
+    if (body.action === 'recover-rewards') {
+      const recovered = await recoverStudentSprintRewards(access.admin, { studentId: access.studentId, ownerId: access.ownerId })
+      return NextResponse.json(recovered, { headers })
+    }
+    if (typeof body.setId !== 'string') return NextResponse.json({ error: 'Choose today’s Daily Sprint.' }, { status: 400, headers })
     if (body.action === 'integrity') {
       const ok = await recordSprintIntegrityEvent(access.admin, { studentId: access.studentId, ownerId: access.ownerId, setId: body.setId, kind: typeof body.kind === 'string' ? body.kind : '', detail: typeof body.detail === 'string' ? body.detail : undefined })
       return NextResponse.json({ ok }, { headers })

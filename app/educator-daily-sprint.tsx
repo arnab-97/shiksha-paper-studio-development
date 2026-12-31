@@ -76,7 +76,7 @@ export function DailySprintPanel() {
       {!isLoading && !error && data && !data.set && <div className="module-empty">
         <span className="empty-icon"><Zap size={20} aria-hidden="true" /></span>
         <h3>No set yet for Class {classLevel} today</h3>
-        <p>Today&apos;s 10 MCQs are created the first time a student opens Daily Sprint. You can also generate the set now.</p>
+        <p>Daily Sprints are scheduled after midnight India time. If today&apos;s set hasn&apos;t been published, you can generate it now or let the first student visit retry.</p>
         <button type="button" className="primary-button" disabled={extracting || busy || Boolean(data.sourceWarning && !files.length)} onClick={() => setConfirming(true)}><Sparkles size={15} aria-hidden="true" /> Generate today&apos;s set</button>
       </div>}
       {!isLoading && !error && data?.set && <>

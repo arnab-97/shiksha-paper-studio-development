@@ -9,7 +9,7 @@ export const MODEL_IDS = {
 
 type Message = { role: 'system' | 'user' | 'assistant'; content: string | Array<{ type: string; text?: string; image_url?: { url: string } }> }
 
-type ChatOptions = { model: string; messages: Message[]; maxTokens?: number; json?: boolean; timeoutMs?: number; maxAttempts?: number; fallbackTimeoutMs?: number }
+type ChatOptions = { model: string; messages: Message[]; maxTokens?: number; json?: boolean; timeoutMs?: number; maxAttempts?: number; fallbackTimeoutMs?: number; fallbackJsonSchema?: Record<string, unknown>; onModel?: (model: string) => void }
 
 export class NvidiaServiceError extends Error {
   status: number
@@ -122,7 +122,7 @@ export async function checkNvidiaProvider() {
   return { configured: true, connected, error: connected ? undefined : 'One or more configured NVIDIA models are unavailable or did not return a test response.', models }
 }
 
-async function geminiGenerate({ messages, maxTokens = 4096, json = false, fallbackTimeoutMs = 90_000 }: ChatOptions) {
+async function geminiGenerate({ messages, maxTokens = 4096, json = false, fallbackTimeoutMs = 90_000, fallbackJsonSchema }: ChatOptions) {
   const key = process.env.GCP_API_KEY
   if (!key) throw new NvidiaServiceError('Gemini fallback is not configured.', 503)
   const contents = messages.filter(message => message.role !== 'system').map(message => ({
@@ -144,7 +144,7 @@ async function geminiGenerate({ messages, maxTokens = 4096, json = false, fallba
       ...(systemInstruction ? { systemInstruction: { parts: [{ text: systemInstruction }] } } : {}),
       generationConfig: {
         maxOutputTokens: maxTokens,
-        ...(json ? { responseMimeType: 'application/json' } : {}),
+        ...(json ? { responseMimeType: 'application/json', ...(fallbackJsonSchema ? { responseJsonSchema: fallbackJsonSchema } : {}) } : {}),
         ...(json && /^gemini-3[.-]/.test(GEMINI_CHAT_MODEL) ? { thinkingConfig: { thinkingLevel: 'minimal' } } : {}),
       },
     }),
@@ -165,7 +165,9 @@ export async function nvidiaChat<T>(options: ChatOptions, parse?: (output: strin
   let primaryError: unknown
   try {
     const text = await nvidiaChatPrimary(options)
-    return parse ? parse(text) : text
+    const output = parse ? parse(text) : text
+    options.onModel?.(options.model)
+    return output
   } catch (error) {
     if (error instanceof NvidiaServiceError && error.status === 422) throw error
     primaryError = error
@@ -173,7 +175,9 @@ export async function nvidiaChat<T>(options: ChatOptions, parse?: (output: strin
 
   try {
     const text = await geminiGenerate(options)
-    return parse ? parse(text) : text
+    const output = parse ? parse(text) : text
+    options.onModel?.(`google/${GEMINI_CHAT_MODEL}`)
+    return output
   } catch (error) {
     if (!parse && primaryError instanceof Error) throw primaryError
     console.warn('[ai] Chat providers failed', {

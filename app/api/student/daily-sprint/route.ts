@@ -3,6 +3,8 @@ import { getStudentSprintView, recordSprintIntegrityEvent, recoverStudentSprintR
 import { getStudentSession } from '@/lib/student-session'
 import { createAdminClient } from '@/lib/supabase/admin'
 
+export const maxDuration = 120
+
 const headers = { 'Cache-Control': 'private, no-store' }
 
 async function activeStudent() {

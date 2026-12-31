@@ -1,31 +1,60 @@
+import { generateText } from 'ai'
 import { NextResponse } from 'next/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
-import { MODEL_IDS, nvidiaRequest } from '@/lib/ai/nvidia'
+import { GEMINI_CHAT_MODEL, GeminiRequestError, generateGeminiReply } from '@/lib/ai/gemini'
+import { getTeacherGeminiKey } from '@/lib/ai/teacher-keys'
+import { checkNvidiaProvider } from '@/lib/ai/nvidia'
+import { teachingModel } from '@/lib/teaching-material'
+
+export const maxDuration = 35
+
+async function checkGateway() {
+  try {
+    const result = await generateText({ model: teachingModel, prompt: 'Reply with the word READY.', maxOutputTokens: 8, maxRetries: 0, abortSignal: AbortSignal.timeout(10_000) })
+    return { configured: true, connected: Boolean(result.text.trim()), model: teachingModel, error: result.text.trim() ? undefined : 'The model returned an empty test response.' }
+  } catch {
+    return { configured: true, connected: false, model: teachingModel, error: 'The AI Gateway test request did not complete.' }
+  }
+}
+
+async function checkGemini(apiKey: string | null) {
+  if (!apiKey) return { configured: false, connected: false, model: GEMINI_CHAT_MODEL, error: 'No Gemini key is configured for this connection.' }
+  try {
+    const text = await generateGeminiReply({
+      apiKey,
+      systemInstruction: 'Reply with exactly the word READY.',
+      turns: [{ role: 'user', parts: [{ text: 'Run the connection test.' }] }],
+      options: { model: GEMINI_CHAT_MODEL, maxOutputTokens: 8, temperature: 0, timeoutMs: 10_000 },
+    })
+    return { configured: true, connected: Boolean(text.trim()), model: GEMINI_CHAT_MODEL, error: text.trim() ? undefined : 'Gemini returned an empty test response.' }
+  } catch (error) {
+    const reason = error instanceof GeminiRequestError ? `Gemini returned HTTP ${error.status} during the test.` : 'Gemini did not complete a test generation.'
+    return { configured: true, connected: false, model: GEMINI_CHAT_MODEL, error: reason }
+  }
+}
 
 export async function GET() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Sign in required.' }, { status: 401 })
-  if (!process.env.NVIDIA_API_KEY) {
-    const geminiReady = Boolean(process.env.GCP_API_KEY)
-    return NextResponse.json({ configured: geminiReady, connected: geminiReady, provider: geminiReady ? 'Gemini fallback' : undefined, fallback: geminiReady, models: MODEL_IDS, error: geminiReady ? 'NVIDIA is not configured; Gemini fallback is ready.' : undefined })
-  }
+  if (!user) return NextResponse.json({ error: 'Sign in required.' }, { status: 401, headers: { 'Cache-Control': 'no-store' } })
 
-  try {
-    const result = await nvidiaRequest<{ data?: Array<{ id?: string }> }>('/models')
-    const available = new Set((result.data ?? []).map(model => model.id).filter(Boolean))
-    return NextResponse.json({
-      configured: true,
-      connected: true,
-      models: MODEL_IDS,
-      availability: {
-        generation: available.has(MODEL_IDS.generation),
-        parser: available.has(MODEL_IDS.parser),
-        fast: available.has(MODEL_IDS.fast),
-      },
-    })
-  } catch {
-    const geminiReady = Boolean(process.env.GCP_API_KEY)
-    return NextResponse.json({ configured: true, connected: geminiReady, provider: geminiReady ? 'Gemini fallback' : 'NVIDIA', fallback: geminiReady, models: MODEL_IDS, error: geminiReady ? 'NVIDIA could not be reached; generation can fall back to Gemini.' : 'NVIDIA could not be reached and no Gemini fallback key is configured.' }, { status: geminiReady ? 200 : 502 })
-  }
+  const admin = createAdminClient()
+  let savedTeacherKey: string | null = null
+  let savedTeacherKeyError: string | undefined
+  try { savedTeacherKey = await getTeacherGeminiKey(admin, user.id) }
+  catch { savedTeacherKeyError = 'The saved Study Buddy key could not be decrypted.' }
+
+  const [gateway, nvidia, geminiFallback, geminiStudyBuddy] = await Promise.all([
+    checkGateway(),
+    checkNvidiaProvider(),
+    checkGemini(process.env.GCP_API_KEY ?? null),
+    checkGemini(savedTeacherKey),
+  ])
+  if (savedTeacherKeyError) Object.assign(geminiStudyBuddy, { configured: true, connected: false, error: savedTeacherKeyError })
+
+  return NextResponse.json({
+    checkedAt: new Date().toISOString(),
+    providers: { gateway, nvidia, geminiFallback, geminiStudyBuddy },
+  }, { headers: { 'Cache-Control': 'private, no-store' } })
 }

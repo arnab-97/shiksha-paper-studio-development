@@ -6,7 +6,7 @@ import { MascotArt } from './pip-mascot-art'
 import { buddySleepSchedule, motionPreviews, travelPose, type BuddyState } from './pip-motion'
 import { travelDuration, type BuddyJourney } from './pip-perches'
 
-export function BuddyMovementPreview({ buddy, reducedMotion, christmas, onBack }: { buddy: BuddyId; reducedMotion: boolean; christmas: boolean; onBack: () => void }) {
+export function BuddyMovementPreview({ buddy, reducedMotion, newYear, onBack }: { buddy: BuddyId; reducedMotion: boolean; newYear: boolean; onBack: () => void }) {
   const [animal, setAnimal] = useState(buddy)
   const [state, setState] = useState<BuddyState>('idle')
   const [revision, setRevision] = useState(0)
@@ -36,7 +36,7 @@ export function BuddyMovementPreview({ buddy, reducedMotion, christmas, onBack }
       {buddyIds.map(id => <option key={id} value={id}>{buddies[id].animal}</option>)}
     </select></label>
     <div className="pip-qa-stage" ref={stage} data-animal={animal} data-state={state}>
-      <MascotArt id={animal} state={state} revision={revision} reducedMotion={reducedMotion} active peeking={false} journey={state === 'idle' ? journey : null} christmas={christmas} />
+      <MascotArt id={animal} state={state} revision={revision} reducedMotion={reducedMotion} active peeking={false} journey={state === 'idle' ? journey : null} newYear={newYear} />
     </div>
     <p className="pip-customize-hint" role="status">{buddies[animal].animal} · {label}{state === 'night_sleep' ? ` (${buddySleepSchedule.label} IST)` : ''}{reducedMotion ? ' · Calm motion' : ''}</p>
     <div className="pip-qa-actions" role="group" aria-label="Movement states">

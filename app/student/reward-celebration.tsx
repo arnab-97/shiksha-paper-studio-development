@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 
-type Celebration = { title: string; detail?: string }
+type Celebration = { title: string; detail?: string; intensity?: 'gentle' | 'high' }
 const celebrationEvent = 'student-reward-celebration'
 
 export function celebrateStudentReward(detail: Celebration) {
@@ -56,8 +56,8 @@ export function StudentRewardCelebration() {
   }, [])
 
   if (!celebration) return null
-  return <div className="reward-celebration" role="status" aria-live="polite">
-    <span className="reward-confetti" aria-hidden="true">{Array.from({ length: 16 }, (_, index) => <i key={index} style={{ '--confetti-index': index } as React.CSSProperties} />)}</span>
+  return <div className="reward-celebration" data-intensity={celebration.intensity ?? 'gentle'} role="status" aria-live="polite">
+    <span className="reward-confetti" aria-hidden="true">{Array.from({ length: celebration.intensity === 'high' ? 22 : 14 }, (_, index) => <i key={index} style={{ '--confetti-index': index } as React.CSSProperties} />)}</span>
     <span className="reward-celebration-copy"><strong>{celebration.title}</strong>{celebration.detail && <small>{celebration.detail}</small>}</span>
   </div>
 }

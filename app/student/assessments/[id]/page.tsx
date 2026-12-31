@@ -4,7 +4,7 @@ import { getStudentSession } from '@/lib/student-session'
 import { StudentQuiz, StudentQuizEnded } from './quiz'
 import { ExamBuddy } from '../../pip-exam-buddy'
 import { isBuddyId } from '../../pip-buddies'
-import { isChristmasSeason } from '../../christmas-season'
+import { isNewYearSeason } from '../../new-year-season'
 import { answerSheetPrefix, isStoredAnswerSheet } from '@/lib/answer-sheet'
 
 type Props = { params: Promise<{ id: string }> }
@@ -43,6 +43,6 @@ export default async function StudentQuizPage({ params }: Props) {
   const initialSheets = (Array.isArray(attempt.answer_sheet_files) ? attempt.answer_sheet_files as unknown[] : []).filter(file => isStoredAnswerSheet(file, prefix)).map(file => ({ id: file.path.slice(prefix.length), fileName: file.fileName, size: file.size }))
   const hasPdf = Boolean(assessment.question_pdf_path?.startsWith(`${assessment.owner_id}/assessment-question-papers/${id}/`))
   const selectedBuddy = buddySettings?.preferences?.buddy
-  const focusBuddy = buddySettings?.active === true ? <ExamBuddy id={isBuddyId(selectedBuddy) ? selectedBuddy : 'fox'} studentId={session.studentId} christmas={isChristmasSeason(new Date(now))} /> : null
+  const focusBuddy = buddySettings?.active === true ? <ExamBuddy id={isBuddyId(selectedBuddy) ? selectedBuddy : 'fox'} studentId={session.studentId} newYear={isNewYearSeason(new Date(now))} /> : null
   return <StudentQuiz assessmentId={id} title={assessment.title} durationMinutes={paper.duration_minutes} startedAt={attempt.started_at} pausedSeconds={attempt.paused_seconds ?? 0} initialFocusEvents={attempt.focus_events ?? 0} questions={questions} initialResponses={responses ?? []} initialMessages={messages ?? []} hasPdf={hasPdf} initialSheets={initialSheets} focusBuddy={focusBuddy} />
 }

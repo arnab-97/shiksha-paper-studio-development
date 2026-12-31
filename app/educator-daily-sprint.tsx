@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState } from 'react'
 import useSWR from 'swr'
 import { CalendarClock, RefreshCw, Sparkles, Zap } from 'lucide-react'
@@ -12,7 +13,8 @@ type SyllabusSources = { syllabi: { id: string; class_level: number; subject: st
 type SprintOverview = {
   date: string
   classLevel: number
-  set: { id: string; version: number; subject: string; topic: string; nextSubject: string; nextTopic: string; nextDate: string; source: string; model: string | null; createdAt: string; questionCount: number; sample: string[] } | null
+  sourceWarning?: string | null
+  set: { id: string; version: number; subject: string; topic: string; nextSubject: string; nextTopic: string; nextDate: string; source: string; grounded: boolean; model: string | null; createdAt: string; questionCount: number; sample: { prompt: string; sourceTag: string }[] } | null
   completion: { started: number; submitted: number; averageScore: number | null }
 }
 type RegenerateResult = SprintOverview & { source: string; version: number }
@@ -40,8 +42,9 @@ export function DailySprintPanel() {
     try {
       const result = await requestJson<RegenerateResult>('/api/educator/daily-sprint', { body: { classLevel, difficulty, chapterId: chapterId || undefined, materials: files.map(file => file.text) } })
       await mutate(result, { revalidate: false })
+      void mutate()
       setConfirming(false)
-      setToast({ tone: 'success', text: `Created version ${result.version} for Class ${classLevel} (${result.source === 'ai' ? 'AI generated' : 'curated fallback'}).` })
+      setToast({ tone: 'success', text: `Created version ${result.version} for Class ${classLevel} (AI generated and source-checked).` })
     } catch (cause) {
       setToast({ tone: 'error', text: errorText(cause) })
     } finally { setBusy(false) }
@@ -50,12 +53,12 @@ export function DailySprintPanel() {
   return <div className="edu-stack">
     <section className="module-card">
       <div className="section-heading">
-        <div><h2>Daily Sprint</h2><p>One AI-generated set of 10 MCQs per class each day, grounded in your syllabus, then textbooks, shared resources and past exams. A curated set is used automatically if AI is unavailable.</p></div>
+        <div><h2>Daily Sprint</h2><p>One 10-question set per class each day, generated only from active syllabus content, matching textbook pages, and approved teacher materials. Sets are scope-checked; missing or unreadable sources stop generation instead of using generic questions.</p></div>
         <div className="edu-inline-controls">
           <label className="edu-inline-field">Class
             <select value={classLevel} disabled={busy || extracting || confirming} onChange={event => { setClassLevel(Number(event.target.value)); setChapterId(''); setFiles([]) }}>{Array.from({ length: 12 }, (_, index) => <option key={index + 1} value={index + 1}>Class {index + 1}</option>)}</select>
           </label>
-          <button type="button" className="secondary-button" onClick={() => void mutate()} disabled={isLoading}><RefreshCw size={15} aria-hidden="true" /> Refresh</button>
+          <button type="button" className="secondary-button" onClick={() => void mutate()} disabled={isLoading || busy || extracting}><RefreshCw size={15} aria-hidden="true" /> Refresh</button>
         </div>
       </div>
       <section className="edu-form" aria-labelledby="sprint-options">
@@ -69,23 +72,24 @@ export function DailySprintPanel() {
       </section>
       {isLoading && <p role="status" className="assessment-subtle">Checking today&apos;s set for Class {classLevel}…</p>}
       {error && <div className="paper-library-error" role="alert"><strong>Could not load today&apos;s Daily Sprint.</strong><span>{errorText(error)}</span><button type="button" className="text-button" onClick={() => void mutate()}>Try again</button></div>}
+      {!isLoading && !error && data?.sourceWarning && <div className="paper-library-error" role="alert"><strong>Approved source material needed</strong><span>{data.sourceWarning} Upload curriculum content to a chapter or textbook, or attach a teacher-provided file to make a one-off set.</span><div className="edu-inline-controls"><Link className="text-button" href="/?section=Syllabus%20manager">Open Syllabus Manager</Link><Link className="text-button" href="/?section=Textbook%20library">Open Textbook Library</Link></div></div>}
       {!isLoading && !error && data && !data.set && <div className="module-empty">
         <span className="empty-icon"><Zap size={20} aria-hidden="true" /></span>
         <h3>No set yet for Class {classLevel} today</h3>
         <p>Today&apos;s 10 MCQs are created the first time a student opens Daily Sprint. You can also generate the set now.</p>
-        <button type="button" className="primary-button" disabled={extracting || busy} onClick={() => setConfirming(true)}><Sparkles size={15} aria-hidden="true" /> Generate today&apos;s set</button>
+        <button type="button" className="primary-button" disabled={extracting || busy || Boolean(data.sourceWarning && !files.length)} onClick={() => setConfirming(true)}><Sparkles size={15} aria-hidden="true" /> Generate today&apos;s set</button>
       </div>}
       {!isLoading && !error && data?.set && <>
         <div className="edu-sprint-grid">
           <div className="edu-sprint-tile"><span>Today · Class {data.classLevel}</span><strong>{data.set.subject}</strong><p>{data.set.topic}</p></div>
           <div className="edu-sprint-tile"><span>Next-day reveal (after submission)</span><strong>{data.set.nextSubject}</strong><p>{data.set.nextTopic}</p><small><CalendarClock size={13} aria-hidden="true" /> {dateFormat.format(new Date(`${data.set.nextDate}T00:00:00Z`))}</small></div>
-          <div className="edu-sprint-tile"><span>Source</span><strong>{data.set.source === 'ai' ? 'AI generated' : 'Curated fallback'}</strong><p>Version {data.set.version} · {data.set.questionCount} questions{data.set.model ? ` · ${data.set.model}` : ''}</p><small>Created {createdFormat.format(new Date(data.set.createdAt))}</small></div>
+          <div className="edu-sprint-tile"><span>Source</span><strong>{data.set.grounded ? 'AI · source-checked' : 'Older set · needs replacement'}</strong><p>Version {data.set.version} · {data.set.questionCount} questions{data.set.model ? ` · ${data.set.model}` : ''}</p><small>Created {createdFormat.format(new Date(data.set.createdAt))}</small></div>
           <div className="edu-sprint-tile"><span>Completion today</span><strong>{data.completion.submitted} submitted</strong><p>{data.completion.started} started · {data.completion.averageScore === null ? 'no average yet' : `average ${data.completion.averageScore}%`}</p></div>
         </div>
-        {data.set.sample.length > 0 && <div className="edu-sprint-sample"><h3>First questions</h3><ol>{data.set.sample.map(prompt => <li key={prompt}>{prompt}</li>)}</ol></div>}
+        {data.set.sample.length > 0 && <div className="edu-sprint-sample"><h3>Question preview · all {data.set.questionCount}</h3><ol>{data.set.sample.map((question, index) => <li key={`${index}:${question.prompt}`}><span>{question.prompt}</span><small>{question.sourceTag}</small></li>)}</ol></div>}
         <div className="edu-toolbar">
           <button type="button" className="secondary-button" disabled={extracting || busy} onClick={() => setConfirming(true)}><Sparkles size={15} aria-hidden="true" /> Regenerate today&apos;s set</button>
-          <p className="assessment-subtle">Regenerating creates a new version for every student in Class {classLevel}.</p>
+          <p className="assessment-subtle">Regenerating creates a validated, source-tagged version for every student in Class {classLevel}.</p>
         </div>
       </>}
     </section>
@@ -93,8 +97,8 @@ export function DailySprintPanel() {
       open={confirming}
       title={data?.set ? `Regenerate today’s set for Class ${classLevel}?` : `Generate today’s set for Class ${classLevel}?`}
       description={data?.set
-        ? 'A new 10-MCQ version replaces today’s set for every student in this class. Students who already submitted today will see the new version as an unfinished sprint. The previous version stays stored for your records.'
-        : `A ${difficulty} set of 10 questions will be created from your selected sources. If AI is unavailable, this action won’t publish a new set.`}
+        ? 'A new 10-MCQ version replaces today’s set for every student in this class. Questions are checked against the selected chapter and source material. If validation or AI generation fails, no new version is published.'
+        : `A ${difficulty} set of 10 questions will be created from your selected source text and scope-checked. If AI or validation is unavailable, this action won’t publish a new set.`}
       confirmLabel={data?.set ? 'Regenerate set' : 'Generate set'}
       busy={busy}
       onConfirm={() => void regenerate()}

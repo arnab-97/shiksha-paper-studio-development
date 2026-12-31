@@ -412,15 +412,18 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 @keyframes spin { to { transform: rotate(360deg); } }
 .settings-content { flex: 1; min-width: 0; }
 .ai-connection-check { margin-top: 14px; }
-.connection-result { display: flex; flex-direction: column; gap: 5px; margin-top: 11px; padding: 11px; border: 1px solid #e6ebf1; border-radius: 8px; color: #778697; background: #fafbfd; font-size: 9px; line-height: 1.5; }
-.connection-result strong { color: #465b71; font-size: 10px; }
+.connection-result { display: flex; flex-direction: column; gap: 8px; margin-top: 11px; padding: 12px; border: 1px solid #e6ebf1; border-radius: 10px; color: #526275; background: #fafbfd; font-size: 14px; line-height: 1.5; }
+.connection-result > strong { color: #25364a; font-size: 14px; }
+.connection-provider { display: flex; flex-direction: column; gap: 4px; padding: 9px; border: 1px solid #ecf0f4; border-radius: 8px; }
+.connection-provider > strong { font-size: 14px; }
+.connection-provider > span { color: #66778a; font-size: 13px; }
 .connection-good { border-color: #dcece3; background: #f7fbf8; }
 .connection-bad { border-color: #eee5db; background: #fdfbf8; }
 .connection-result ul { display: grid; gap: 5px; margin: 7px 0; padding: 0; list-style: none; }
-.connection-result li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid #ecf0f4; border-radius: 6px; background: #fff; }
-.connection-result li > span { min-width: 67px; color: #718094; }
-.connection-result code { flex: 1; overflow-wrap: anywhere; color: #435a72; font-size: 8px; }
-.connection-result b { color: #9a7639; font-size: 8px; font-weight: 600; }
+.connection-result li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid #ecf0f4; border-radius: 6px; background: #fff; font-size: 12px; }
+.connection-result li > span { min-width: 76px; color: #718094; }
+.connection-result code { flex: 1; overflow-wrap: anywhere; color: #435a72; font-size: 12px; }
+.connection-result b { color: #9a7639; font-size: 12px; font-weight: 600; }
 .connection-result b.model-available { color: #4c8268; }
 .connection-note { display: flex; align-items: center; gap: 5px; margin-top: 3px; }
 .connection-note svg { color: #5c8b76; }

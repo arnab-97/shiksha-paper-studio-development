@@ -15,7 +15,7 @@ class SceneBoundary extends Component<{ children: ReactNode; onLost: () => void 
   render() { return this.state.failed ? null : this.props.children }
 }
 
-export function BuddyIllustration({ id, peeking = false, christmas = false, state = 'idle' }: { id: BuddyId; peeking?: boolean; christmas?: boolean; state?: BuddyState }) {
+export function BuddyIllustration({ id, peeking = false, newYear = false, state = 'idle' }: { id: BuddyId; peeking?: boolean; newYear?: boolean; state?: BuddyState }) {
   const gradient = useId()
   const sleeping = state === 'night_sleep'
   const resting = isRestingBuddy(state)
@@ -27,8 +27,8 @@ export function BuddyIllustration({ id, peeking = false, christmas = false, stat
     {id === 'puppy' && <ellipse cx="106" cy="109" rx="8" ry="17" fill={accent} transform="rotate(38 106 109)" />}
     <ellipse cx="77" cy="111" rx="29" ry="24" fill={fur} />
     <ellipse cx="77" cy="117" rx="21" ry="15" fill={soft} />
-    <path d="M54 104q24 6 45 0l-2 7q-21 4-42-1Z" fill={christmas ? '#a82f3a' : '#4864ac'} />
-    <path d="M85 108q15 1 12 13l-9-3Z" fill={christmas ? '#a82f3a' : '#4864ac'} />
+    <path d="M54 104q24 6 45 0l-2 7q-21 4-42-1Z" fill={newYear ? '#e0bd68' : '#4864ac'} />
+    <path d="M85 108q15 1 12 13l-9-3Z" fill={newYear ? '#e0bd68' : '#4864ac'} />
     <circle cx="87" cy="109" r="2.5" fill="#fff5e5" />
     {id === 'fox' && <><path d="M38 56Q36 30 43 11q4-9 29 27m44 18q4-25-3-44-4-9-32 25" fill={fur} /><path d="M45 46q-2-14 2-25 7 3 17 17m45 9q3-15 0-25-8 3-18 16" fill={soft} /></>}
     {id === 'rabbit' && <g>{[58, 96].map((x, i) => <g key={x} transform={`rotate(${i ? 13 : -13} ${x} 41)`}><ellipse cx={x} cy="33" rx="10" ry="28" fill={fur} /><ellipse cx={x} cy="29" rx="5" ry="19" fill={soft} /></g>)}</g>}
@@ -36,9 +36,11 @@ export function BuddyIllustration({ id, peeking = false, christmas = false, stat
     {id === 'otter' && [43, 112].map(x => <g key={x}><circle cx={x} cy="49" r="10" fill={fur} /><circle cx={x} cy="49" r="5" fill={accent} /></g>)}
     {id === 'puppy' && <><ellipse cx="42" cy="63" rx="11" ry="24" fill={accent} transform="rotate(15 42 63)" /><ellipse cx="112" cy="63" rx="11" ry="24" fill={accent} transform="rotate(-15 112 63)" /></>}
     <ellipse cx="77" cy="71" rx={id === 'otter' ? 42 : 39} ry="29" fill={fur} />
-    {christmas && <g transform={id === 'rabbit' ? 'translate(20 7) scale(.78)' : undefined}>
-      <path d="M56 45Q60 19 79 18q11 0 17 14l-7 3q-6-9-9-5-2 5 6 15Z" fill="#a82f3a" />
-      <path d="M57 45q14-7 27-1" stroke="#fff5e5" strokeWidth="6" strokeLinecap="round" /><circle cx="95" cy="34" r="5" fill="#fff5e5" />
+    {newYear && <g transform={id === 'rabbit' ? 'translate(20 7) scale(.78)' : undefined}>
+      <path d="m56 45 21-36 20 37Z" fill="#8290e7" />
+      <path d="M58 43q17-6 37 1" stroke="#edc96d" strokeWidth="5" strokeLinecap="round" />
+      <circle cx="77" cy="9" r="4.5" fill="#edc96d" />
+      <path d="m71 25 2 3m9 1 2-3m-17 10 2 2" stroke="#fff5e5" strokeWidth="2" strokeLinecap="round" />
     </g>}
     {id === 'fox' && <path d="M39 75q16-10 38 10 19-20 40-10-9 25-40 25Q47 99 39 75Z" fill={soft} />}
     {(id === 'otter' || id === 'puppy') && <ellipse cx="77" cy="84" rx="22" ry="13" fill={soft} />}
@@ -65,7 +67,7 @@ function fallbackTransform(p: ReturnType<typeof buddyPose>) {
 }
 
 export const MascotArt = memo(function MascotArt(pose: PoseProps) {
-  const { id, peeking, christmas, active, reducedMotion, state, revision, journey } = pose
+  const { id, peeking, newYear, active, reducedMotion, state, revision, journey } = pose
   const [scene, setScene] = useState<'loading' | 'ready' | 'lost'>('loading')
   const fallback = useRef<HTMLSpanElement>(null)
   const ready = useCallback(() => setScene(value => value === 'lost' ? value : 'ready'), [])
@@ -90,8 +92,8 @@ export const MascotArt = memo(function MascotArt(pose: PoseProps) {
     return () => animation.cancel()
   }, [active, scene, reducedMotion, id, state, revision, journey])
 
-  return <span className="pip-art" aria-hidden="true" data-scene={scene} data-reduced={reducedMotion}>
-    {scene !== 'ready' && <span className="pip-fallback" ref={fallback} style={resting ? { transform: fallbackTransform(buddyPose(id, state, 0, 1, 1, true)) } : undefined}><BuddyIllustration id={id} peeking={peeking && !resting} christmas={christmas} state={state} /></span>}
+  return <span className="pip-art" aria-hidden="true" data-scene={scene} data-reduced={reducedMotion} data-new-year={newYear ? 'true' : undefined}>
+    {scene !== 'ready' && <span className="pip-fallback" ref={fallback} style={resting ? { transform: fallbackTransform(buddyPose(id, state, 0, 1, 1, true)) } : undefined}><BuddyIllustration id={id} peeking={peeking && !resting} newYear={newYear} state={state} /></span>}
     {scene !== 'lost' && <span className="pip-canvas">
       <SceneBoundary onLost={lost}>
         <MascotScene {...pose} onReady={ready} onLost={lost} />

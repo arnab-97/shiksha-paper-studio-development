@@ -4,7 +4,7 @@ import { studyThemeName } from '@/lib/student-cosmetics'
 
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
-import { Download, Paintbrush2, Snowflake, Trash2, Upload, WandSparkles } from 'lucide-react'
+import { Download, Paintbrush2, Sparkles, Trash2, Upload, WandSparkles } from 'lucide-react'
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react'
 import { avatarGenderChoices, isAvatarGender, type AvatarGender } from '@/lib/student-avatar-options'
 import { ManualAvatarCreator } from './manual-avatar-creator'
@@ -26,10 +26,10 @@ type AvatarCreatorProps = {
   avatarUpdatedAt: string | null
   imagesRemaining: number | null
   imageLimit: number
-  christmas: boolean
+  newYear: boolean
 }
 
-export function AvatarCreator({ studentName, initialGender, avatarUpdatedAt, imagesRemaining, imageLimit, christmas }: AvatarCreatorProps) {
+export function AvatarCreator({ studentName, initialGender, avatarUpdatedAt, imagesRemaining, imageLimit, newYear }: AvatarCreatorProps) {
   const router = useRouter()
   const { selection } = useProfileRewardPreview()
   const [gender, setGender] = useState<AvatarGender>(initialGender ?? 'unspecified')
@@ -315,16 +315,16 @@ export function AvatarCreator({ studentName, initialGender, avatarUpdatedAt, ima
       </form>
 
       {mode === 'manual' ? (
-        <ManualAvatarCreator initialSeed={studentName} gender={gender} christmas={christmas} onSaved={handleAvatarSaved} />
+        <ManualAvatarCreator initialSeed={studentName} gender={gender} newYear={newYear} onSaved={handleAvatarSaved} />
       ) : mode === 'upload' ? (
         <p className="avatar-field-hint">Your upload controls are open above. Pictures stay private to your student profile.</p>
       ) : (
         <form className="avatar-form avatar-sketch-form" onSubmit={submit} aria-label="AI avatar sketch">
-          {christmas && <div className="avatar-season-panel">
-            <Snowflake size={20} aria-hidden="true" />
-            <div><strong>Christmas sketchbook</strong><p>Try a knitted scarf and a flurry of snow.</p></div>
+          {newYear && <div className="avatar-season-panel">
+            <Sparkles size={20} aria-hidden="true" />
+            <div><strong>New Year sketchbook</strong><p>Try an indigo party hat, a touch of gold, and a midnight-blue backdrop.</p></div>
             <button className="portal-button portal-button-secondary" type="button" disabled={!canGenerate} onClick={() => {
-              setDescription('A friendly portrait with a forest-green knitted scarf, soft golden Christmas lights, and tiny snowflakes on a frosty blue backdrop.')
+              setDescription('A friendly New Year portrait with an indigo party hat, tiny gold confetti, and a midnight-blue backdrop.')
               setError('')
               setStatus('')
             }}>Use this idea</button>

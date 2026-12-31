@@ -1,12 +1,14 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ArrowLeft, Zap } from 'lucide-react'
-import { getStudentSprintView } from '@/lib/daily-sprint'
+import { getStudentSprintView, SprintError } from '@/lib/daily-sprint'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getStudentSession } from '@/lib/student-session'
 import { SprintRunner } from './sprint-runner'
 import { StudentRewardCelebration } from '../reward-celebration'
 import type { SprintView } from './sprint-types'
+
+export const maxDuration = 120
 
 export const metadata = {
   title: 'Daily Sprint | shiksha.studio',
@@ -27,8 +29,8 @@ export default async function StudentSprintPage() {
   let failure = ''
   try {
     view = await getStudentSprintView(admin, { id: student.id, owner_id: student.owner_id, class_level: student.class_level }) as SprintView
-  } catch {
-    failure = 'Today’s Daily Sprint could not be prepared right now. Please try again in a moment.'
+  } catch (error) {
+    failure = error instanceof SprintError ? error.message : 'Today’s Daily Sprint could not be prepared right now. Please try again in a moment.'
   }
 
   return <div className="portal-page field-desk font-sans">

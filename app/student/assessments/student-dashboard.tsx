@@ -1,8 +1,8 @@
 import Link from 'next/link'
 import Image from 'next/image'
-import { ArrowRight, ArrowUpRight, BookOpen, CalendarDays, Keyboard, TreePine } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, BookOpen, CalendarDays, Keyboard, PartyPopper } from 'lucide-react'
 import { LazyCharacterSays } from '../lazy-character'
-import { christmasSeasonLabel, isChristmasSeason } from '../christmas-season'
+import { newYearSeasonLabel, isNewYearSeason } from '../new-year-season'
 import { StudentPortalHeader } from '../student-portal-header'
 import { ReadyAssessmentLink, StudentAssessmentList, type Assessment } from './student-assessment-list'
 import { DeskProgress, StudyDeskToday, type DeskFact, type DeskRewards, type DeskSprint } from './study-desk-today'
@@ -11,6 +11,7 @@ import { StudentRewardCelebration } from '../reward-celebration'
 
 const schoolDate = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' })
 const schoolDay = new Intl.DateTimeFormat('sv-SE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Kolkata' })
+const schoolYear = new Intl.DateTimeFormat('en-IN', { year: 'numeric', timeZone: 'Asia/Kolkata' })
 
 const studyTools = [
   { label: 'Class resources', description: 'Notes and materials from your teachers', href: '/student/resources', icon: BookOpen },
@@ -23,9 +24,9 @@ export function StudentDashboard({ studentId, studentName, assessments, date, re
   const resume = assessments.find(assessment => assessment.attempt?.status === 'in_progress')
   const ready = assessments.find(assessment => !assessment.attempt && !assessment.missed)
   const next = resume ?? ready
-  const christmas = isChristmasSeason(date)
+  const newYear = isNewYearSeason(date)
   return (
-    <div className="portal-page field-desk font-sans" data-season={christmas ? 'christmas' : undefined}>
+    <div className="portal-page field-desk font-sans" data-season={newYear ? 'new-year' : undefined}>
       <StudentPortalHeader studentName={studentName} current="assessments" equippedFrame={rewards.equippedFrame} />
       <StudentRewardCelebration />
       <main id="student-main" tabIndex={-1} className="portal-container field-desk-main">
@@ -33,8 +34,8 @@ export function StudentDashboard({ studentId, studentName, assessments, date, re
           <div className="desk-studio-copy">
             <time dateTime={schoolDay.format(date)}><CalendarDays size={15} aria-hidden="true" />{schoolDate.format(date)}</time>
             <h1 className="text-balance">Study Desk</h1>
-            <p>{christmas ? 'Merry Christmas' : 'Welcome back'}{firstName ? `, ${firstName}!` : '!'}</p>
-            {christmas && <Link className="field-season" href="/student/profile#avatar-settings"><TreePine size={15} aria-hidden="true" /><span>Christmas portraits <span className="sr-only">({christmasSeasonLabel}, India time)</span></span><ArrowUpRight size={14} aria-hidden="true" /></Link>}
+            <p>{newYear ? `Happy New Year${firstName ? `, ${firstName}` : ''}! Ready to level up in ${schoolYear.format(date)}?` : `Welcome back${firstName ? `, ${firstName}` : ''}!`}</p>
+            {newYear && <Link className="field-season" href="/student/profile#avatar-settings"><PartyPopper size={15} aria-hidden="true" /><span>New Year portraits &amp; badges <span className="sr-only">({newYearSeasonLabel}, India time)</span></span><ArrowUpRight size={14} aria-hidden="true" /></Link>}
           </div>
           <Image className="desk-studio-art" src="/student/desk-studio.webp" alt="" width={1200} height={800} sizes="(max-width: 599px) 53vw, 480px" preload />
         </header>

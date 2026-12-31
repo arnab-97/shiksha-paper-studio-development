@@ -1,11 +1,11 @@
 'use client'
 
-import { Snowflake, Sparkle } from 'lucide-react'
+import { PartyPopper, Sparkle } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 
 const particleCount = 8
 
-export function StudentCursor({ christmas }: { christmas: boolean }) {
+export function StudentCursor({ newYear }: { newYear: boolean }) {
   const layer = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -58,9 +58,9 @@ export function StudentCursor({ christmas }: { christmas: boolean }) {
             gsap.fromTo(particle, {
               x: clientX + 8, y: clientY + 8, opacity: .75, scale: .85, rotation: index % 2 ? -18 : 18,
             }, {
-              x: clientX + 8 - gsap.utils.clamp(-12, 12, dx * .25), y: clientY + (christmas ? 27 : 15),
+              x: clientX + 8 - gsap.utils.clamp(-12, 12, dx * .25), y: clientY + (newYear ? 27 : 15),
               opacity: 0, scale: .2, rotation: index % 2 ? 48 : -48,
-              duration: christmas ? .58 : .42, ease: 'power2.out', overwrite: true,
+              duration: newYear ? .58 : .42, ease: 'power2.out', overwrite: true,
             })
             last = { x: clientX, y: clientY, time: timeStamp }
           }
@@ -101,11 +101,11 @@ export function StudentCursor({ christmas }: { christmas: boolean }) {
       window.removeEventListener('pointermove', startOnMouseMove)
       cleanup?.()
     }
-  }, [christmas])
+  }, [newYear])
 
-  const Particle = christmas ? Snowflake : Sparkle
+  const Particle = newYear ? PartyPopper : Sparkle
   return (
-    <div ref={layer} className="student-cursor" data-season={christmas ? 'christmas' : undefined} aria-hidden="true">
+    <div ref={layer} className="student-cursor" data-season={newYear ? 'new-year' : undefined} aria-hidden="true">
       <span className="student-cursor-follower"><span className="student-cursor-mark"><Particle size={15} /></span></span>
       {Array.from({ length: particleCount }, (_, index) => (
         <span className="student-cursor-particle" key={index}><Particle size={index % 2 ? 7 : 10} /></span>

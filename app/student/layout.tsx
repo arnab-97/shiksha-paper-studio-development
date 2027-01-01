@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { StudentAppProvider } from './student-app-provider'
 import './student-portal.css'
 import './student-cosmetics.css'
+import './playground/playground.css'
 
 export const metadata: Metadata = {
   title: 'Study Desk | shiksha.studio',

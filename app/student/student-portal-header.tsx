@@ -1,5 +1,6 @@
 import Link from 'next/link'
-import { BookOpen, ChartNoAxesColumnIncreasing, FolderOpen, Keyboard, LogOut, Medal, MessagesSquare, NotebookPen, Trophy } from 'lucide-react'
+import { BookOpen, ChartNoAxesColumnIncreasing, FolderOpen, Gamepad2, Keyboard, LockKeyhole, LogOut, Medal, MessagesSquare, NotebookPen, Trophy } from 'lucide-react'
+import { checkPlaygroundAccess } from '@/lib/playground/access'
 import { PortalNotificationBell } from './notifications/notification-drawer'
 import { ShikshaLogo } from '@/components/shiksha-logo'
 import { StudentPortalAvatar } from './profile/profile-reward-preview'
@@ -26,19 +27,21 @@ const PORTAL_GROUPS = [
   ] },
   { label: 'Practice', links: [
     { id: 'typing', label: 'Typing Practice', href: '/student/typing', icon: Keyboard },
+    { id: 'playground', label: '3D Playground', href: '/student/playground', icon: Gamepad2 },
   ] },
 ] as const
 
 type PortalGroup = typeof PORTAL_GROUPS[number]
 type PortalSection = PortalGroup['links'][number]['id'] | 'profile' | 'notifications'
 
-function PortalGroupLinks({ group, current }: { group: PortalGroup; current: PortalSection }) {
+function PortalGroupLinks({ group, current, playgroundOpen }: { group: PortalGroup; current: PortalSection; playgroundOpen: boolean }) {
   return <div className="field-nav-group">
     <p>{group.label}</p>
     <ul>
       {group.links.map(({ id, label, href, icon: Icon }) => <li key={id}>
         <Link className="field-nav-link" href={href} aria-current={id === current ? 'page' : undefined}>
           <Icon size={18} aria-hidden="true" /> {label}
+          {id === 'playground' && <span className="pg-nav-status" aria-label={playgroundOpen ? 'Unlocked' : 'Locked'}>{playgroundOpen ? <i className="pg-live-dot" /> : <LockKeyhole size={13} aria-hidden="true" />}</span>}
         </Link>
       </li>)}
     </ul>
@@ -48,14 +51,16 @@ function PortalGroupLinks({ group, current }: { group: PortalGroup; current: Por
 export async function StudentPortalHeader({ studentName, current, avatarUpdatedAt, equippedFrame: initialFrame, equippedTheme: initialTheme }: { studentName: string; current: PortalSection; avatarUpdatedAt?: string | null; equippedFrame?: string | null; equippedTheme?: string | null }) {
   let equippedFrame = initialFrame ?? 'frame-slate'
   let equippedTheme = validStudyTheme(initialTheme)
+  const session = await getStudentSession()
+  const playgroundGate = session ? checkPlaygroundAccess(session.studentId).catch(() => null) : Promise.resolve(null)
   if (!initialFrame || !initialTheme) {
-    const session = await getStudentSession()
     if (session) {
       const { data } = await createAdminClient().from('student_progress').select('equipped_frame, equipped_theme').eq('student_id', session.studentId).maybeSingle()
       if (!initialFrame && data?.equipped_frame) equippedFrame = data.equipped_frame
       if (!initialTheme) equippedTheme = validStudyTheme(data?.equipped_theme)
     }
   }
+  const playgroundOpen = (await playgroundGate)?.allowed ?? false
   const [study, ...tools] = PORTAL_GROUPS
   const currentTool = tools.flatMap<PortalGroup['links'][number]>(group => [...group.links]).find(link => link.id === current)
   return (
@@ -80,14 +85,14 @@ export async function StudentPortalHeader({ studentName, current, avatarUpdatedA
           </form>
         </div>
         <nav aria-label="Student portal" className="field-desktop-nav">
-          {PORTAL_GROUPS.map(group => <PortalGroupLinks key={group.label} group={group} current={current} />)}
+          {PORTAL_GROUPS.map(group => <PortalGroupLinks key={group.label} group={group} current={current} playgroundOpen={playgroundOpen} />)}
         </nav>
         <nav aria-label="Student portal" className="field-bottom-nav">
           {study.links.map(({ id, compact, href, icon: Icon }) => <Link key={id} href={href} className="field-bottom-link" aria-current={id === current ? 'page' : undefined}>
             <Icon size={19} aria-hidden="true" /><span>{compact}</span>
           </Link>)}
           <StudentMoreNav currentLabel={currentTool?.label}>
-            {tools.map(group => <PortalGroupLinks key={group.label} group={group} current={current} />)}
+            {tools.map(group => <PortalGroupLinks key={group.label} group={group} current={current} playgroundOpen={playgroundOpen} />)}
             <form action="/api/student/logout" method="post" className="field-more-account">
               <button className="field-signout" type="submit"><LogOut size={17} aria-hidden="true" /> Sign out</button>
             </form>

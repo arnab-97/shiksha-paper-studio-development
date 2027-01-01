@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber'
 import { useRef } from 'react'
 import { BoxGeometry, Group, MathUtils, MeshStandardMaterial, SphereGeometry, Vector3 } from 'three'
 import { buddies, type BuddyId } from '@/app/student/pip-buddies'
+import { surfaceHeight } from '@/lib/playground/collision'
 import { worldFrame } from '@/lib/playground/store'
 import type { Point } from '@/lib/playground/types'
 import { SceneLabel } from './SceneLabel'
@@ -48,9 +49,9 @@ export function PetCompanion({ pet, nickname, id, local, calm, seasonal }: { pet
     const stride = phase.current, hop = (rabbit ? Math.max(0, Math.sin(stride)) : Math.abs(Math.sin(stride))) * amount
     const circle = t * (calm ? .26 : .48) + yaw
     const orbit = fly ? rest * (calm ? .5 : 1.35) : 0
-    const side = MathUtils.lerp(seated ? .98 : 1.13, fly ? 1.05 : .76, amount)
+    const side = MathUtils.lerp(seated ? 1.32 : 1.57, fly ? 1.38 : 1.13, amount)
     const back = MathUtils.lerp(seated ? .44 : .17, fly ? .88 : 1.45, amount)
-    const height = fly ? 1.82 + player.position[1] + Math.sin(t * (calm ? 1.3 : 2.8)) * .14 * ease : hop * (rabbit ? .31 : otter ? .13 : run ? .14 : .075) * (calm ? .72 : 1)
+    const height = surfaceHeight(player.position[0], player.position[2]) + .064 + (fly ? 1.82 + player.position[1] + Math.sin(t * (calm ? 1.3 : 2.8)) * .14 * ease : hop * (rabbit ? .31 : otter ? .13 : run ? .14 : .075) * (calm ? .72 : 1))
     target.current.set(player.position[0] + Math.cos(yaw) * side - Math.sin(yaw) * back + Math.cos(circle) * orbit, height, player.position[2] - Math.sin(yaw) * side - Math.cos(yaw) * back + Math.sin(circle) * orbit)
     if (root.position.y < -5 || root.position.distanceToSquared(target.current) > 64) root.position.copy(target.current)
     else root.position.lerp(target.current, smooth)
@@ -76,7 +77,7 @@ export function PetCompanion({ pet, nickname, id, local, calm, seasonal }: { pet
   })
   const top = fly ? .66 : rabbit ? 1.08 : .86
   return <group ref={model} position={[0, -10, 0]}>
-    <group ref={body} scale={1.16}>
+    <group scale={1.25}><group ref={body}>
       {fly ? <>
         <Orb position={[0, .23, 0]} scale={[.48, .56, .42]} color={coat} />
         <Orb position={[0, .22, .14]} scale={[.35, .39, .19]} color={soft} />
@@ -118,7 +119,7 @@ export function PetCompanion({ pet, nickname, id, local, calm, seasonal }: { pet
         </group>
       </>}
       {seasonal && <group position={[.045, fly ? .697 : .712, .055]} rotation-z={-.21}><mesh position-y={.12}><coneGeometry args={[.11, .26, 12]} /><meshStandardMaterial color="#bc77ab" roughness={.82} /></mesh><Orb position={[0, .255, 0]} scale={[.074, .074, .074]} color="#ffd28c" /><Orb scale={[.235, .045, .235]} color="#ffd28c" /></group>}
-      <SceneLabel position={[0, top + (seasonal && !rabbit ? .16 : 0), 0]} text={nickname} kind="pet" />
-    </group>
+    </group></group>
+    <SceneLabel position={[0, 1.25 * (top + (seasonal && !rabbit ? .26 : .12)), 0]} text={nickname} kind="pet" localPet={local} />
   </group>
 }

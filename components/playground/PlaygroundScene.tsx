@@ -2,12 +2,13 @@
 
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Component, useEffect, useRef, type ReactNode } from 'react'
-import { PCFShadowMap, Vector3 } from 'three'
+import { ACESFilmicToneMapping, MathUtils, Vector3 } from 'three'
 import { isNewYearSeason } from '@/app/student/new-year-season'
 import { useCampusMotion } from './useCampusMotion'
-import { clearAt, gameDoor, slots } from '@/lib/playground/collision'
+import { clearAt, gameDoor, slots, surfaceHeight } from '@/lib/playground/collision'
 import { controls, usePlaygroundStore, worldFrame } from '@/lib/playground/store'
 import { distance, MAX_PROXIMITY_RADIUS, type Profile } from '@/lib/playground/types'
+import type { LightingMode } from './PlaygroundClient'
 import { Campus } from './Campus'
 import { GroupTable } from './GroupTable'
 import { StudentAvatar } from './StudentAvatar'
@@ -21,7 +22,7 @@ export class SceneBoundary extends Component<{ children: ReactNode; fallback: Re
 function Drive({ id, calm }: { id: string; calm: boolean }) {
   const gl = useThree(s => s.gl)
   const ring = useRef<import('three').Mesh>(null)
-  const camera = useRef({ angle: 0, pitch: .40, zoom: 10.9, ySpeed: 0, lastSend: 0, aim: new Vector3(0, 2.16, 10.8), aimTarget: new Vector3(), dest: new Vector3(), drag: false })
+  const camera = useRef({ angle: 0, pitch: .32, zoom: 10.9, initialized: false, ySpeed: 0, lastSend: 0, aim: new Vector3(0, 2.16, 10.8), aimTarget: new Vector3(), dest: new Vector3(), drag: false })
   useEffect(() => {
     const el = gl.domElement, state = camera.current
     const down = (e: PointerEvent) => { if (e.button !== 0) return; state.drag = true; el.setPointerCapture(e.pointerId) }
@@ -68,29 +69,58 @@ function Drive({ id, calm }: { id: string; calm: boolean }) {
     }
     const horizontal = Math.cos(state.pitch) * state.zoom
     const bob = !calm && !controls.blocked && !controls.chatFocus && magnitude > .1 ? Math.sin(t * (running ? 13 : 8)) * (running ? .09 : .055) : 0
-    state.dest.set(p[0] + Math.sin(state.angle) * horizontal, 1.45 + p[1] * (calm ? .18 : .72) + Math.sin(state.pitch) * state.zoom + bob, p[2] + Math.cos(state.angle) * horizontal)
-    state.aim.lerp(state.aimTarget.set(p[0] - Math.sin(state.angle) * 3.45, 2.15 + p[1] * (calm ? .12 : .4), p[2] - Math.cos(state.angle) * 3.45), 1 - Math.exp(-9 * dt))
+    const elevation = surfaceHeight(p[0], p[2])
+    state.dest.set(p[0] + Math.sin(state.angle) * horizontal, 1.45 + elevation + p[1] * (calm ? .18 : .72) + Math.sin(state.pitch) * state.zoom + bob, p[2] + Math.cos(state.angle) * horizontal)
+    state.aim.lerp(state.aimTarget.set(p[0] - Math.sin(state.angle) * 3.45, 3.4 + elevation + p[1] * (calm ? .12 : .4), p[2] - Math.cos(state.angle) * 3.45), 1 - Math.exp(-9 * dt))
+    if (!state.initialized) {
+      view.position.copy(state.dest)
+      state.aim.copy(state.aimTarget)
+      state.initialized = true
+    }
+    if ('isPerspectiveCamera' in view) {
+      const fov = Math.max(55, MathUtils.radToDeg(2 * Math.atan(.87 / view.aspect)))
+      if (view.fov !== fov) { view.fov = fov; view.updateProjectionMatrix() }
+    }
     view.position.lerp(state.dest, 1 - Math.exp(-7 * dt)); view.lookAt(state.aim); view.updateMatrixWorld()
     if (ring.current) { ring.current.position.set(p[0], .093, p[2]); ring.current.visible = controls.chatFocus }
-    if (t - state.lastSend >= .1) { state.lastSend = t; worldFrame.send?.(local) }
+    if (t - state.lastSend >= 1 / 14) { state.lastSend = t - (t - state.lastSend) % (1 / 14); worldFrame.send?.(local) }
   })
   return <mesh ref={ring} rotation-x={-Math.PI / 2} visible={false}><ringGeometry args={[7.93, 8, 64]} /><meshBasicMaterial color="#b2f5d5" transparent opacity={.64} depthWrite={false} /></mesh>
 }
 
-function Contents({ profile, calm, seasonal }: { profile: Profile; calm: boolean; seasonal: boolean }) {
+function Crowd({ calm, seasonal }: { calm: boolean; seasonal: boolean }) {
+  const bots = useRef<import('@/lib/playground/types').Player[]>([])
+  if (!bots.current.length) {
+    bots.current = Array.from({ length: 20 }, (_, i) => ({
+      userId: 'preview-' + i, displayName: 'Guest·' + (i+1), level: i + 1,
+      gender: (['male','female','neutral'] as const)[i%3], petType: null, petNickname: null,
+      position: [0,0,0], rotationY: i, animState: 'walk', seatedGroupId: null, updatedAt: 0
+    }))
+  }
+  useFrame(({ clock }) => {
+    bots.current.forEach((bot, i) => {
+      const angle = clock.elapsedTime * (calm ? .065 : .22) + i
+      const x = (i%5-2)*3.3 + Math.sin(angle)*.85
+      const z = 9.7 + Math.floor(i/5)*3.45 + Math.cos(angle)*.85
+      if (clearAt(x, z, [])) { bot.position[0] = x; bot.position[2] = z }
+      bot.rotationY = angle + Math.PI/2
+    })
+  })
+  return bots.current.map(bot => <StudentAvatar key={bot.userId} profile={bot} preview={bot} calm={calm} seasonal={seasonal} />)
+}
+
+function Contents({ profile, calm, seasonal, lighting, crowd }: { lighting: LightingMode; crowd: boolean; profile: Profile; calm: boolean; seasonal: boolean }) {
   const players = usePlaygroundStore(s => s.world.players), groups = usePlaygroundStore(s => s.world.groups)
   return <>
-    <fog attach="fog" args={['#deebda', 31, 81]} />
-    <hemisphereLight color="#d3eaff" groundColor="#8f8256" intensity={1.75} />
-    <directionalLight position={[-16, 26, 12]} intensity={2.15} color="#fff0d0" castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-31} shadow-camera-right={31} shadow-camera-top={30} shadow-camera-bottom={-30} shadow-camera-far={79} shadow-normalBias={.037} />
-    <Drive id={profile.userId} calm={calm} /><Campus calm={calm} />
+    <Drive id={profile.userId} calm={calm} /><Campus calm={calm} lighting={lighting} />
+    {process.env.NODE_ENV === 'development' && crowd && <Crowd calm={calm} seasonal={seasonal} />}
     {groups.map(group => <GroupTable key={group.id} group={group} />)}
     <StudentAvatar profile={profile} local calm={calm} seasonal={seasonal} />
     {players.filter(player => player.userId !== profile.userId).map(player => <StudentAvatar key={player.userId} profile={player} calm={calm} seasonal={seasonal} />)}
   </>
 }
 
-export default function PlaygroundScene({ profile, fallback }: { profile: Profile; fallback: ReactNode }) {
+export default function PlaygroundScene({ profile, fallback, lighting, crowd }: { lighting: LightingMode; crowd: boolean; profile: Profile; fallback: ReactNode }) {
   const calm = useCampusMotion(profile.userId)
-  return <Canvas fallback={fallback} shadows={{ type: PCFShadowMap }} dpr={[1, 2]} camera={{ position: [0, 7, 23], fov: 54, near: .1, far: 132 }} gl={{ antialias: true, powerPreference: 'high-performance' }} aria-label="Interactive campus courtyard"><Contents profile={profile} calm={calm} seasonal={isNewYearSeason(new Date())} /></Canvas>
+  return <Canvas fallback={fallback} shadows="soft" dpr={[1, 2]} camera={{ position: [0, 7, 23], fov: 55, near: .1, far: 280 }} gl={{ antialias: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.06, powerPreference: 'high-performance' }} aria-label="Interactive campus courtyard"><Contents lighting={lighting} crowd={crowd} profile={profile} calm={calm} seasonal={isNewYearSeason(new Date())} /></Canvas>
 }

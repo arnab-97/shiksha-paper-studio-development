@@ -15,7 +15,7 @@
   width: min(100%, 1340px);
   min-width: 0;
   margin-inline: auto;
-  padding: clamp(14px, 3vw, 36px) clamp(14px, 3vw, 38px) 28px;
+  padding: clamp(8px, 1.3vw, 18px) clamp(14px, 3vw, 38px) 28px;
 }
 .pg-heading,
 .pg-title,
@@ -81,7 +81,7 @@
 }
 .pg-intro {
   font-size: 0.94rem;
-  margin: 10px 0 15px;
+  margin: 5px 0 9px;
   text-wrap: pretty;
 }
 .pg-back {
@@ -184,8 +184,8 @@
 .pg-stage {
   position: relative;
   isolation: isolate;
-  min-height: 72svh;
-  height: max(428px, 72svh);
+  min-height: 75svh;
+  height: max(428px, 75svh);
   overflow: hidden;
   border: 1px solid var(--pg-line);
   border-top: 0;
@@ -893,7 +893,6 @@
 }
 .pg-courtyard-chip,
 .pg-dock,
-.pg-map-caption,
 .pg-drawer {
   backdrop-filter: blur(12px);
   background: color-mix(in srgb, var(--pg-card), transparent 11%);
@@ -901,14 +900,14 @@
 .pg-scene-top .pg-courtyard-chip:first-child {
   flex-wrap: wrap;
   min-width: 0;
-  max-width: calc(100% - 100px);
+  max-width: calc(100% - 132px);
+  font-size: .76rem;
   letter-spacing: normal;
   border-radius: 10px;
   gap: 4px 8px;
   padding: 7px 9px;
 }
-.pg-courtyard-chip > span,
-.pg-map-caption {
+.pg-courtyard-chip > span {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -940,22 +939,55 @@
   flex-direction: column;
   align-items: flex-end;
   gap: 4px;
-  width: clamp(86px, 11vw, 138px);
+  width: clamp(112px, 9vw, 124px);
+  max-height: 124px;
+  position: absolute; right: 0; top: 0;
 }
 .pg-minimap canvas {
+  box-sizing: border-box;
   width: 100%;
   height: auto;
   aspect-ratio: 1;
-  border: 3px solid var(--pg-card);
+  border: 2px solid #ffffff80;
   border-radius: 11px;
   box-shadow: 0 3px 12px #0b171650;
 }
-.pg-minimap .pg-map-caption {
-  font-size: .71rem;
-  letter-spacing: 0;
-  padding: 4px 6px;
+
+.pg-range-note {
+  position: absolute;
+  bottom: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  width: max-content;
+  max-width: 90%;
+  padding: 5px 10px;
+  background: var(--pg-card);
+  color: var(--pg-warn);
+  border-radius: 9px;
+  font-size: .76rem;
+  pointer-events: none;
 }
-.pg-map-caption svg { flex: none; }
+.pg-crowd { font-size: .76rem; display:flex; gap:6px; align-items:center; }
+.pg-time, .pg-courtyard-chip .pg-buddy-chip {
+  background: #ffffff13;
+  border: 1px solid #ffffff20;
+  border-radius: 999px;
+  padding: 3px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pg-time { pointer-events:auto; }
+.pg-page .pg-time select { padding: 0; border: 0; background:transparent; font:inherit; cursor:pointer; }
+.pg-time option { background:var(--pg-card); }
+@media (max-width: 620px) {
+  .pg-scene-top .pg-courtyard-chip:first-child { font-size:11px; gap:4px; }
+  .pg-courtyard-chip .pg-buddy-chip { max-width: 40%; }
+  .pg-scene-name { display: none; }
+  .pg-online { padding-left:4px; }
+}
+
 .pg-scene-top .pg-connection-error {
   max-width: min(100%, 420px);
   white-space: normal;
@@ -966,7 +998,7 @@
 .pg-dock button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pg-brand), transparent 60%); }
 .pg-page :where(button, a, summary):focus-visible { outline: 2px solid var(--pg-brand); outline-offset: 2px; }
 .pg-drawer { top: 52px; }
-.pg-pet-label { background: color-mix(in srgb, var(--pg-card), transparent 15%); max-width: 120px; overflow: hidden; text-overflow: ellipsis; display: block; }
+.pg-pet-label { border-color: #ffe7b883; font-size: .68rem; padding: 2px 6px; border-radius: 999px; background: color-mix(in srgb, var(--pg-card), transparent 15%); max-width: 120px; overflow: hidden; text-overflow: ellipsis; display: block; }
 @media (prefers-reduced-motion: no-preference) {
   .pg-drawer { animation: pg-drawer-in 180ms ease-out both; }
   .pg-game-popup { animation: pg-game-in 180ms ease-out both; }
@@ -977,8 +1009,6 @@
   .pg-scene-top { inset: 7px 7px auto; }
   .pg-scene-top .pg-courtyard-chip:first-child { padding: 5px 6px; font-size: .68rem; gap: 4px 6px; }
   .pg-online, .pg-buddy-chip { padding-left: 5px; }
-  .pg-minimap .pg-map-caption { font-size: .64rem; }
-  .pg-minimap .pg-map-caption svg { display: none; }
 }
 .pg-friend-star,
 .pg-host-crown {

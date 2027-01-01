@@ -1,12 +1,14 @@
 'use client'
 
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CircleAlert, Compass, Gamepad2, Hand, MessageCircle, Navigation, PawPrint, Plus, Send, Users, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CircleAlert, Compass, Gamepad2, Hand, MessageCircle, Navigation, Sun, Plus, Send, Users, X } from 'lucide-react'
 import { buddies } from '@/app/student/pip-buddies'
 import { CampusMinimap } from './CampusMinimap'
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react'
 import type { PlaygroundConnection } from '@/lib/playground/provider'
 import { controls, usePlaygroundStore, worldFrame } from '@/lib/playground/store'
 import { distance, maskMessage, type Action, type CampusGroup, type Profile } from '@/lib/playground/types'
+
+import type { LightingMode } from './PlaygroundClient'
 
 export type Panel = 'friends' | 'chat' | 'groups' | 'games' | null
 export type DoAction = (action: Action, success?: string) => Promise<boolean>
@@ -93,7 +95,7 @@ function Groups({ me, action }: { me: string; action: DoAction }) {
   </>
 }
 
-export function PlaygroundHUD({ profile, panel, setPanel, action, interact, jump, join, fallback, connection, retry, demo }: { profile: Profile; panel: Panel; setPanel: (panel: Panel) => void; action: DoAction; interact: () => void; jump: () => void; join: (code: string) => void; fallback: boolean; connection: PlaygroundConnection; retry: () => void; demo: boolean }) {
+export function PlaygroundHUD({ lighting, setLighting, profile, panel, setPanel, action, interact, jump, join, fallback, connection, retry, demo }: { lighting: LightingMode; setLighting: (value: LightingMode) => void; profile: Profile; panel: Panel; setPanel: (panel: Panel) => void; action: DoAction; interact: () => void; jump: () => void; join: (code: string) => void; fallback: boolean; connection: PlaygroundConnection; retry: () => void; demo: boolean }) {
   const prompt = usePlaygroundStore(s => s.prompt)
   const online = usePlaygroundStore(s => 1 + s.world.players.filter(player => player.userId !== profile.userId).length)
   const group = usePlaygroundStore(s => s.world.groups.find(group => group.adminId === profile.userId)), contacts = usePlaygroundStore(s => s.world.contacts)
@@ -112,9 +114,13 @@ export function PlaygroundHUD({ profile, panel, setPanel, action, interact, jump
         <span className="pg-online" data-connected={connection.state === 'connected'} title={connection.state === 'connected' && connection.transport === 'heartbeat' && !demo ? 'Connected via signed-in heartbeat' : status} role="status">
           <i className="pg-live-dot" aria-hidden="true" /><span className="sr-only">{status}. </span>{online} online
         </span>
-        {profile.petType && profile.petNickname && <span className="pg-buddy-chip" title={`${buddies[profile.petType].animal} · Saved Study Desk buddy`}><PawPrint size={14} aria-hidden="true" /><span className="sr-only">Buddy: </span><span>{profile.petNickname}</span></span>}
+        <span className="pg-online"><Users size={13} /> Friends online: {friendsOnline}</span>
+        {profile.petType && profile.petNickname && <span className="pg-buddy-chip" title={`${buddies[profile.petType].animal} · Saved Study Desk buddy`}><span aria-hidden="true">{{ fox: '🦊', owl: '🦉', rabbit: '🐇', otter: '🦦', puppy: '🐶' }[profile.petType]}</span><span className="sr-only">Buddy: </span><span>{profile.petNickname}</span></span>}
+        <label className="pg-time"><Sun size={14} /><select aria-label="Time of day" value={lighting} onChange={e => { setLighting(e.target.value as LightingMode); e.target.blur() }}>
+          {['Auto IST','Morning','Sunset','Twilight'].map(time => <option key={time}>{time}</option>)}
+        </select></label>
       </div>
-      <CampusMinimap friendCount={friendsOnline} />
+      <CampusMinimap />
       {connection.state === 'error' && <div className="pg-overlay-chip pg-connection-error"><CircleAlert size={15} aria-hidden="true" /><span>{connection.message}</span><button className="pg-button" type="button" onClick={retry}>Retry</button></div>}
     </div>
     {prompt && <button className="pg-interact pg-overlay-chip" onClick={interact}><kbd>E</kbd> {prompt}</button>}

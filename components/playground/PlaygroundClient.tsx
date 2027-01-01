@@ -12,14 +12,17 @@ import { PlaygroundLocked } from './PlaygroundLocked'
 import { PlaygroundHUD, type Panel } from './PlaygroundHUD'
 import { GameZoneModal } from './GameZoneModal'
 
+export type LightingMode = 'Auto IST' | 'Morning' | 'Sunset' | 'Twilight'
+type SceneOptions = { profile: Profile; fallback: React.ReactNode; lighting: LightingMode; crowd: boolean }
+
 const Scene = dynamic(() => import('./PlaygroundScene').then(async ({ default: Canvas, SceneBoundary }) => {
-  function LazyScene({ profile, fallback }: { profile: Profile; fallback: React.ReactNode }) {
+  function LazyScene({ profile, fallback, lighting, crowd }: SceneOptions) {
     const [supported] = useState(() => {
       const context = document.createElement('canvas').getContext('webgl2')
       context?.getExtension('WEBGL_lose_context')?.loseContext()
       return Boolean(context)
     })
-    return <SceneBoundary fallback={fallback}>{supported ? <Canvas profile={profile} fallback={null} /> : fallback}</SceneBoundary>
+    return <SceneBoundary fallback={fallback}>{supported ? <Canvas lighting={lighting} crowd={crowd} profile={profile} fallback={null} /> : fallback}</SceneBoundary>
   }
   return LazyScene
 }), { ssr: false, loading: () => <div className="pg-loading"><Compass size={22} /><p>Opening the courtyard…</p></div> })
@@ -29,13 +32,15 @@ function Fallback({ onEnable }: { onEnable: () => void }) {
   return <div className="pg-loading pg-no-webgl"><Compass size={22} /><strong>Courtyard view</strong><p>3D isn&apos;t available in this browser. You can still move, chat and play with the courtyard controls.</p></div>
 }
 
-function Session({ profile, demo, locked }: { profile: Profile; demo: boolean; locked: (gate?: Gate) => void }) {
+function Session({ profile, demo, locked, crowd }: { crowd: boolean; profile: Profile; demo: boolean; locked: (gate?: Gate) => void }) {
+  const [lighting, setLighting] = useState<LightingMode>('Auto IST')
   const [panel, setPanel] = useState<Panel>(null), [message, notice] = useState(''), [invitedCode, setInvitedCode] = useState(''), [fallback, setFallback] = useState(false)
   const [connection, setConnection] = useState<PlaygroundConnection>(() => demo ? { state: 'connected', transport: 'heartbeat' } : { state: 'connecting' })
   const [attempt, retryConnection] = useState(0)
   const myRequests = usePlaygroundStore(s => s.world.groups.find(group => group.adminId === profile.userId)?.requests.length ?? 0)
   const invitation = usePlaygroundStore(s => s.world.matches.find(match => match.invited === profile.userId && match.status === 'waiting'))
   const provider = useMemo(() => demo ? new LocalDemoPlaygroundProvider(profile) : new SupabasePlaygroundProvider(), [demo, profile, attempt])
+  const rangeNotice = useRef<HTMLSpanElement>(null)
   const fallbackRef = useRef(false)
   const enableFallback = useCallback(() => { fallbackRef.current = true; setFallback(true) }, [])
   const connected = connection.state === 'connected'
@@ -54,7 +59,13 @@ function Session({ profile, demo, locked }: { profile: Profile; demo: boolean; l
   }, [provider])
   useEffect(() => {
     worldFrame.local = playerFromProfile(profile)
-    worldFrame.send = player => provider.move(player)
+    // The current HTTP world route only accepts ±27. Keep exploration local
+    // beyond that rectangle instead of repeatedly submitting invalid moves.
+    worldFrame.send = player => {
+      const withinRange = demo || (Math.abs(player.position[0]) <= 27 && Math.abs(player.position[2]) <= 27)
+      if (rangeNotice.current) rangeNotice.current.hidden = withinRange
+      if (withinRange) provider.move(player)
+    }
     let firstSnapshot = true
     const disconnect = provider.connect(world => {
       if (!worldFrame.local) return
@@ -73,7 +84,7 @@ function Session({ profile, demo, locked }: { profile: Profile; demo: boolean; l
       return next
     }))
     return () => { disconnect(); worldFrame.local = null; worldFrame.send = null; setWorld(emptySnapshot); usePlaygroundStore.setState({ nearby: 0, prompt: '', marker: null }) }
-  }, [provider, profile, locked])
+  }, [provider, profile, locked, demo])
   useEffect(() => { controls.blocked = panel === 'games' || !connected; return () => { controls.blocked = false } }, [panel, connected])
   useEffect(() => { if (!myRequests) return; notice(`${myRequests} ${myRequests === 1 ? 'classmate wants' : 'classmates want'} to join your table.`) }, [myRequests])
   useEffect(() => { if (invitation) notice('A friend invited you to a game. Open Friends to join.') }, [invitation?.id])
@@ -104,7 +115,7 @@ function Session({ profile, demo, locked }: { profile: Profile; demo: boolean; l
     const groups = usePlaygroundStore.getState().world.groups
     const x = player.position[0] + dx, z = player.position[2] + dz
     if (!clearAt(x, z, groups)) return
-    player.position = [x, 0, z]; player.rotationY = Math.atan2(dx, dz); player.animState = 'walk'; provider.move(player)
+    player.position = [x, 0, z]; player.rotationY = Math.atan2(dx, dz); player.animState = 'walk'; worldFrame.send?.(player)
     const nearby = [...worldFrame.remotes.values()].filter(peer => peer.userId !== profile.userId && distance(player.position, peer.position) <= 8).length
     const table = groups.find(group => distance(player.position, slots[group.slot]) < 5)
     const prompt = distance(player.position, gameDoor) < 3 ? 'Enter Game Zone' : table ? `Visit ${table.name}` : ''
@@ -136,8 +147,9 @@ function Session({ profile, demo, locked }: { profile: Profile; demo: boolean; l
   }, [fallback, interact, jump, panel, step])
   return <>
     <div className="pg-stage" data-fallback={fallback || undefined} aria-label="3D Playground courtyard">
-      <Scene profile={liveProfile} fallback={<Fallback onEnable={enableFallback} />} />
-      <PlaygroundHUD profile={liveProfile} panel={panel} setPanel={value => { setInvitedCode(''); setPanel(value) }} action={act} interact={interact} jump={jump} join={code => { setInvitedCode(code); setPanel('games') }} fallback={fallback} connection={connection} retry={() => retryConnection(n => n + 1)} demo={demo} />
+      <Scene lighting={lighting} crowd={crowd} profile={liveProfile} fallback={<Fallback onEnable={enableFallback} />} />
+      <PlaygroundHUD lighting={lighting} setLighting={setLighting} profile={liveProfile} panel={panel} setPanel={value => { setInvitedCode(''); setPanel(value) }} action={act} interact={interact} jump={jump} join={code => { setInvitedCode(code); setPanel('games') }} fallback={fallback} connection={connection} retry={() => retryConnection(n => n + 1)} demo={demo} />
+      {!demo && <span ref={rangeNotice} hidden className="pg-range-note" role="status">Outside the live area · Movement here is local only</span>}
       {message && panel !== 'games' && <p className="pg-toast" role="status">{message}</p>}
     </div>
     <div className="pg-stage-foot"><span><Keyboard size={15} aria-hidden="true" /> <kbd>WASD</kbd> Move <b aria-hidden="true">·</b> <kbd>Shift</kbd> Run <b aria-hidden="true">·</b> <kbd>Space</kbd> Jump <b aria-hidden="true">·</b> <kbd>E</kbd> Interact</span><span className="pg-stage-access"><i className="pg-live-dot" aria-hidden="true" /> {demo ? 'Demo classmates' : 'Classmates only'}</span></div>
@@ -147,6 +159,7 @@ function Session({ profile, demo, locked }: { profile: Profile; demo: boolean; l
 
 export function PlaygroundClient({ profile, initialGate, demo }: { profile: Profile | null; initialGate: Gate | null; demo: boolean }) {
   const router = useRouter(), [revoked, setRevoked] = useState<{ checkedAt?: string; gate: Gate | null } | null>(null)
+  const [crowd, setCrowd] = useState(false)
   const [exam, setExam] = useState(false), [closed, setClosed] = useState(false), [sprint, setSprint] = useState(true)
   const [gender, setGender] = useState(demoProfile.gender)
   const sampleProfile = useMemo(() => ({ ...demoProfile, gender }), [gender])
@@ -159,6 +172,7 @@ export function PlaygroundClient({ profile, initialGate, demo }: { profile: Prof
   const retry = () => router.refresh()
   return <>
     <div className="pg-toolbar"><span className="pg-mode"><Gamepad2 size={16} /> {demo ? 'DEMO CAMPUS' : 'CLASS CAMPUS'}</span><span className="pg-access" data-open={gate?.allowed || undefined}>{gate?.allowed ? <i className="pg-live-dot" /> : <LockKeyhole size={14} />}{gate?.allowed ? 'Courtyard open' : gate ? 'Access locked' : 'Access check failed'}</span>
+      {process.env.NODE_ENV === 'development' && <label className="pg-crowd"><input type="checkbox" checked={crowd} onChange={e => setCrowd(e.target.checked)} /> Spawn 20 Crowd Preview</label>}
       {demo && <details className="pg-preview"><summary><SlidersHorizontal size={15} /> Dev Preview Controls</summary><div className="pg-preview-menu">
         <label><input type="checkbox" checked={exam} onChange={event => { setCheckTime(new Date(Date.now() + 23 * 60_000).toISOString()); setExam(event.target.checked) }} /> Live pending exam</label>
         <label><input type="checkbox" checked={closed} onChange={event => setClosed(event.target.checked)} /> Closed / missed exam</label>
@@ -167,6 +181,6 @@ export function PlaygroundClient({ profile, initialGate, demo }: { profile: Prof
         <label className="pg-field">Avatar gender<select value={gender} onChange={event => setGender(event.target.value as Profile['gender'])}>{genders.map(item => <option key={item} value={item}>{item}</option>)}</select></label>
       </div></details>}
     </div>
-    {gate?.allowed && chosen ? <Session profile={chosen} demo={demo} locked={locked} /> : <PlaygroundLocked gate={gate} retry={retry} demo={demo} />}
+    {gate?.allowed && chosen ? <Session crowd={crowd} profile={chosen} demo={demo} locked={locked} /> : <PlaygroundLocked gate={gate} retry={retry} demo={demo} />}
   </>
 }

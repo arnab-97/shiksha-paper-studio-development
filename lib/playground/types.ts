@@ -38,7 +38,7 @@ export type Action =
   | { kind: 'rematch' | 'leaveMatch'; matchId: string }
 export const roomCodePattern = /^(?:[A-Z0-9]{6}|[A-F0-9]{8})$/
 export const emptySnapshot: Snapshot = { players: [], groups: [], contacts: [], messages: [], matches: [] }
-export const spawn: Point = [0, 0, 14]
-export const playerFromProfile = (profile: Profile): Player => ({ ...profile, position: [...spawn], rotationY: Math.PI, animState: 'idle', seatedGroupId: null, updatedAt: Date.now() })
+export const spawn: Point = [0, 0, 25]
+export const playerFromProfile = (profile: Profile): Player => ({ ...profile, position: [Math.random() * 16 - 8, 0, 22 + Math.random() * 5], rotationY: Math.PI, animState: 'idle', seatedGroupId: null, updatedAt: Date.now() })
 export const distance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 export const maskMessage = (text: string) => text.replace(/\b(fuck\w*|shit\w*|bitch\w*|asshole\w*|idiot\w*)\b/giu, word => '*'.repeat(word.length))

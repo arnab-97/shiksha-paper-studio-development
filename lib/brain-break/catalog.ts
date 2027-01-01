@@ -6,13 +6,35 @@ import * as patterns from './content/patterns.ts'
 import * as memoryStart from './content/memory-warmup.ts'
 import { scholars, stretchBoards } from './content/memory-scholars.ts'
 import * as memoryEnd from './content/memory-summit.ts'
+import { coreChallenges, seasonalChallenges } from './content/riddle-challenges.ts'
 import { seeded, shuffle } from './rules.ts'
-import type { Game, Level } from './types.ts'
+import { challengeAt, type Game, type Level } from './types.ts'
+
+export function levelChallenge(level: Pick<Level, 'pack' | 'number'>) {
+  if (level.pack === 'remix') return 'hard'
+  return challengeAt(level.number - 1, level.pack === 'core' ? 50 : 10)
+}
 
 export const catalog: Record<Game, readonly Level[]> = {
-  riddle: [everyday, wordplay, science, humanities, logic, newYear].flatMap((chapter, c) => chapter.map((rounds, i) => ({ ...base('riddle', c + 1, i + 1, rounds[0].title), rounds }))),
-  pattern: [patterns.warmUp, patterns.rising, patterns.scholars, patterns.stretch, patterns.summit, patterns.seasonal].flatMap((chapter, c) => chapter.map((rounds, i) => ({ ...base('pattern', c + 1, i + 1, rounds[0].title), rounds, speedSeconds: i === 9 ? Math.max(90, 155 - c * 12) : undefined }))),
-  memory: [memoryStart.warmUp, memoryStart.rising, scholars, stretchBoards, memoryEnd.summit, memoryEnd.seasonal].flatMap((chapter, c) => chapter.map((rounds, i) => ({ ...base('memory', c + 1, i + 1, rounds[0].title), rounds }))),
+  riddle: [everyday, wordplay, science, humanities, logic, newYear].flatMap((chapter, c) => chapter.map((rounds, i) => {
+    const level = base('riddle', c + 1, i + 1, rounds[0].title)
+    const challenge = levelChallenge(level)
+    if (challenge === 'easy' || challenge === 'moderate') return { ...level, rounds }
+    const upgraded = level.pack === 'core' ? coreChallenges[level.number - 16] : seasonalChallenges[level.number - 4]
+    return { ...level, title: upgraded.title, rounds: [upgraded, ...rounds.slice(1)] }
+  })),
+  pattern: [patterns.warmUp, patterns.rising, patterns.scholars, patterns.stretch, patterns.summit, patterns.seasonal].flatMap((chapter, c) => chapter.map((rounds, i) => {
+    const level = base('pattern', c + 1, i + 1, 'Find the pattern')
+    const challenge = levelChallenge(level)
+    const adjusted = rounds.map(round => round.kind === 'series' && challenge === 'tricky' ? { ...round, typed: true } : round)
+    return { ...level, rounds: adjusted, speedSeconds: i === 9 ? Math.max(90, 155 - c * 12) : undefined }
+  })),
+  memory: [memoryStart.warmUp, memoryStart.rising, scholars, stretchBoards, memoryEnd.summit, memoryEnd.seasonal].flatMap((chapter, c) => chapter.map((rounds, i) => {
+    const level = base('memory', c + 1, i + 1, rounds[0].title)
+    const challenge = levelChallenge(level)
+    const peek = { easy: 1.25, moderate: 1.06, hard: 0.9, tricky: 0.75 }[challenge]
+    return { ...level, rounds: rounds.map(wave => ({ ...wave, peekMs: Math.round(wave.peekMs * peek), fade: wave.fade || challenge === 'tricky' })) }
+  })),
 }
 
 export const levelsById = new Map(Object.values(catalog).flat().map(level => [level.id, level]))

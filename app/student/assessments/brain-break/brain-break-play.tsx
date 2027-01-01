@@ -2,6 +2,7 @@
 
 import { ArrowRight, Check, Clock3, Crown, Flame, Lightbulb, Map, RotateCcw, Star, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { levelChallenge } from '@/lib/brain-break/catalog'
 import { applyAction, maxActions, newRound, resultFor, settleMemory } from '@/lib/brain-break/engine'
 import { resolvePattern } from '@/lib/brain-break/rules'
 import type { Action, Attempt, Level, Receipt, Stats } from '@/lib/brain-break/types'
@@ -26,6 +27,8 @@ function Elapsed({ start, target }: { start: number; target?: number }) {
 
 export function Play({ level, attempt, preview, ranked, sound, toggleSound, map, restart, finish }: { level: Level; attempt: Attempt; preview: boolean; ranked: boolean; sound: boolean; toggleSound(): void; map(): void; restart(): void; finish(stats: Stats, trace: Action[], showResults?: boolean): void }) {
   const seed = attempt.seed
+  const challenge = levelChallenge(level)
+  const showSlots = challenge === 'easy' || challenge === 'moderate'
   const [state, setState] = useState(() => newRound(level, seed))
   const [started] = useState(() => Date.now())
   const [guesses, setGuesses] = useState<Guess[]>([])
@@ -54,14 +57,14 @@ export function Play({ level, attempt, preview, ranked, sound, toggleSound, map,
     const updated = applyAction(level, seed, state, action)
     if (!updated) return
     trace.current.push(action)
-    if (action.kind === 'guess' && updated.feedback !== 'hint' && updated.feedback !== null && updated.feedback !== 'shift') {
-      const tone = updated.feedback
+    if (level.game === 'riddle' && action.kind === 'guess' && updated.feedback !== 'hint' && updated.feedback !== null && updated.feedback !== 'shift') {
+      const tone = !showSlots && updated.feedback === 'close' ? 'retry' : updated.feedback
       setGuesses(previous => [...previous.slice(-4), { value: action.value, tone }])
     }
     setState(updated)
     if (updated.feedback === 'shift') setNotice('Board shift coming: the unmatched cards will move one place.')
-    else if (updated.feedback === 'close') setNotice('Very close! Check your spelling.')
-    else if (updated.feedback === 'retry') setNotice(level.game === 'memory' ? 'Not a set. Remember where you saw each card.' : 'Not quite. Try another answer.')
+    else if (updated.feedback === 'close' && showSlots) setNotice('Very close! Check your spelling.')
+    else if (updated.feedback === 'retry' || updated.feedback === 'close') setNotice(level.game === 'memory' ? 'Not a set. Remember where you saw each card.' : 'Not quite. Try another answer.')
     else if (updated.feedback === 'correct') setNotice(level.game === 'memory' ? 'Matched!' : 'Correct!')
     else if (updated.feedback === 'hint') setNotice('Hint opened.')
     else setNotice('')
@@ -77,22 +80,22 @@ export function Play({ level, attempt, preview, ranked, sound, toggleSound, map,
 
   const round = level.rounds[state.index]
   const done = state.status !== 'playing'
-  const hintText = level.game === 'riddle' ? level.rounds[state.index].hints : level.game === 'pattern' ? ['Read the rule family above the tiles.', resolvePattern(level.rounds[state.index], seed + state.index).explanation, `The missing choice is ${resolvePattern(level.rounds[state.index], seed + state.index).answer}${level.rounds[state.index].kind === 'visual' ? '°' : ''}.`] : []
-  const pip = level.game === 'memory' ? 'Build a mental picture of neighbouring cards. A matched set stays on the board.' : level.game === 'riddle' ? 'Try the simplest meaning first — then think about the words as clues.' : 'Compare neighbouring terms before choosing a rule. A scratchpad can help.'
+  const hintText = level.game === 'riddle' ? level.rounds[state.index].hints.slice(0, showSlots ? 3 : challenge === 'hard' ? 2 : 1) : []
+  const pip = level.game === 'memory' ? 'Build a mental picture of neighbouring cards. A matched set stays on the board.' : level.game === 'riddle' ? 'Read each condition carefully before making a guess.' : 'Test your idea against the whole pattern before checking your answer.'
   return <div className="bb-play">
     <div className="bb-hud" aria-label="Gameplay controls">
       <button type="button" onClick={map}><Map size={16} aria-hidden="true" /> Map</button>
       <span className="bb-location">{level.pack === 'remix' ? 'Remix' : level.pack === 'ny2027' ? `NY · Lvl ${level.number}` : `Ch. ${level.chapter} · Lvl ${level.number}`}</span>
       <span className="bb-combo" data-hot={state.combo >= 2 || undefined}><Flame size={16} aria-hidden="true" /> Combo ×{state.combo}</span>
       {level.game === 'memory' ? <span><Clock3 size={16} aria-hidden="true" /> {state.moves} moves</span> : <Elapsed start={started} target={level.game === 'pattern' ? level.speedSeconds : undefined} />}
-      <span><Lightbulb size={16} aria-hidden="true" /> {state.hints} hints</span>
+      {level.game === 'riddle' && <span><Lightbulb size={16} aria-hidden="true" /> {state.hints} hints</span>}
       <button type="button" onClick={toggleSound} aria-pressed={sound} aria-label="Sound">{sound ? <Volume2 size={17} aria-hidden="true" /> : <VolumeX size={17} aria-hidden="true" />} <span className="bb-hud-text">Sound</span></button>
       <button type="button" onClick={restart} aria-label="Restart level"><RotateCcw size={16} aria-hidden="true" /> <span className="bb-hud-text">Restart</span></button>
     </div>
     <div className="bb-rail" role="progressbar" aria-label="Rounds complete" aria-valuenow={state.index + Number(done)} aria-valuemax={level.rounds.length}><span style={{ width: `${(state.index + Number(done)) * 100 / level.rounds.length}%` }} /></div>
-    <header className="bb-game-head"><span className="bb-kicker">{level.boss && <Crown size={16} aria-hidden="true" />} {level.boss ? level.game === 'riddle' ? 'Riddle gauntlet' : level.game === 'pattern' ? 'Speed audit' : 'Multi-wave milestone' : gameDetails[level.game].title} <span aria-hidden="true">·</span> {level.game === 'memory' ? 'Wave' : 'Round'} {state.index + 1} / {level.rounds.length}</span><h2 key={state.index} ref={headline} className="font-serif text-balance" tabIndex={-1}>{round.title}</h2>{preview ? <span className="bb-mode">Preview · no progress or rewards</span> : !ranked && <span className="bb-mode">{level.pack === 'remix' ? 'Remix · no Study Desk rewards' : 'Practice · local mastery only'}</span>}</header>
-    {level.game === 'riddle' && <RiddlePuzzle key={state.index} round={level.rounds[state.index]} guesses={guesses} done={done || exhausted} act={act} />}
-    {level.game === 'pattern' && <PatternPuzzle key={state.index} round={level.rounds[state.index]} seed={seed + state.index} done={done} act={act} />}
+    <header className="bb-game-head"><span className="bb-kicker">{level.boss && <Crown size={16} aria-hidden="true" />} {level.boss ? level.game === 'riddle' ? 'Riddle gauntlet' : level.game === 'pattern' ? 'Speed audit' : 'Multi-wave milestone' : gameDetails[level.game].title} <span aria-hidden="true">·</span> {level.game === 'memory' ? 'Wave' : 'Round'} {state.index + 1} / {level.rounds.length}</span><h2 key={state.index} ref={headline} className="font-serif text-balance" tabIndex={-1}>{level.game === 'pattern' ? 'Find the pattern' : round.title}</h2>{preview ? <span className="bb-mode">Preview · no progress or rewards</span> : !ranked && <span className="bb-mode">{level.pack === 'remix' ? 'Remix · no Study Desk rewards' : 'Practice · local mastery only'}</span>}</header>
+    {level.game === 'riddle' && <RiddlePuzzle key={state.index} round={level.rounds[state.index]} guesses={guesses} done={done || exhausted} showSlots={showSlots} act={act} />}
+    {level.game === 'pattern' && <PatternPuzzle key={state.index} round={level.rounds[state.index]} seed={seed + state.index} done={done || exhausted} onSelect={() => setNotice('')} act={act} />}
     {level.game === 'memory' && <MemoryPuzzle key={state.index} wave={level.rounds[state.index]} state={state} blocked={boardHeld || done || exhausted} flip={index => act({ kind: 'flip', index })} />}
     <p className="bb-feedback" role="status">{notice || (exhausted ? 'This attempt has reached its limit. Restart to try again.' : '\u00a0')}</p>
     {exhausted && <button className="bb-primary" type="button" onClick={restart}>Restart this level <RotateCcw size={16} aria-hidden="true" /></button>}
@@ -106,7 +109,10 @@ export function Play({ level, attempt, preview, ranked, sound, toggleSound, map,
 }
 
 export function Results({ level, stats, reward, next, replay, map, retry, advance }: { level: Level; stats: Stats; reward: RewardState; next: Level | null; replay(): void; map(): void; retry(): void; advance(): void }) {
-  const notes = level.game === 'riddle' ? level.rounds.map(round => `${round.explanation} ${round.fact}`) : level.game === 'pattern' ? level.rounds.map(round => resolvePattern(round, 0).explanation) : level.rounds.map(wave => wave.note)
+  const notes = level.game === 'riddle' ? level.rounds.map(round => `${round.explanation} ${round.fact}`) : level.game === 'pattern' ? level.rounds.map(round => {
+    const { answer, explanation } = resolvePattern(round, 0)
+    return `Answer: ${answer}${round.kind === 'visual' ? '°' : ''}. ${explanation}`
+  }) : level.rounds.map(wave => wave.note)
   return <section className="bb-results">
     <div className="bb-result-hero"><span className="bb-kicker"><Check size={16} aria-hidden="true" /> {level.boss ? 'Milestone complete' : 'Puzzle complete'}</span><h2 tabIndex={-1} data-bb-heading className="font-serif text-balance">{level.title}</h2><Stars count={stats.stars} reveal /></div>
     <dl className="bb-stats"><div><dt>Time</dt><dd>{formatTime(stats.timeMs)}</dd></div><div><dt>{level.game === 'memory' ? 'Moves' : 'Hints'}</dt><dd>{level.game === 'memory' ? stats.moves : stats.hints}</dd></div><div><dt>Accuracy</dt><dd>{stats.accuracy}%</dd></div></dl>

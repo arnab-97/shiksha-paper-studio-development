@@ -2,57 +2,123 @@
 
 import { useFrame } from '@react-three/fiber'
 import { useRef } from 'react'
-import { Group, Vector3 } from 'three'
+import { BoxGeometry, Group, MathUtils, MeshStandardMaterial, SphereGeometry, Vector3 } from 'three'
+import { buddies, type BuddyId } from '@/app/student/pip-buddies'
 import { worldFrame } from '@/lib/playground/store'
-import type { PetId, Point } from '@/lib/playground/types'
+import type { Point } from '@/lib/playground/types'
+import { SceneLabel } from './SceneLabel'
 
-export function Orb({ position = [0, 0, 0], scale, color }: { position?: Point; scale: Point; color: string }) {
-  return <mesh position={position} scale={scale}><sphereGeometry args={[.5, 10, 7]} /><meshStandardMaterial color={color} roughness={.86} flatShading /></mesh>
+const sphere = new SphereGeometry(.5, 12, 8)
+const box = new BoxGeometry(1, 1, 1)
+const palette = new Map<string, MeshStandardMaterial>()
+function material(color: string) {
+  let surface = palette.get(color)
+  if (!surface) { surface = new MeshStandardMaterial({ color, roughness: .85 }); palette.set(color, surface) }
+  return surface
+}
+
+export function Orb({ position = [0, 0, 0], scale, color, shadow = false }: { position?: Point; scale: Point; color: string; shadow?: boolean }) {
+  return <mesh position={position} scale={scale} geometry={sphere} material={material(color)} castShadow={shadow} dispose={null} />
 }
 export function Block({ position, size, color, shadow = false }: { position: Point; size: Point; color: string; shadow?: boolean }) {
-  return <mesh position={position} castShadow={shadow} receiveShadow={shadow}><boxGeometry args={size} /><meshStandardMaterial color={color} roughness={.86} /></mesh>
+  return <mesh position={position} scale={size} geometry={box} material={material(color)} castShadow={shadow} receiveShadow={shadow} dispose={null} />
 }
-const color: Record<PetId, string> = { owl: '#a69bd6', parrot: '#68b99c', bluebird: '#78a9ed', dog: '#c99058', fox: '#e77a40', rabbit: '#c3d7bd', otter: '#a46f58', cat: '#6f6887' }
-const flying = new Set<PetId>(['owl', 'parrot', 'bluebird'])
-export function PetCompanion({ pet, id, local }: { pet: PetId; id: string; local: boolean }) {
-  const model = useRef<Group>(null), left = useRef<Group>(null), right = useRef<Group>(null), tail = useRef<Group>(null)
-  const feet = useRef<(Group | null)[]>([])
-  const target = useRef(new Vector3())
-  const fly = flying.has(pet)
-  useFrame(({ clock }, dt) => {
+
+const locomotion = { fox: 'ground', owl: 'fly', rabbit: 'ground', otter: 'ground', puppy: 'ground' } as const
+const ink = '#352939'
+const sides = [-1, 1] as const
+
+export function PetCompanion({ pet, nickname, id, local, calm, seasonal }: { pet: BuddyId; nickname: string; id: string; local: boolean; calm: boolean; seasonal: boolean }) {
+  const model = useRef<Group>(null), body = useRef<Group>(null), head = useRef<Group>(null), tail = useRef<Group>(null)
+  const wings = useRef<(Group | null)[]>([]), ears = useRef<(Group | null)[]>([]), feet = useRef<(Group | null)[]>([])
+  const target = useRef(new Vector3()), phase = useRef(0), motion = useRef(0)
+  const fly = locomotion[pet] === 'fly', rabbit = pet === 'rabbit', puppy = pet === 'puppy', fox = pet === 'fox', otter = pet === 'otter'
+  const { coat, soft, accent } = buddies[pet]
+  useFrame(({ clock }, delta) => {
     const player = local ? worldFrame.local : worldFrame.remotes.get(id)
-    if (!model.current || !player) return
-    const t = clock.elapsedTime, yaw = player.rotationY
-    const moving = player.animState === 'walk' || player.animState === 'run'
-    const swing = t * (player.animState === 'run' ? 19 : 13)
-    const back = player.animState === 'sit' ? .45 : fly ? .75 : 1.35
-    target.current.set(player.position[0] + Math.cos(yaw) * 1.05 - Math.sin(yaw) * back, fly ? (player.animState === 'sit' ? 1.25 : 1.86) + Math.sin(t * 3) * .16 + player.position[1] : (moving ? Math.abs(Math.sin(swing)) * (pet === 'rabbit' ? .24 : .11) : Math.max(0, Math.sin(t * 1.8) - .92) * .85), player.position[2] - Math.sin(yaw) * 1.05 - Math.cos(yaw) * back)
-    if (model.current.position.y < -5) model.current.position.copy(target.current)
-    else model.current.position.lerp(target.current, 1 - Math.exp(-8 * dt))
-    const angle = yaw - model.current.rotation.y
-    model.current.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * (1 - Math.exp(-8 * dt))
-    model.current.rotation.z = fly ? Math.sin(t * 3) * .1 : 0
-    if (left.current && right.current) { left.current.rotation.z = Math.sin(t * 11) * .65; right.current.rotation.z = -left.current.rotation.z }
-    if (tail.current) tail.current.rotation.y = Math.sin(t * (moving ? 10 : 4)) * .52
-    feet.current.forEach((foot, i) => { if (foot) foot.rotation.x = moving ? Math.sin(swing + (i % 2 ? Math.PI : 0)) * .55 : 0 })
+    const root = model.current, rig = body.current
+    if (!root || !rig || !player) return
+    const dt = Math.min(delta, .05), t = clock.elapsedTime, yaw = player.rotationY
+    const run = player.animState === 'run', seated = player.animState === 'sit'
+    const moving = run || player.animState === 'walk' || player.animState === 'jump'
+    const smooth = 1 - Math.exp(-9 * dt), ease = calm ? .44 : 1
+    motion.current = MathUtils.lerp(motion.current, Number(moving), smooth)
+    const amount = motion.current, rest = 1 - amount
+    phase.current += dt * (run ? 18 : 11)
+    const stride = phase.current, hop = (rabbit ? Math.max(0, Math.sin(stride)) : Math.abs(Math.sin(stride))) * amount
+    const circle = t * (calm ? .26 : .48) + yaw
+    const orbit = fly ? rest * (calm ? .5 : 1.35) : 0
+    const side = MathUtils.lerp(seated ? .98 : 1.13, fly ? 1.05 : .76, amount)
+    const back = MathUtils.lerp(seated ? .44 : .17, fly ? .88 : 1.45, amount)
+    const height = fly ? 1.82 + player.position[1] + Math.sin(t * (calm ? 1.3 : 2.8)) * .14 * ease : hop * (rabbit ? .31 : otter ? .13 : run ? .14 : .075) * (calm ? .72 : 1)
+    target.current.set(player.position[0] + Math.cos(yaw) * side - Math.sin(yaw) * back + Math.cos(circle) * orbit, height, player.position[2] - Math.sin(yaw) * side - Math.cos(yaw) * back + Math.sin(circle) * orbit)
+    if (root.position.y < -5 || root.position.distanceToSquared(target.current) > 64) root.position.copy(target.current)
+    else root.position.lerp(target.current, smooth)
+    if (!fly) root.position.y = height
+    const facing = fly && !moving ? -circle : yaw
+    const turn = Math.atan2(Math.sin(facing - root.rotation.y), Math.cos(facing - root.rotation.y))
+    root.rotation.y += turn * smooth
+    root.rotation.z = fly ? MathUtils.clamp(-turn * .34, -.27, .27) * ease : 0
+    const sitting = (fox || puppy || rabbit) ? rest : 0
+    rig.rotation.x = MathUtils.lerp(rig.rotation.x, (otter ? -.3 : -.15) * rest, smooth)
+    rig.position.y = sitting * -.035
+    rig.scale.set(1 + (rabbit ? (amount - hop) * .09 : 0), 1 + (rabbit ? hop * .22 - (amount - hop) * .15 : 0), 1)
+    if (head.current) head.current.rotation.y = !fly ? Math.sin(t * (otter ? 1.65 : 1.2)) * rest * (otter ? .52 : .2) * ease : 0
+    if (tail.current) tail.current.rotation.y = Math.sin(t * (moving ? 12 : 4)) * (puppy ? .78 : otter ? .51 : .43) * ease
+    for (let i = 0; i < 2; i++) {
+      const wing = wings.current[i], ear = ears.current[i]
+      if (wing) wing.rotation.z = sides[i] * (.14 + Math.sin(t * (calm ? 6 : moving ? 12 : 8)) * .67 * ease)
+      if (ear) ear.rotation.z = sides[i] * ((puppy ? -.24 : .12) + rest * Math.pow(Math.max(0, Math.sin(t * 2.6 + i)), 12) * .27 * ease)
+    }
+    feet.current.forEach((foot, i) => {
+      if (foot) foot.rotation.x = Math.sin(stride + (rabbit ? (i % 2) * Math.PI : (i % 3 ? Math.PI : 0))) * .69 * amount + (i % 2 === 0 ? -.66 * sitting : 0)
+    })
   })
-  const coat = color[pet]
+  const top = fly ? .66 : rabbit ? 1.08 : .86
   return <group ref={model} position={[0, -10, 0]}>
-    {fly ? <>
-      <Orb position={[0, .18, 0]} scale={[.42, .52, .41]} color={coat} />
-      <Orb position={[0, .45, .04]} scale={[.46, .39, .39]} color={coat} />
-      <Orb position={[0, .19, .16]} scale={[.32, .34, .16]} color="#f1dfbf" />
-      {[-1, 1].map(side => <group key={side} position={[side * .11, .45, .202]}><Orb scale={[.15, .16, .07]} color="#f1dfbf" /><Orb position={[0, 0, .036]} scale={[.062, .075, .039]} color="#293743" /></group>)}
-      <Orb position={[0, .392, .249]} scale={[.10, .085, .11]} color="#f2ad57" />
-      <group ref={left} position={[-.15, .23, 0]}><Orb position={[-.20, 0, -.07]} scale={[.49, .12, .25]} color={coat} /></group>
-      <group ref={right} position={[.15, .23, 0]}><Orb position={[.20, 0, -.07]} scale={[.49, .12, .25]} color={coat} /></group>
-    </> : <>
-      <Orb position={[0, .31, 0]} scale={[.40, .42, .65]} color={coat} />
-      <Orb position={[0, .45, .28]} scale={[.39, .37, .37]} color={coat} />
-      <Orb position={[0, .40, .43]} scale={[.24, .18, .21]} color="#f0dcc0" /><Orb position={[0, .43, .51]} scale={[.085, .055, .052]} color="#34313d" />
-      {[-1, 1].map(side => <group key={side}><Orb position={[side * .113, .49, .426]} scale={[.045, .06, .035]} color="#34313d" /><Orb position={[side * .15, pet === 'dog' ? .49 : .64, .22]} scale={[.135, pet === 'rabbit' ? .37 : .23, .13]} color={coat} /></group>)}
-      {[-1, 1].flatMap((x, i) => [-1, 1].map((z, j) => <group key={`${x}:${z}`} ref={node => { feet.current[i * 2 + j] = node }} position={[x * .126, .21, z * .19]}><Orb position={[0, -.105, .025]} scale={[.12, .22, .15]} color={coat} /></group>))}
-      <group ref={tail} position={[0, .36, -.24]} rotation-x={-.4}><Orb position={[0, .05, -.19]} scale={[pet === 'fox' ? .25 : .13, .16, .43]} color={coat} /></group>
-    </>}
+    <group ref={body} scale={1.16}>
+      {fly ? <>
+        <Orb position={[0, .23, 0]} scale={[.48, .56, .42]} color={coat} />
+        <Orb position={[0, .22, .14]} scale={[.35, .39, .19]} color={soft} />
+        <Orb position={[0, .49, .065]} scale={[.54, .40, .41]} color={coat} />
+        {sides.map((side, i) => <group key={side}>
+          <group position={[side * .123, .49, .23]}><Orb scale={[.23, .21, .10]} color={soft} /><Orb position={[0, 0, .047]} scale={[.145, .15, .067]} color="#e9af4e" /><Orb position={[0, 0, .082]} scale={[.079, .091, .036]} color={ink} /><Orb position={[-.017, .025, .098]} scale={[.03, .03, .019]} color="#fff3d8" /></group>
+          <Orb position={[side * .105, .008, .09]} scale={[.13, .095, .18]} color={accent} />
+          <group ref={node => { wings.current[i] = node }} position={[side * .19, .29, 0]}>
+            <Orb position={[side * .22, 0, -.025]} scale={[.56, .15, .33]} color={coat} />
+            {[0, 1, 2, 3].map(j => <group key={j} position={[side * (.2 + j * .093), 0, -.115 + j * .015]} rotation-y={side * (.39 - j * .12)}><Orb scale={[.135, .09, .31 - j * .017]} color={j % 2 ? '#735f9b' : '#9a87c8'} /></group>)}
+          </group>
+        </group>)}
+        <mesh position={[0, .414, .312]} rotation-z={Math.PI}><coneGeometry args={[.066, .112, 4]} /><meshStandardMaterial color={accent} /></mesh>
+        <Orb position={[0, .11, -.22]} scale={[.235, .105, .35]} color="#735f9b" />
+      </> : <>
+        <Orb position={[0, .32, -.06]} scale={[.48, .43, otter ? .74 : .65]} color={coat} shadow={local} />
+        <Orb position={[0, .30, .155]} scale={[.37, .33, .30]} color={soft} />
+        <group ref={head} position={[0, .51, .23]}>
+          <Orb scale={[.46, .43, .42]} color={coat} />
+          <Orb position={[0, -.087, .16]} scale={[.32, .19, .23]} color={puppy ? accent : soft} />
+          <Orb position={[0, -.045, .268]} scale={[.091, .061, .062]} color={rabbit ? accent : ink} />
+          {sides.map((side, i) => <group key={side}>
+            <Orb position={[side * .122, .027, .173]} scale={[.058, .075, .041]} color={ink} />
+            <Orb position={[side * .122 - .009, .041, .194]} scale={[.021, .025, .014]} color="#fff3d8" />
+            <group ref={node => { ears.current[i] = node }} position={[side * (puppy ? .194 : .148), .133, -.047]}>
+              {fox ? <><mesh position-y={.102}><coneGeometry args={[.102, .26, 5]} /><meshStandardMaterial color={coat} /></mesh><mesh position={[0, .194, 0]}><coneGeometry args={[.037, .085, 5]} /><meshStandardMaterial color={ink} /></mesh></> : <>
+                <Orb position={[side * (puppy ? .045 : 0), puppy ? -.07 : rabbit ? .16 : .015, 0]} scale={puppy ? [.14, .31, .17] : rabbit ? [.125, .39, .13] : [.16, .16, .13]} color={puppy ? accent : coat} />
+                {!puppy && <Orb position={[0, rabbit ? .174 : .02, .058]} scale={rabbit ? [.067, .28, .034] : [.086, .078, .032]} color={rabbit ? '#e3a4b2' : soft} />}
+              </>}
+            </group>
+          </group>)}
+        </group>
+        {sides.flatMap((x, i) => sides.map((z, j) => <group key={`${x}:${z}`} ref={node => { feet.current[i * 2 + j] = node }} position={[x * .146, .23, z * .19 - .035]}><Orb position={[0, -.10, .023]} scale={[.135, .23, .18]} color={coat} /><Orb position={[0, -.173, .056]} scale={[.136, .1, .17]} color={fox ? ink : soft} /></group>))}
+        <group ref={tail} position={[0, .35, -.33]} rotation-x={puppy ? .75 : fox ? .49 : .03}>
+          {rabbit ? <Orb position={[0, 0, -.053]} scale={[.225, .22, .22]} color={soft} /> : <>
+            <Orb position={[0, 0, otter ? -.24 : -.2]} scale={fox ? [.31, .29, .57] : otter ? [.19, .14, .61] : [.13, .15, .40]} color={coat} />
+            <Orb position={[0, .014, otter ? -.51 : fox ? -.413 : -.347]} scale={fox ? [.20, .20, .24] : [.085, .088, .21]} color={fox ? soft : coat} />
+          </>}
+        </group>
+      </>}
+      {seasonal && <group position={[.045, fly ? .697 : .712, .055]} rotation-z={-.21}><mesh position-y={.12}><coneGeometry args={[.11, .26, 12]} /><meshStandardMaterial color="#bc77ab" roughness={.82} /></mesh><Orb position={[0, .255, 0]} scale={[.074, .074, .074]} color="#ffd28c" /><Orb scale={[.235, .045, .235]} color="#ffd28c" /></group>}
+      <SceneLabel position={[0, top + (seasonal && !rabbit ? .16 : 0), 0]} text={nickname} kind="pet" />
+    </group>
   </group>
 }

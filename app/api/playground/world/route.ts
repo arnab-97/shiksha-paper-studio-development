@@ -69,11 +69,13 @@ async function handle(action: Action | null, writes: boolean) {
       maintain(world, now)
       if (!writes) return reply({ revision: entry.revision, snapshot: snapshot(world, roster, actor.id, now) })
       operation = 'load your playground profile'
-      const current = action?.kind === 'move' ? world.players.find(player => player.userId === actor.id) : null
+      const current = action?.kind === 'move' ? world.players.find(player => player.userId === actor.id && 'petType' in player) : null
       const source = current ?? (profile ??= await playgroundProfile(actor))
-      mutate(world, { userId: actor.id, displayName: actor.name, gender: source.gender, level: source.level, petId: source.petId }, roster, action, now, randomUUID)
+      mutate(world, { userId: actor.id, displayName: actor.name, gender: source.gender, level: source.level, petType: source.petType, petNickname: source.petNickname }, roster, action, now, randomUUID)
       operation = action?.kind === 'createGroup' ? 'save your group' : action?.kind === 'createMatch' ? 'host your game' : 'save the courtyard update'
-      const result = await admin.rpc('playground_commit_room', { ...args, p_revision: entry.revision, p_state: world })
+      // The deployed SQL mirrors petId into a legacy column that accepts dog, not puppy.
+      const players = world.players.map(player => player.userId === actor.id ? { ...player, petId: player.petType === 'puppy' ? 'dog' : player.petType } : player)
+      const result = await admin.rpc('playground_commit_room', { ...args, p_revision: entry.revision, p_state: { ...world, players } })
       if (result.error?.code === '23505' && action?.kind === 'createGroup' && result.error.message.includes('playground_groups_admin_id_key')) {
         return reply({ error: 'You already host a table. Open My group to manage or disband it.' }, 409)
       }

@@ -1,6 +1,8 @@
 'use client'
 
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CircleAlert, Compass, Gamepad2, Hand, LoaderCircle, MessageCircle, Navigation, Plus, Send, Users, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CircleAlert, Compass, Gamepad2, Hand, MessageCircle, Navigation, PawPrint, Plus, Send, Users, X } from 'lucide-react'
+import { buddies } from '@/app/student/pip-buddies'
+import { CampusMinimap } from './CampusMinimap'
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react'
 import type { PlaygroundConnection } from '@/lib/playground/provider'
 import { controls, usePlaygroundStore, worldFrame } from '@/lib/playground/store'
@@ -10,7 +12,7 @@ export type Panel = 'friends' | 'chat' | 'groups' | 'games' | null
 export type DoAction = (action: Action, success?: string) => Promise<boolean>
 const initialPosition = { x: 0, y: 0 }
 
-function Thumbstick({ interact }: { interact: () => void }) {
+function Thumbstick({ interact, jump }: { interact: () => void; jump: () => void }) {
   const pointer = useRef<number | null>(null), [point, setPoint] = useState(initialPosition)
   function translate(event: PointerEvent<HTMLDivElement>) {
     const rect = event.currentTarget.getBoundingClientRect()
@@ -20,6 +22,7 @@ function Thumbstick({ interact }: { interact: () => void }) {
   return <div className="pg-touch">
     <div className="pg-stick" aria-hidden="true" onPointerDown={e => { pointer.current = e.pointerId; e.currentTarget.setPointerCapture(e.pointerId); translate(e) }} onPointerMove={e => { if (pointer.current === e.pointerId) translate(e) }} onLostPointerCapture={() => { pointer.current = null; controls.x = controls.z = 0; setPoint(initialPosition) }}><i style={{ transform: `translate(${point.x * 25}px, ${point.y * 25}px)` }} /></div>
     <button className="pg-button" onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); controls.run = true }} onLostPointerCapture={() => { controls.run = false }} onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') controls.run = true }} onKeyUp={() => { controls.run = false }} onBlur={() => { controls.run = false }}>Run</button>
+    <button className="pg-button" onClick={jump}>Jump</button>
     <button className="pg-button pg-primary" onClick={interact}>Interact</button>
   </div>
 }
@@ -90,23 +93,35 @@ function Groups({ me, action }: { me: string; action: DoAction }) {
   </>
 }
 
-export function PlaygroundHUD({ profile, panel, setPanel, action, interact, join, fallback, connection, retry, demo }: { profile: Profile; panel: Panel; setPanel: (panel: Panel) => void; action: DoAction; interact: () => void; join: (code: string) => void; fallback: boolean; connection: PlaygroundConnection; retry: () => void; demo: boolean }) {
-  const count = usePlaygroundStore(s => s.nearby), prompt = usePlaygroundStore(s => s.prompt), online = usePlaygroundStore(s => s.world.players.length), group = usePlaygroundStore(s => s.world.groups.find(group => group.adminId === profile.userId)), contacts = usePlaygroundStore(s => s.world.contacts)
+export function PlaygroundHUD({ profile, panel, setPanel, action, interact, jump, join, fallback, connection, retry, demo }: { profile: Profile; panel: Panel; setPanel: (panel: Panel) => void; action: DoAction; interact: () => void; jump: () => void; join: (code: string) => void; fallback: boolean; connection: PlaygroundConnection; retry: () => void; demo: boolean }) {
+  const prompt = usePlaygroundStore(s => s.prompt)
+  const online = usePlaygroundStore(s => 1 + s.world.players.filter(player => player.userId !== profile.userId).length)
+  const group = usePlaygroundStore(s => s.world.groups.find(group => group.adminId === profile.userId)), contacts = usePlaygroundStore(s => s.world.contacts)
   const invites = usePlaygroundStore(s => s.world.matches.filter(match => match.invited === profile.userId && match.status === 'waiting').length)
+  const [chatReadAt, setChatReadAt] = useState(() => Date.now())
+  const unread = usePlaygroundStore(s => s.world.messages.filter(message => message.senderId !== profile.userId && message.sentAt > chatReadAt).length)
   const friendsAlerts = invites + contacts.filter(person => person.relationship === 'incoming').length
+  const friendsOnline = contacts.filter(person => person.relationship === 'friend' && person.online).length
+  const status = connection.state === 'connected' ? 'Connected' : connection.state === 'error' ? 'Reconnecting' : 'Connecting'
+  useEffect(() => { if (panel === 'chat') return () => setChatReadAt(Date.now()) }, [panel])
   const toggle = (next: Panel) => setPanel(next === panel ? null : next)
   return <>
-    <div className="pg-scene-top"><span className="pg-overlay-chip"><Compass size={15} /> THE COURTYARD</span>
-      {connection.state === 'error' ? <div className="pg-overlay-chip pg-connection-error"><CircleAlert size={15} aria-hidden="true" /><span>{connection.message}</span><button className="pg-button" type="button" onClick={retry}>Retry</button></div> :
-        <span className="pg-overlay-chip" title={connection.state === 'connected' && connection.transport === 'heartbeat' && !demo ? 'Using signed-in heartbeat while the live socket connects or is unavailable' : undefined} aria-live="polite">
-          {connection.state === 'connecting' ? <><LoaderCircle className="pg-connection-spinner" size={15} aria-hidden="true" /> Connecting…</> : <><i className="pg-live-dot" aria-hidden="true" /> {online} online</>}
-        </span>}
+    <div className="pg-scene-top">
+      <div className="pg-courtyard-chip pg-overlay-chip">
+        <span className="pg-scene-name"><Compass size={15} aria-hidden="true" /> The Courtyard</span>
+        <span className="pg-online" data-connected={connection.state === 'connected'} title={connection.state === 'connected' && connection.transport === 'heartbeat' && !demo ? 'Connected via signed-in heartbeat' : status} role="status">
+          <i className="pg-live-dot" aria-hidden="true" /><span className="sr-only">{status}. </span>{online} online
+        </span>
+        {profile.petType && profile.petNickname && <span className="pg-buddy-chip" title={`${buddies[profile.petType].animal} · Saved Study Desk buddy`}><PawPrint size={14} aria-hidden="true" /><span className="sr-only">Buddy: </span><span>{profile.petNickname}</span></span>}
+      </div>
+      <CampusMinimap friendCount={friendsOnline} />
+      {connection.state === 'error' && <div className="pg-overlay-chip pg-connection-error"><CircleAlert size={15} aria-hidden="true" /><span>{connection.message}</span><button className="pg-button" type="button" onClick={retry}>Retry</button></div>}
     </div>
     {prompt && <button className="pg-interact pg-overlay-chip" onClick={interact}><kbd>E</kbd> {prompt}</button>}
-    <Thumbstick interact={interact} />
+    <Thumbstick interact={interact} jump={jump} />
     {fallback && <div className="pg-fallback-move" aria-label="Movement"><button className="pg-icon" aria-label="North" onClick={() => window.dispatchEvent(new CustomEvent('pg-step', { detail: [0, -1] }))}><ArrowUp size={16} /></button><button className="pg-icon" aria-label="West" onClick={() => window.dispatchEvent(new CustomEvent('pg-step', { detail: [-1, 0] }))}><ArrowLeft size={16} /></button><button className="pg-icon" aria-label="South" onClick={() => window.dispatchEvent(new CustomEvent('pg-step', { detail: [0, 1] }))}><ArrowDown size={16} /></button><button className="pg-icon" aria-label="East" onClick={() => window.dispatchEvent(new CustomEvent('pg-step', { detail: [1, 0] }))}><ArrowRight size={16} /></button></div>}
     <div className="pg-dock" aria-label="Playground tools">
-      <button aria-pressed={panel === 'chat'} onClick={() => toggle('chat')}><MessageCircle size={17} /> Chat <small>{count}</small></button>
+      <button aria-pressed={panel === 'chat'} onClick={() => toggle('chat')}><MessageCircle size={17} aria-hidden="true" /> Chat {panel !== 'chat' && unread > 0 && <small aria-label={`${unread} unread messages`}>{unread}</small>}</button>
       <button aria-pressed={panel === 'friends'} onClick={() => toggle('friends')}><Users size={17} /> Friends {friendsAlerts > 0 && <small>{friendsAlerts}</small>}</button>
       <button aria-pressed={panel === 'groups'} onClick={() => toggle('groups')}><Hand size={17} /> {group ? 'My group' : 'Groups'} {!!group?.requests.length && <small>{group.requests.length}</small>}</button>
       <button aria-pressed={panel === 'games'} onClick={() => toggle('games')}><Gamepad2 size={17} /> Game Zone</button>

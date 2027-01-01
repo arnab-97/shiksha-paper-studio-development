@@ -14,6 +14,6 @@ export function setWorld(world: Snapshot, selfId?: string) {
   }
   for (const id of worldFrame.remotes.keys()) if (!present.has(id)) worldFrame.remotes.delete(id)
   const previous = usePlaygroundStore.getState().world
-  const signature = (people: Player[]) => JSON.stringify(people.map(({ userId, displayName, gender, level, petId }) => [userId, displayName, gender, level, petId]))
+  const signature = (people: Player[]) => JSON.stringify(people.map(({ userId, displayName, gender, level, petType, petNickname }) => [userId, displayName, gender, level, petType, petNickname]))
   usePlaygroundStore.setState({ world: { ...world, players: signature(previous.players) === signature(world.players) ? previous.players : world.players } })
 }

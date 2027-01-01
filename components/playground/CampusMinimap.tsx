@@ -1,0 +1,61 @@
+'use client'
+
+import { Users } from 'lucide-react'
+import { useEffect, useRef } from 'react'
+import { campusPaths, gameDoor, gazebo, plazaRadius, slots, trees } from '@/lib/playground/collision'
+import { usePlaygroundStore, worldFrame } from '@/lib/playground/store'
+
+export function CampusMinimap({ friendCount }: { friendCount: number }) {
+  const map = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const ctx = map.current?.getContext('2d')
+    if (!ctx) return
+    const base = document.createElement('canvas'); base.width = base.height = 232
+    const terrain = base.getContext('2d')
+    if (!terrain) return
+    terrain.setTransform(4, 0, 0, 4, 116, 116)
+    terrain.fillStyle = '#789965'; terrain.fillRect(-29, -29, 58, 58)
+    for (let i = -28; i < 29; i += 8) { terrain.fillStyle = '#9bb27c'; terrain.fillRect(i, -29, 4, 58) }
+    terrain.fillStyle = '#dfd1a7'
+    for (const { x, z, width, length } of campusPaths) terrain.fillRect(x - width / 2, z - length / 2, width, length)
+    terrain.beginPath(); terrain.arc(0, 0, plazaRadius, 0, Math.PI * 2); terrain.fill()
+    terrain.beginPath(); terrain.arc(0, 0, 2.8, 0, Math.PI * 2); terrain.fillStyle = '#47899a'; terrain.fill()
+    terrain.beginPath(); terrain.arc(0, 0, 1.34, 0, Math.PI * 2); terrain.fillStyle = '#9ed9da'; terrain.fill()
+    for (const [x, z] of trees) { terrain.beginPath(); terrain.arc(x, z, 1.58, 0, Math.PI * 2); terrain.fillStyle = '#4d754d'; terrain.fill() }
+    terrain.fillStyle = '#826248'; terrain.fillRect(gazebo[0] - 2.5, gazebo[1] - 2.5, 5, 5)
+    terrain.fillStyle = '#c19266'; terrain.fillRect(gazebo[0] - 1.7, gazebo[1] - 1.7, 3.4, 3.4)
+    terrain.fillStyle = '#5e557e'; terrain.fillRect(9.1, -17.5, 9.8, 9.8)
+    terrain.fillStyle = '#c9b0c5'; terrain.fillRect(10.4, -16.1, 7.2, 6.8)
+    terrain.fillStyle = '#fff0c8'; terrain.fillRect(gameDoor[0] - 1.2, gameDoor[2] - .72, 2.4, 1.44)
+    terrain.strokeStyle = '#4f7151'; terrain.lineWidth = .58; terrain.strokeRect(-27.6, -27.6, 55.2, 55.2)
+    function draw(context: CanvasRenderingContext2D) {
+      context.setTransform(1, 0, 0, 1, 0, 0)
+      context.drawImage(base, 0, 0)
+      context.setTransform(4, 0, 0, 4, 116, 116)
+      const { world, marker } = usePlaygroundStore.getState()
+      for (const group of world.groups) {
+        const slot = slots[group.slot]
+        if (!slot) continue
+        context.fillStyle = '#a86943'; context.fillRect(slot[0] - 1.25, slot[2] - 1.25, 2.5, 2.5)
+        context.strokeStyle = '#fff0c8'; context.lineWidth = .35; context.strokeRect(slot[0] - 1.25, slot[2] - 1.25, 2.5, 2.5)
+      }
+      for (const peer of worldFrame.remotes.values()) {
+        context.beginPath(); context.arc(peer.position[0], peer.position[2], marker === peer.userId ? 1.53 : .94, 0, Math.PI * 2)
+        context.strokeStyle = '#223735'; context.lineWidth = .5
+        context.fillStyle = marker === peer.userId ? '#f8d689' : '#f0e4ff'; context.fill(); context.stroke()
+      }
+      const local = worldFrame.local
+      if (!local) return
+      context.translate(local.position[0], local.position[2]); context.rotate(-local.rotationY)
+      context.beginPath(); context.moveTo(0, 1.95); context.lineTo(1.35, -1.35); context.lineTo(0, -.65); context.lineTo(-1.35, -1.35); context.closePath()
+      context.strokeStyle = '#243432'; context.lineWidth = .56; context.fillStyle = '#c9ffdf'; context.fill(); context.stroke()
+    }
+    draw(ctx)
+    const timer = window.setInterval(() => draw(ctx), 110)
+    return () => window.clearInterval(timer)
+  }, [])
+  return <div className="pg-minimap">
+    <canvas ref={map} width={232} height={232} role="img" aria-label="Courtyard map with your direction, classmates, group tables, fountain, gazebo and Game Zone" />
+    <span className="pg-overlay-chip pg-map-caption"><Users size={13} aria-hidden="true" /> <span>Friends online: {friendCount}</span></span>
+  </div>
+}

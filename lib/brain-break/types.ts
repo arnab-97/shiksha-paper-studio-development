@@ -3,6 +3,12 @@ export type Game = typeof games[number]
 export const chapters = ['Warm-Up', 'Rising Spark', 'Scholar’s Path', 'Brain Stretch', 'Grandmaster Summit', 'New Year 2027'] as const
 export type Pack = 'core' | 'ny2027' | 'remix'
 export type Tier = 0 | 1 | 2 | 3
+export type Challenge = 'easy' | 'moderate' | 'hard' | 'tricky'
+
+export function challengeAt(index: number, size: number): Challenge {
+  const position = index / size
+  return position < 0.1 ? 'easy' : position < 0.3 ? 'moderate' : position < 0.7 ? 'hard' : 'tricky'
+}
 export type Hints = readonly [string, string, string]
 export type Riddle = { title: string; prompt: string; answers: readonly string[]; hints: Hints; explanation: string; fact: string }
 export type SeriesRule =

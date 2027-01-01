@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowRight, Lightbulb, PencilLine, Undo2 } from 'lucide-react'
+import { ArrowRight, Lightbulb } from 'lucide-react'
 import { useState, type FormEvent, type KeyboardEvent } from 'react'
 import { resolvePattern } from '@/lib/brain-break/rules'
 import type { Action, Pattern, Riddle } from '@/lib/brain-break/types'
@@ -19,12 +19,12 @@ function GuessForm({ value, setValue, onGuess, label, disabled }: { value: strin
   return <form onSubmit={submit} className="bb-guess-form"><label><span>{label}</span><input autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={80} value={value} disabled={disabled} onChange={event => setValue(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.keyCode === 229)) event.preventDefault() }} /></label><button type="submit" disabled={!value.trim() || disabled} className="bb-primary">Check <ArrowRight size={16} aria-hidden="true" /></button></form>
 }
 
-export function RiddlePuzzle({ round, guesses, act, done }: { round: Riddle; guesses: Guess[]; act(action: Action): void; done: boolean }) {
+export function RiddlePuzzle({ round, guesses, act, done, showSlots }: { round: Riddle; guesses: Guess[]; act(action: Action): void; done: boolean; showSlots: boolean }) {
   const [value, setValue] = useState('')
   let typed = 0
   return <div className="bb-puzzle-body">
     <article className="bb-riddle"><span className="bb-kicker">Riddle clue</span><p className="font-serif text-balance">{round.prompt}</p></article>
-    <div className="bb-letter-slots" aria-hidden="true">{[...round.answers[0]].map((char, i) => /[a-z0-9]/i.test(char) ? <span key={i}>{value.replace(/[^a-z0-9]/gi, '')[typed++]?.toUpperCase() ?? ''}</span> : <i key={i}>{char.trim()}</i>)}</div>
+    {showSlots && <div className="bb-letter-slots" aria-hidden="true">{[...round.answers[0]].map((char, i) => /[a-z0-9]/i.test(char) ? <span key={i}>{value.replace(/[^a-z0-9]/gi, '')[typed++]?.toUpperCase() ?? ''}</span> : <i key={i}>{char.trim()}</i>)}</div>}
     <GuessForm value={value} setValue={setValue} label="Your answer" disabled={done} onGuess={answer => { act({ kind: 'guess', value: answer }); if (!done) setValue('') }} />
     {guesses.length > 0 && <ul className="bb-guesses" aria-label="Recent guesses">{guesses.slice(-5).map((guess, i) => <li key={i} data-tone={guess.tone}>{guess.value}{guess.tone === 'close' && ' · close'}</li>)}</ul>}
   </div>
@@ -38,30 +38,37 @@ export function Orientation({ shape, angle }: { shape: 'arrow' | 'diamond' | 'st
   </svg>
 }
 
-export function PatternPuzzle({ round, seed, act, done }: { round: Pattern; seed: number; act(action: Action): void; done: boolean }) {
+export function PatternPuzzle({ round, seed, act, done, onSelect }: { round: Pattern; seed: number; act(action: Action): void; done: boolean; onSelect(): void }) {
   const [value, setValue] = useState('')
-  const [scratch, setScratch] = useState(false)
-  const { tiles, blank, options, instruction, answer, explanation } = resolvePattern(round, seed)
+  const [selected, setSelected] = useState<string | null>(null)
+  const { tiles, blank, options, instruction } = resolvePattern(round, seed)
   const visual = round.kind === 'visual'
-  const showScratch = round.kind === 'series' && tiles.every(term => !Number.isNaN(Number(term)))
+  function choose(option: string) {
+    if (done) return
+    setSelected(option)
+    onSelect()
+  }
   function shortcuts(event: KeyboardEvent<HTMLDivElement>) {
-    if (done || event.altKey || event.ctrlKey || event.metaKey || event.target instanceof HTMLInputElement || event.nativeEvent.isComposing) return
+    if (done || event.altKey || event.ctrlKey || event.metaKey || event.target instanceof HTMLInputElement || event.nativeEvent.isComposing || event.keyCode === 229) return
     const index = Number(event.key) - 1
     if (!Number.isInteger(index) || !options[index]) return
     event.preventDefault()
-    act({ kind: 'guess', value: options[index] })
+    choose(options[index])
   }
   return <div className="bb-puzzle-body" onKeyDown={shortcuts}>
     <p className="bb-instruction">{instruction}</p>
-    <div className="bb-runway" data-matrix={visual && round.matrix || undefined} data-reveal={done || undefined} aria-label="Sequence">
+    <div className="bb-runway" data-matrix={visual && round.matrix || undefined} aria-label="Sequence">
       {tiles.map((tile, i) => <div className="bb-term-unit" key={i}>
-        <span className="bb-term" data-target={i === blank || undefined}>{i === blank && !done ? <span aria-label="Missing term">?</span> : visual ? <Orientation shape={round.shape} angle={Number(tile)} /> : tile}</span>
-        {showScratch && (scratch || done) && i < tiles.length - 1 && <span className="bb-gap" aria-label="Difference">{done || (i !== blank && i + 1 !== blank) ? `${Number(tiles[i + 1]) - Number(tile) >= 0 ? '+' : ''}${Number(tiles[i + 1]) - Number(tile)}` : '·'}</span>}
+        <span className="bb-term" data-target={i === blank || undefined}>{i === blank ? <span aria-label="Missing term">?</span> : visual ? <Orientation shape={round.shape} angle={Number(tile)} /> : tile}</span>
       </div>)}
-      {done && !visual && <svg className="bb-rule-arc" viewBox="0 0 300 28" preserveAspectRatio="none" aria-hidden="true"><path d="M10 24 Q33 0 58 24 T106 24 T154 24 T202 24 T250 24 T292 24" /></svg>}
     </div>
-    {showScratch && <button type="button" className="bb-scratch" aria-pressed={scratch} onClick={() => setScratch(!scratch)}><PencilLine size={16} aria-hidden="true" /> {scratch ? 'Hide difference scratchpad' : 'Open difference scratchpad'}</button>}
-    {options.length > 0 ? <div className="bb-options" aria-label="Answer choices">{options.map((option, i) => <button type="button" key={option} aria-disabled={done || undefined} data-correct={done && option === answer || undefined} aria-keyshortcuts={String(i + 1)} onClick={() => { if (!done) act({ kind: 'guess', value: option }) }}><kbd>{i + 1}</kbd>{visual ? <Orientation shape={round.shape} angle={Number(option)} /> : option}</button>)}</div> : <GuessForm value={value} setValue={setValue} label="Missing term" disabled={done} onGuess={answer => { act({ kind: 'guess', value: answer }); setValue('') }} />}
-    {done && <p className="bb-reveal"><Undo2 size={16} aria-hidden="true" /> {explanation}</p>}
+    {options.length > 0 ? <>
+      <div className="bb-options" role="group" aria-label="Answer choices">{options.map((option, i) => <button type="button" key={option} disabled={done} aria-pressed={selected === option} aria-keyshortcuts={String(i + 1)} onClick={() => choose(option)}><kbd aria-hidden="true">{i + 1}</kbd>{visual ? <Orientation shape={round.shape} angle={Number(option)} /> : option}</button>)}</div>
+      {!done && <button type="button" className="bb-primary bb-next" disabled={selected === null} onClick={() => {
+        if (selected === null) return
+        act({ kind: 'guess', value: selected })
+        setSelected(null)
+      }}>Check answer <ArrowRight size={16} aria-hidden="true" /></button>}
+    </> : <GuessForm value={value} setValue={setValue} label="Missing term" disabled={done} onGuess={answer => { act({ kind: 'guess', value: answer }); setValue('') }} />}
   </div>
 }

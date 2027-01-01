@@ -100,18 +100,22 @@ export function resolvePattern(pattern: Pattern, seed: number) {
     const length = pattern.matrix ? 9 : 5
     const tiles = Array.from({ length }, (_, i) => String(mod(pattern.start + (pattern.matrix ? (i % 3 + Math.floor(i / 3)) : i) * pattern.turn, 360)))
     const blank = length - 1
-    return { tiles, blank, answer: tiles[blank], options: shuffle([0, 90, 180, 270].map(String), seed), instruction: pattern.matrix ? 'Each move right or down turns the symbol by the same quarter-turn. Which tile completes the grid?' : 'The symbol turns the same number of quarter-turns each time. Which orientation comes next?', explanation: `Turn ${Math.abs(pattern.turn)}° ${pattern.turn < 0 ? 'anticlockwise' : 'clockwise'} each step${pattern.matrix ? ', across each row and down each column' : ''}.` }
+    return { tiles, blank, answer: tiles[blank], options: shuffle([0, 90, 180, 270].map(String), seed), instruction: pattern.matrix ? 'Which tile completes the grid?' : 'Which orientation comes next?', explanation: `Turn ${Math.abs(pattern.turn)}° ${pattern.turn < 0 ? 'anticlockwise' : 'clockwise'} each step${pattern.matrix ? ', across each row and down each column' : ''}.` }
   }
   const size = pattern.size ?? 6
   const { terms, explanation } = series(pattern.rule, size)
   const blank = pattern.blank ?? size - 1
   const answer = terms[blank]
   const n = Number(answer)
-  const choices = Number.isFinite(n) ? [answer, ...[-1, 2, 4].map(offset => String(n + offset))] : [answer, ...[1, 2, 4].map(offset => String.fromCharCode(65 + mod(answer.charCodeAt(0) - 65 + offset, 26)))]
-  const families = { step: 'a constant difference', multiply: 'a constant multiplier', squares: 'squares of evenly spaced numbers', cubes: 'cubes of evenly spaced numbers', triangle: 'triangular numbers', powers: 'successive powers of the same number', alternate: 'two repeating changes', interleave: 'two interleaved arithmetic sequences', growing: 'changes that grow or shrink evenly', addPrevious: 'the sum of the last two terms', clock: `a ${pattern.rule[3]}-position clock`, mixed: 'two repeating changes', signs: 'alternating signs with evenly changing magnitudes', digits: 'opposite changes in the two digits', digitSum: 'the sum of the digits of the previous term', letters: 'a fixed alphabet shift' }
-  return { tiles: terms, blank, answer, options: pattern.typed ? [] : shuffle(choices, seed), instruction: `${blank === size - 1 ? 'Find the next term' : 'Fill the missing term'}. Look for ${families[pattern.rule[0]]}.`, explanation }
+  const offsets = shuffle([-6, -4, -2, -1, 1, 2, 4, 6], seed ^ 0x512def).slice(0, 3)
+  const choices = Number.isFinite(n)
+    ? [answer, ...offsets.map(offset => String(n + offset))]
+    : [answer, ...offsets.map(offset => String.fromCharCode(65 + mod(answer.charCodeAt(0) - 65 + offset, 26)))]
+  const instruction = blank === size - 1 ? 'Find the next term.' : 'Fill in the missing term.'
+  const domain = pattern.rule[0] === 'clock' ? ` Use positions 1 to ${pattern.rule[3]}.` : ''
+  return { tiles: terms, blank, answer, options: pattern.typed ? [] : shuffle(choices, seed), instruction: instruction + domain, explanation }
 }
 
 export function deckFor(wave: MemoryWave, seed: number) {
-  return shuffle(wave.groups.flatMap((group, index) => group.map((label, face) => ({ id: `${index}:${face}`, group: index, label, motif: index % 10 }))), seed)
+  return shuffle(wave.groups.flatMap((group, index) => group.map((label, face) => ({ id: `${index}:${face}`, group: index, label }))), seed)
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { catalog, levelsById, remix } from './catalog.ts'
+import { catalog, levelChallenge, levelsById, remix } from './catalog.ts'
 import { fitsOdd, resolvePattern, riddleGuess, series, deckFor } from './rules.ts'
 import { applyAction, newRound, replay, settleMemory } from './engine.ts'
 import { browserProgress } from './progress-repository.ts'
@@ -41,6 +41,33 @@ for (const game of games) test(`${game}: 50 core levels, 10 seasonal levels, and
       assert.deepEqual(deckFor(wave, 1), deckFor(wave, 1))
     }
   }
+})
+
+test('Each game has the same hidden challenge mix in both packs', () => {
+  for (const game of games) {
+    for (const [pack, counts] of [['core', [5, 10, 20, 15]], ['ny2027', [1, 2, 4, 3]]] as const) {
+      const levels = catalog[game].filter(level => level.pack === pack)
+      assert.deepEqual(['easy', 'moderate', 'hard', 'tricky'].map(band => levels.filter(level => levelChallenge(level) === band).length), counts)
+    }
+  }
+})
+
+test('Later puzzles require more deduction without showing the sequence rule', () => {
+  const riddle = levelsById.get('riddle-40')!
+  assert.equal(riddle.game, 'riddle')
+  assert.equal(riddleGuess(riddle.rounds[0], '75 degrees'), 'correct')
+  assert.equal(riddleGuess(riddle.rounds[0], '90 degrees'), 'retry')
+  const scale = levelsById.get('riddle-42')!
+  assert.equal(scale.game, 'riddle')
+  assert.equal(riddleGuess(scale.rounds[0], 'two weighings'), 'correct')
+
+  const starter = levelsById.get('pattern-01')!, tricky = levelsById.get('pattern-36')!
+  assert.equal(starter.game, 'pattern')
+  assert.equal(tricky.game, 'pattern')
+  const first = resolvePattern(starter.rounds[0], 1)
+  assert.equal(first.instruction, 'Find the next term.')
+  assert.equal(first.options.length, 4)
+  assert.equal(resolvePattern(tricky.rounds[0], 1).options.length, 0)
 })
 
 test('7 of 10 with three attempted skips advances a chapter, but skipped levels are not clears', () => {
@@ -92,6 +119,16 @@ test('Device repository separates profiles and handles unavailable or corrupt st
 test('New Year pack opens and closes at the exact 2027 IST boundaries', () => {
   const dates = ['2026-12-31T18:29:59Z', '2026-12-31T18:30:00Z', '2027-01-31T18:29:59Z', '2027-01-31T18:30:00Z', '2028-01-02T00:00:00Z']
   assert.deepEqual(dates.map(date => newYear2027(Date.parse(date))), [false, true, true, false, false])
+})
+
+test('The correct numeric choice has no fixed rank among distractors', () => {
+  const level = levelsById.get('pattern-01')!
+  assert.equal(level.game, 'pattern')
+  const ranks = new Set(Array.from({ length: 128 }, (_, seed) => {
+    const { options, answer } = resolvePattern(level.rounds[0], seed)
+    return options.filter(option => Number(option) < Number(answer)).length
+  }))
+  assert.equal(ranks.size, 4)
 })
 
 test('Seeded sprints are reproducible and offer one valid choice per puzzle', () => {

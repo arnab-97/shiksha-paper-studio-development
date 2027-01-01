@@ -5,9 +5,14 @@ export const usePlaygroundStore = create(() => ({ world: emptySnapshot, nearby: 
 export const controls = { keys: new Set<string>(), x: 0, z: 0, run: false, jump: false, blocked: false, chatFocus: false }
 export const worldFrame: { local: Player | null; remotes: Map<string, Player>; send: ((player: Player) => void) | null } = { local: null, remotes: new Map(), send: null }
 
-export function setWorld(world: Snapshot) {
-  for (const player of world.players) worldFrame.remotes.set(player.userId, player)
-  for (const id of worldFrame.remotes.keys()) if (!world.players.some(player => player.userId === id)) worldFrame.remotes.delete(id)
+export function setWorld(world: Snapshot, selfId?: string) {
+  const present = new Set<string>()
+  for (const player of world.players) {
+    if (player.userId === selfId) continue
+    present.add(player.userId)
+    worldFrame.remotes.set(player.userId, player)
+  }
+  for (const id of worldFrame.remotes.keys()) if (!present.has(id)) worldFrame.remotes.delete(id)
   const previous = usePlaygroundStore.getState().world
   const signature = (people: Player[]) => JSON.stringify(people.map(({ userId, displayName, gender, level, petId }) => [userId, displayName, gender, level, petId]))
   usePlaygroundStore.setState({ world: { ...world, players: signature(previous.players) === signature(world.players) ? previous.players : world.players } })

@@ -223,6 +223,19 @@
 .pg-scene-top svg {
   color: var(--pg-brand);
 }
+.pg-connection-error {
+  pointer-events: auto;
+  max-width: min(68%, 30rem);
+  letter-spacing: normal;
+}
+.pg-connection-error svg,
+.pg-connection-error button {
+  flex-shrink: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pg-connection-spinner { animation: pg-connection-spin 1.2s linear infinite; }
+}
+@keyframes pg-connection-spin { to { transform: rotate(1turn); } }
 .pg-dock {
   position: absolute;
   z-index: 7;
@@ -790,6 +803,13 @@
 }
 .pg-game-popup :is(p, h3) {
   margin: 0;
+}
+.pg-game-notice {
+  padding: 8px 10px;
+  border: 1px solid var(--pg-line);
+  border-radius: 8px;
+  color: var(--pg-ink);
+  background: var(--pg-bg);
 }
 .pg-game-choices,
 .pg-answers {

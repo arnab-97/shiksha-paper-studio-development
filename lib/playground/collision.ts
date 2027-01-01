@@ -14,13 +14,21 @@ export function clearAt(x: number, z: number, groups: CampusGroup[]) {
   return !groups.some(group => { const p = slots[group.slot]; return p && Math.hypot(x - p[0], z - p[2]) < 1.33 })
 }
 
-export function nearestSlot(position: Point, groups: CampusGroup[]) {
+export function nearestSlot(position: Point, groups: CampusGroup[], seats: number) {
   const occupied = new Set(groups.map(group => group.slot))
   return slots.map((point, slot) => ({ slot, distance: Math.hypot(position[0] - point[0], position[2] - point[2]) }))
-    .filter(({ slot }) => !occupied.has(slot)).sort((a, b) => a.distance - b.distance)[0]?.slot
+    .filter(({ slot }) => {
+      if (occupied.has(slot)) return false
+      const [x, , z] = slots[slot]
+      if (!clearAt(x, z, groups)) return false
+      return Array.from({ length: seats }, (_, i) => {
+        const [cx, , cz] = chairPose({ slot, seats }, i).position
+        return [-.35, .35].every(dx => [-.35, .35].every(dz => clearAt(cx + dx, cz + dz, groups)))
+      }).every(Boolean)
+    }).sort((a, b) => a.distance - b.distance)[0]?.slot
 }
 
-export function chairPose(group: CampusGroup, seat: number) {
+export function chairPose(group: Pick<CampusGroup, 'slot' | 'seats'>, seat: number) {
   const center = slots[group.slot]
   const angle = seat * 2 * Math.PI / group.seats
   return { position: [center[0] + Math.sin(angle) * 1.8, 0.36, center[2] + Math.cos(angle) * 1.8] as Point, rotationY: angle + Math.PI }

@@ -7,12 +7,13 @@ import { genders, petIds, type Profile } from './types'
 
 export const gateSchema = z.object({ active: z.boolean(), allowed: z.boolean(), sprintComplete: z.boolean(), checkedAt: z.string(), exams: z.array(z.object({ id: z.uuid(), title: z.string(), endsAt: z.string().nullable() })) })
 export const playgroundConfigured = () => Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY))
-export const demoPermitted = () => !playgroundConfigured() || process.env.NODE_ENV === 'development' || process.env.VERCEL_ENV === 'preview'
+export const demoPermitted = () => process.env.NODE_ENV === 'development' || process.env.VERCEL_ENV === 'preview'
 
 export const checkPlaygroundAccess = cache(async (userId: string) => {
   const { data, error } = await createAdminClient().rpc('playground_access', { p_user_id: userId })
   const result = gateSchema.safeParse(data)
-  if (error || !result.success) throw new Error('Playground eligibility unavailable.')
+  if (error) throw error
+  if (!result.success) throw new Error('The playground eligibility function returned an invalid response.')
   return result.data
 })
 
@@ -21,7 +22,7 @@ export async function playgroundStudent() {
   if (!session) return null
   const admin = createAdminClient()
   const { data, error } = await admin.from('students').select('id,owner_id,class_level,full_name').eq('id', session.studentId).eq('is_active', true).maybeSingle()
-  if (error) throw new Error('Student account unavailable.')
+  if (error) throw error
   return data ? { id: String(data.id), ownerId: String(data.owner_id), classLevel: Number(data.class_level), name: String(data.full_name) } : null
 }
 

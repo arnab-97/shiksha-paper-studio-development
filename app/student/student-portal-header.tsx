@@ -48,11 +48,11 @@ function PortalGroupLinks({ group, current, playgroundOpen }: { group: PortalGro
   </div>
 }
 
-export async function StudentPortalHeader({ studentName, current, avatarUpdatedAt, equippedFrame: initialFrame, equippedTheme: initialTheme }: { studentName: string; current: PortalSection; avatarUpdatedAt?: string | null; equippedFrame?: string | null; equippedTheme?: string | null }) {
+export async function StudentPortalHeader({ studentName, current, avatarUpdatedAt, equippedFrame: initialFrame, equippedTheme: initialTheme, courtyardAllowed }: { studentName: string; current: PortalSection; avatarUpdatedAt?: string | null; equippedFrame?: string | null; equippedTheme?: string | null; courtyardAllowed?: boolean }) {
   let equippedFrame = initialFrame ?? 'frame-slate'
   let equippedTheme = validStudyTheme(initialTheme)
   const session = await getStudentSession()
-  const playgroundGate = session ? checkPlaygroundAccess(session.studentId).catch(() => null) : Promise.resolve(null)
+  const playgroundGate = courtyardAllowed === undefined && session ? checkPlaygroundAccess(session.studentId).catch(error => { console.error('[playground/access]', error); return null }) : Promise.resolve(null)
   if (!initialFrame || !initialTheme) {
     if (session) {
       const { data } = await createAdminClient().from('student_progress').select('equipped_frame, equipped_theme').eq('student_id', session.studentId).maybeSingle()
@@ -60,7 +60,7 @@ export async function StudentPortalHeader({ studentName, current, avatarUpdatedA
       if (!initialTheme) equippedTheme = validStudyTheme(data?.equipped_theme)
     }
   }
-  const playgroundOpen = (await playgroundGate)?.allowed ?? false
+  const playgroundOpen = courtyardAllowed ?? (await playgroundGate)?.allowed ?? false
   const [study, ...tools] = PORTAL_GROUPS
   const currentTool = tools.flatMap<PortalGroup['links'][number]>(group => [...group.links]).find(link => link.id === current)
   return (

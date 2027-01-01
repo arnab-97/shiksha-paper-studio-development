@@ -19,13 +19,16 @@ export type Action =
   | { kind: 'move'; position: Point; rotationY: number; animState: Motion }
   | { kind: 'chat'; text: string; groupId: string | null }
   | { kind: 'createGroup'; name: string; topic: string; seats: number }
-  | { kind: 'requestGroup' | 'disbandGroup' | 'leaveGroup' | 'seat' | 'stand'; groupId: string }
+  | { kind: 'requestGroup'; groupId: string; fromDrawer?: boolean }
+  | { kind: 'disbandGroup' | 'leaveGroup' | 'seat' | 'stand'; groupId: string }
   | { kind: 'approveGroup' | 'declineGroup' | 'kick'; groupId: string; target: string }
   | { kind: 'friendRequest' | 'friendAccept' | 'friendDecline' | 'mute' | 'report'; target: string }
   | { kind: 'createMatch'; game: GameKind; target: string | null }
   | { kind: 'joinMatch'; code: string }
+  | { kind: 'inviteMatch'; matchId: string; target: string }
   | { kind: 'playMatch'; matchId: string; value: number }
   | { kind: 'rematch' | 'leaveMatch'; matchId: string }
+export const roomCodePattern = /^(?:[A-Z0-9]{6}|[A-F0-9]{8})$/
 export const emptySnapshot: Snapshot = { players: [], groups: [], contacts: [], messages: [], matches: [] }
 export const spawn: Point = [0, 0, 14]
 export const playerFromProfile = (profile: Profile): Player => ({ ...profile, position: [...spawn], rotationY: Math.PI, animState: 'idle', seatedGroupId: null, updatedAt: Date.now() })

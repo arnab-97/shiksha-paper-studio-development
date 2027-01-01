@@ -19,7 +19,7 @@ export function PlaygroundLocked({ gate, demo, retry }: { gate: Gate | null; dem
     <div className="pg-lock-body">
       <span className="pg-lock-icon"><LockKeyhole size={24} /></span>
       <p className="pg-eyebrow">COURTYARD ACCESS</p>
-      <h2 id="pg-lock-title">Playground Locked</h2>
+      <h2 id="pg-lock-title">{gate ? 'Playground Locked' : 'Could not check courtyard access'}</h2>
       <p>{gate ? 'Finish your study commitments, then meet your friends in the courtyard.' : 'We couldn’t verify your access right now. Try again in a moment.'}</p>
       {gate && <div className="pg-gates">
         <div className="pg-gate"><span data-pass={!gate.exams.length}>{gate.exams.length ? <CircleAlert /> : <Check />}</span><div><strong>Live pending exams</strong><small>{gate.exams.length ? `${gate.exams.length} to complete` : 'No live pending exams'}</small></div><CalendarClock size={17} /></div>

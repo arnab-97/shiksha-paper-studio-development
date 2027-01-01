@@ -18,7 +18,7 @@ $$;
 create or replace function public.can_enter_playground(p_user_id uuid) returns boolean
 language sql stable security invoker set search_path = '' as $$ select coalesce((public.playground_access(p_user_id)->>'allowed')::boolean,false) $$;
 
-create table public.playground_rooms (
+create table if not exists public.playground_rooms (
   owner_id uuid not null,
   class_level integer not null,
   revision bigint not null default 0,
@@ -27,7 +27,7 @@ create table public.playground_rooms (
   primary key (owner_id,class_level)
 );
 
-create table public.playground_profiles (
+create table if not exists public.playground_profiles (
   student_id uuid primary key references public.students(id) on delete cascade,
   display_name text not null,
   gender text not null check (gender in ('male','female','neutral')),
@@ -36,7 +36,7 @@ create table public.playground_profiles (
   updated_at timestamptz not null default now()
 );
 
-create table public.playground_groups (
+create table if not exists public.playground_groups (
   id uuid primary key,
   owner_id uuid not null,
   class_level integer not null,
@@ -49,45 +49,45 @@ create table public.playground_groups (
   foreign key(owner_id,class_level) references public.playground_rooms(owner_id,class_level) on delete cascade
 );
 
-create table public.group_members (
+create table if not exists public.group_members (
   group_id uuid not null references public.playground_groups(id) on delete cascade,
   student_id uuid not null references public.students(id) on delete cascade,
   seat integer check (seat between 0 and 5),
   primary key(group_id,student_id),
   unique(group_id,seat), unique(student_id)
 );
-create table public.group_join_requests (
+create table if not exists public.group_join_requests (
   group_id uuid not null references public.playground_groups(id) on delete cascade,
   student_id uuid not null references public.students(id) on delete cascade,
   primary key(group_id,student_id)
 );
 
-create table public.friend_requests (
+create table if not exists public.friend_requests (
   sender_id uuid not null references public.students(id) on delete cascade,
   recipient_id uuid not null references public.students(id) on delete cascade,
   primary key(sender_id,recipient_id), check(sender_id <> recipient_id)
 );
-create table public.friendships (
+create table if not exists public.friendships (
   student_id uuid not null references public.students(id) on delete cascade,
   friend_id uuid not null references public.students(id) on delete cascade,
   primary key(student_id,friend_id), check(student_id < friend_id)
 );
 
-create table public.proximity_messages (
+create table if not exists public.proximity_messages (
   id uuid primary key,
   sender_id uuid not null references public.students(id) on delete cascade,
   body text not null check(char_length(body) between 1 and 200),
   sent_at timestamptz not null,
   recipients uuid[] not null
 );
-create table public.group_messages (
+create table if not exists public.group_messages (
   id uuid primary key,
   group_id uuid not null references public.playground_groups(id) on delete cascade,
   sender_id uuid not null references public.students(id) on delete cascade,
   body text not null check(char_length(body) between 1 and 200),
   sent_at timestamptz not null
 );
-create table public.game_matches (
+create table if not exists public.game_matches (
   id uuid primary key,
   owner_id uuid not null,
   class_level integer not null,
@@ -99,6 +99,19 @@ create table public.game_matches (
   unique(owner_id,class_level,room_code),
   foreign key(owner_id,class_level) references public.playground_rooms(owner_id,class_level) on delete cascade
 );
+
+alter table public.playground_groups
+  add column if not exists pos_x integer generated always as ((array[-11,-19,11,19,-13,-20,-13,5])[slot+1]) stored,
+  add column if not exists pos_z integer generated always as ((array[7,7,8,10,-9,-8,-17,-17])[slot+1]) stored,
+  add column if not exists max_seats integer generated always as (seats) stored;
+alter table public.game_matches drop constraint if exists game_matches_room_code_check;
+alter table public.game_matches add constraint game_matches_room_code_check check (room_code ~ '^([A-Z0-9]{6}|[A-F0-9]{8})$');
+alter table public.game_matches
+  add column if not exists status text generated always as (snapshot->>'status') stored,
+  add column if not exists turn_user_id uuid generated always as (
+    case when game_kind = 'arena' and snapshot->>'status' = 'active'
+      then case when (snapshot->>'turns')::integer % 2 = 0 then host_id else guest_id end end
+  ) stored;
 
 -- Student identity is a server-only signed portal cookie, not a Supabase user.
 -- No browser role can read any raw room, chat, report, membership or match data.
@@ -190,33 +203,41 @@ begin
 end;
 $$;
 
-create role playground_listener nologin noinherit;
+do $$ begin
+  if not exists (select 1 from pg_catalog.pg_roles where rolname = 'playground_listener') then
+    create role playground_listener nologin noinherit;
+  end if;
+end $$;
+grant playground_listener to authenticator;
 grant usage on schema public, realtime to playground_listener;
 grant select on realtime.messages to playground_listener;
 
-create function public.playground_realtime_allowed(p_topic text) returns boolean
+-- Broadcast only an invalidation. Never add raw room, game, or chat state to the Realtime publication.
+create or replace function public.playground_realtime_allowed(p_topic text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists(select 1 from public.playground_rooms r join public.students s on s.owner_id=r.owner_id and s.class_level=r.class_level
     where p_topic='playground:' || r.channel_id::text and s.id=auth.uid() and s.is_active and public.can_enter_playground(s.id));
 $$;
 revoke all on function public.playground_realtime_allowed(text) from public,anon,authenticated;
 grant execute on function public.playground_realtime_allowed(text) to playground_listener;
+drop policy if exists playground_receive_revisions on realtime.messages;
 create policy playground_receive_revisions on realtime.messages for select to playground_listener
   using (extension='broadcast' and public.playground_realtime_allowed(realtime.topic()));
 
-create function public.playground_broadcast_revision() returns trigger
-language plpgsql security invoker set search_path = '' as $$
+create or replace function public.playground_broadcast_revision() returns trigger
+language plpgsql security definer set search_path = '' as $$
 begin
   begin
     perform realtime.send(jsonb_build_object('revision',new.revision),'changed','playground:' || new.channel_id::text,true);
   exception when others then
-    raise warning 'Playground Realtime notification failed';
+    raise warning 'Playground Realtime notification failed [%]: %', sqlstate, sqlerrm;
   end;
   return new;
 end;
 $$;
 revoke all on function public.playground_broadcast_revision() from public,anon,authenticated;
 grant execute on function public.playground_broadcast_revision() to service_role;
+drop trigger if exists playground_room_changed on public.playground_rooms;
 create trigger playground_room_changed after update of revision on public.playground_rooms
 for each row execute function public.playground_broadcast_revision();
 

@@ -10,11 +10,11 @@ const Lantern = createLucideIcon('Lantern', [
   ['path', { d: 'M10.5 16c0-1.1 1.5-2.5 1.5-2.5s1.5 1.4 1.5 2.5a1.5 1.5 0 0 1-3 0Z', key: 'flame' }],
 ])
 const Ring = createLucideIcon('Ring', [
-  ['circle', { cx: 12, cy: 12, r: 9, key: 'outer' }],
-  ['circle', { cx: 12, cy: 12, r: 5, key: 'inner' }],
+  ['circle', { cx: '12', cy: '12', r: '9', key: 'outer' }],
+  ['circle', { cx: '12', cy: '12', r: '5', key: 'inner' }],
 ])
-const Oval = createLucideIcon('Oval', [['ellipse', { cx: 12, cy: 12, rx: 6, ry: 9, key: 'outline' }]])
-const Ellipse = createLucideIcon('Ellipse', [['ellipse', { cx: 12, cy: 12, rx: 9, ry: 6, key: 'outline' }]])
+const Oval = createLucideIcon('Oval', [['ellipse', { cx: '12', cy: '12', rx: '6', ry: '9', key: 'outline' }]])
+const Ellipse = createLucideIcon('Ellipse', [['ellipse', { cx: '12', cy: '12', rx: '9', ry: '6', key: 'outline' }]])
 
 const icons = new Map<string, LucideIcon>([
   ['clock', Clock3], ['lantern', Lantern], ['star', Star], ['rocket', Rocket], ['compass', Compass],

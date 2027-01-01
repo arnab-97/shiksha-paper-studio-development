@@ -45,7 +45,8 @@
     "v0-cms": "^0.2.0",
     "web-push": "3.6.7",
     "workflow": "^5.11.0",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.3",

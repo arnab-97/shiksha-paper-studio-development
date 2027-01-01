@@ -5,9 +5,10 @@ import { Component, useEffect, useRef, type ReactNode } from 'react'
 import { ACESFilmicToneMapping, MathUtils, Vector3 } from 'three'
 import { isNewYearSeason } from '@/app/student/new-year-season'
 import { useCampusMotion } from './useCampusMotion'
-import { clearAt, gameDoor, slots, surfaceHeight } from '@/lib/playground/collision'
+import { SeatHighlights } from './SeatHighlights'
+import { clearAt, surfaceHeight } from '@/lib/playground/collision'
 import { controls, usePlaygroundStore, worldFrame } from '@/lib/playground/store'
-import { distance, MAX_PROXIMITY_RADIUS, type Profile } from '@/lib/playground/types'
+import { type Profile } from '@/lib/playground/types'
 import type { LightingMode } from './PlaygroundClient'
 import { Campus } from './Campus'
 import { GroupTable } from './GroupTable'
@@ -19,10 +20,10 @@ export class SceneBoundary extends Component<{ children: ReactNode; fallback: Re
   render() { return this.state.failed ? this.props.fallback : this.props.children }
 }
 
-function Drive({ id, calm }: { id: string; calm: boolean }) {
+function Drive({ calm }: { calm: boolean }) {
   const gl = useThree(s => s.gl)
   const ring = useRef<import('three').Mesh>(null)
-  const camera = useRef({ angle: 0, pitch: .32, zoom: 10.9, initialized: false, ySpeed: 0, lastSend: 0, aim: new Vector3(0, 2.16, 10.8), aimTarget: new Vector3(), dest: new Vector3(), drag: false })
+  const camera = useRef({ angle: 0, pitch: .32, zoom: 10.9, initialized: false, ySpeed: 0, aim: new Vector3(0, 2.16, 10.8), aimTarget: new Vector3(), dest: new Vector3(), drag: false })
   useEffect(() => {
     const el = gl.domElement, state = camera.current
     const down = (e: PointerEvent) => { if (e.button !== 0) return; state.drag = true; el.setPointerCapture(e.pointerId) }
@@ -32,20 +33,6 @@ function Drive({ id, calm }: { id: string; calm: boolean }) {
     el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); el.addEventListener('lostpointercapture', up); el.addEventListener('wheel', wheel, { passive: false })
     return () => { el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); el.removeEventListener('lostpointercapture', up); el.removeEventListener('wheel', wheel) }
   }, [gl])
-  useEffect(() => {
-    const interval = window.setInterval(() => {
-      const position = worldFrame.local?.position
-      if (!position) return
-      const store = usePlaygroundStore.getState()
-      const peers = [...worldFrame.remotes.values()]
-      const nearby = peers.filter(person => distance(position, person.position) <= MAX_PROXIMITY_RADIUS).length
-      const table = store.world.groups.find(group => distance(position, slots[group.slot]) < 5)
-      const peer = peers.find(person => distance(position, person.position) < 3)
-      const prompt = distance(position, gameDoor) < 3 ? 'Enter Game Zone' : table ? table.members.some(member => member.id === id) ? `Sit at ${table.name}` : `Request to join ${table.name}` : peer ? `Wave to ${peer.displayName.split(' ')[0]}` : ''
-      if (nearby !== store.nearby || prompt !== store.prompt) usePlaygroundStore.setState({ nearby, prompt })
-    }, 140)
-    return () => window.clearInterval(interval)
-  }, [id])
   useFrame(({ camera: view, clock }, delta) => {
     const local = worldFrame.local, state = camera.current
     if (!local) return
@@ -54,9 +41,10 @@ function Drive({ id, calm }: { id: string; calm: boolean }) {
     const x = controls.x + Number(controls.keys.has('d') || controls.keys.has('arrowright')) - Number(controls.keys.has('a') || controls.keys.has('arrowleft'))
     const z = controls.z + Number(controls.keys.has('s') || controls.keys.has('arrowdown')) - Number(controls.keys.has('w') || controls.keys.has('arrowup'))
     const magnitude = Math.hypot(x, z), running = controls.run || controls.keys.has('shift')
-    if (local.seatedGroupId) { state.ySpeed = 0; local.animState = 'sit' }
+    if (local.seatId || local.seatedGroupId) { state.ySpeed = 0; local.animState = 'sit' }
     else {
       if (!controls.blocked && !controls.chatFocus && magnitude > .1) {
+        local.emote=null
         const dx = (x * Math.cos(state.angle) + z * Math.sin(state.angle)) / Math.max(1, magnitude), dz = (z * Math.cos(state.angle) - x * Math.sin(state.angle)) / Math.max(1, magnitude)
         const speed = (running ? 6.7 : 4.1) * dt
         if (clearAt(p[0] + dx * speed, p[2], groups)) p[0] += dx * speed
@@ -70,7 +58,7 @@ function Drive({ id, calm }: { id: string; calm: boolean }) {
     const horizontal = Math.cos(state.pitch) * state.zoom
     const bob = !calm && !controls.blocked && !controls.chatFocus && magnitude > .1 ? Math.sin(t * (running ? 13 : 8)) * (running ? .09 : .055) : 0
     const elevation = surfaceHeight(p[0], p[2])
-    state.dest.set(p[0] + Math.sin(state.angle) * horizontal, 1.45 + elevation + p[1] * (calm ? .18 : .72) + Math.sin(state.pitch) * state.zoom + bob, p[2] + Math.cos(state.angle) * horizontal)
+    state.dest.set(p[0] + Math.sin(state.angle) * horizontal + .72 * Math.cos(state.angle), 1.45 + elevation + p[1] * (calm ? .18 : .72) + Math.sin(state.pitch) * state.zoom + bob, p[2] + Math.cos(state.angle) * horizontal - .72 * Math.sin(state.angle))
     state.aim.lerp(state.aimTarget.set(p[0] - Math.sin(state.angle) * 3.45, 3.4 + elevation + p[1] * (calm ? .12 : .4), p[2] - Math.cos(state.angle) * 3.45), 1 - Math.exp(-9 * dt))
     if (!state.initialized) {
       view.position.copy(state.dest)
@@ -83,7 +71,7 @@ function Drive({ id, calm }: { id: string; calm: boolean }) {
     }
     view.position.lerp(state.dest, 1 - Math.exp(-7 * dt)); view.lookAt(state.aim); view.updateMatrixWorld()
     if (ring.current) { ring.current.position.set(p[0], .093, p[2]); ring.current.visible = controls.chatFocus }
-    if (t - state.lastSend >= 1 / 14) { state.lastSend = t - (t - state.lastSend) % (1 / 14); worldFrame.send?.(local) }
+    worldFrame.send?.(local)
   })
   return <mesh ref={ring} rotation-x={-Math.PI / 2} visible={false}><ringGeometry args={[7.93, 8, 64]} /><meshBasicMaterial color="#b2f5d5" transparent opacity={.64} depthWrite={false} /></mesh>
 }
@@ -112,7 +100,7 @@ function Crowd({ calm, seasonal }: { calm: boolean; seasonal: boolean }) {
 function Contents({ profile, calm, seasonal, lighting, crowd }: { lighting: LightingMode; crowd: boolean; profile: Profile; calm: boolean; seasonal: boolean }) {
   const players = usePlaygroundStore(s => s.world.players), groups = usePlaygroundStore(s => s.world.groups)
   return <>
-    <Drive id={profile.userId} calm={calm} /><Campus calm={calm} lighting={lighting} />
+    <Drive calm={calm} /><SeatHighlights groups={groups} /><Campus calm={calm} lighting={lighting} />
     {process.env.NODE_ENV === 'development' && crowd && <Crowd calm={calm} seasonal={seasonal} />}
     {groups.map(group => <GroupTable key={group.id} group={group} />)}
     <StudentAvatar profile={profile} local calm={calm} seasonal={seasonal} />

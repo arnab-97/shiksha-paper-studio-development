@@ -1,6 +1,7 @@
 'use client'
 
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CircleAlert, Compass, Gamepad2, Hand, MessageCircle, Navigation, Sun, Plus, Send, Users, X } from 'lucide-react'
+import { StyleDrawer, type StyleControls } from './StyleDrawer'
+import { Shirt, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CircleAlert, Compass, Gamepad2, Hand, MessageCircle, Navigation, Sun, Plus, Send, Users, X } from 'lucide-react'
 import { buddies } from '@/app/student/pip-buddies'
 import { CampusMinimap } from './CampusMinimap'
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react'
@@ -10,7 +11,7 @@ import { distance, maskMessage, type Action, type CampusGroup, type Profile } fr
 
 import type { LightingMode } from './PlaygroundClient'
 
-export type Panel = 'friends' | 'chat' | 'groups' | 'games' | null
+export type Panel = 'style' | 'friends' | 'chat' | 'groups' | 'games' | null
 export type DoAction = (action: Action, success?: string) => Promise<boolean>
 const initialPosition = { x: 0, y: 0 }
 
@@ -95,7 +96,7 @@ function Groups({ me, action }: { me: string; action: DoAction }) {
   </>
 }
 
-export function PlaygroundHUD({ lighting, setLighting, profile, panel, setPanel, action, interact, jump, join, fallback, connection, retry, demo }: { lighting: LightingMode; setLighting: (value: LightingMode) => void; profile: Profile; panel: Panel; setPanel: (panel: Panel) => void; action: DoAction; interact: () => void; jump: () => void; join: (code: string) => void; fallback: boolean; connection: PlaygroundConnection; retry: () => void; demo: boolean }) {
+export function PlaygroundHUD({ stylePrefs, changeStyle, emote, lighting, setLighting, profile, panel, setPanel, action, interact, jump, join, fallback, connection, retry, demo }: StyleControls & { lighting: LightingMode; setLighting: (value: LightingMode) => void; profile: Profile; panel: Panel; setPanel: (panel: Panel) => void; action: DoAction; interact: () => void; jump: () => void; join: (code: string) => void; fallback: boolean; connection: PlaygroundConnection; retry: () => void; demo: boolean }) {
   const prompt = usePlaygroundStore(s => s.prompt)
   const online = usePlaygroundStore(s => 1 + s.world.players.filter(player => player.userId !== profile.userId).length)
   const group = usePlaygroundStore(s => s.world.groups.find(group => group.adminId === profile.userId)), contacts = usePlaygroundStore(s => s.world.contacts)
@@ -112,9 +113,9 @@ export function PlaygroundHUD({ lighting, setLighting, profile, panel, setPanel,
       <div className="pg-courtyard-chip pg-overlay-chip">
         <span className="pg-scene-name"><Compass size={15} aria-hidden="true" /> The Courtyard</span>
         <span className="pg-online" data-connected={connection.state === 'connected'} title={connection.state === 'connected' && connection.transport === 'heartbeat' && !demo ? 'Connected via signed-in heartbeat' : status} role="status">
-          <i className="pg-live-dot" aria-hidden="true" /><span className="sr-only">{status}. </span>{online} online
+          <i className="pg-live-dot" aria-hidden="true" /><span className="sr-only">{status}. </span>{online} <span className="pg-full-copy">online</span>
         </span>
-        <span className="pg-online"><Users size={13} /> Friends online: {friendsOnline}</span>
+        <span className="pg-online"><Users size={13} /> <span className="pg-full-copy">Friends:</span> {friendsOnline}</span>
         {profile.petType && profile.petNickname && <span className="pg-buddy-chip" title={`${buddies[profile.petType].animal} · Saved Study Desk buddy`}><span aria-hidden="true">{{ fox: '🦊', owl: '🦉', rabbit: '🐇', otter: '🦦', puppy: '🐶' }[profile.petType]}</span><span className="sr-only">Buddy: </span><span>{profile.petNickname}</span></span>}
         <label className="pg-time"><Sun size={14} /><select aria-label="Time of day" value={lighting} onChange={e => { setLighting(e.target.value as LightingMode); e.target.blur() }}>
           {['Auto IST','Morning','Sunset','Twilight'].map(time => <option key={time}>{time}</option>)}
@@ -123,7 +124,7 @@ export function PlaygroundHUD({ lighting, setLighting, profile, panel, setPanel,
       <CampusMinimap />
       {connection.state === 'error' && <div className="pg-overlay-chip pg-connection-error"><CircleAlert size={15} aria-hidden="true" /><span>{connection.message}</span><button className="pg-button" type="button" onClick={retry}>Retry</button></div>}
     </div>
-    {prompt && <button className="pg-interact pg-overlay-chip" onClick={interact}><kbd>E</kbd> {prompt}</button>}
+    {prompt && <button disabled={prompt.startsWith('All seats occupied')} className="pg-interact pg-overlay-chip" onClick={e=>{e.currentTarget.blur();interact()}}><kbd>E</kbd> {prompt}</button>}
     <Thumbstick interact={interact} jump={jump} />
     {fallback && <div className="pg-fallback-move" aria-label="Movement"><button className="pg-icon" aria-label="North" onClick={() => window.dispatchEvent(new CustomEvent('pg-step', { detail: [0, -1] }))}><ArrowUp size={16} /></button><button className="pg-icon" aria-label="West" onClick={() => window.dispatchEvent(new CustomEvent('pg-step', { detail: [-1, 0] }))}><ArrowLeft size={16} /></button><button className="pg-icon" aria-label="South" onClick={() => window.dispatchEvent(new CustomEvent('pg-step', { detail: [0, 1] }))}><ArrowDown size={16} /></button><button className="pg-icon" aria-label="East" onClick={() => window.dispatchEvent(new CustomEvent('pg-step', { detail: [1, 0] }))}><ArrowRight size={16} /></button></div>}
     <div className="pg-dock" aria-label="Playground tools">
@@ -131,7 +132,8 @@ export function PlaygroundHUD({ lighting, setLighting, profile, panel, setPanel,
       <button aria-pressed={panel === 'friends'} onClick={() => toggle('friends')}><Users size={17} /> Friends {friendsAlerts > 0 && <small>{friendsAlerts}</small>}</button>
       <button aria-pressed={panel === 'groups'} onClick={() => toggle('groups')}><Hand size={17} /> {group ? 'My group' : 'Groups'} {!!group?.requests.length && <small>{group.requests.length}</small>}</button>
       <button aria-pressed={panel === 'games'} onClick={() => toggle('games')}><Gamepad2 size={17} /> Game Zone</button>
+      <button className="pg-style-button" aria-label="Style & Emotes" title="Style & Emotes" aria-pressed={panel==='style'} onClick={()=>toggle('style')}><Shirt size={17}/></button>
     </div>
-    {panel && panel !== 'games' && <aside className="pg-drawer" aria-label={`${panel} tools`}><header><h2>{panel === 'chat' ? 'Courtyard chat' : panel === 'friends' ? 'Friends' : 'Groups'}</h2><button className="pg-icon" aria-label={`Close ${panel}`} onClick={() => setPanel(null)}><X size={18} /></button></header><div className="pg-drawer-body">{panel === 'chat' ? <Chat profile={profile} action={action} /> : panel === 'friends' ? <Friends action={action} openGame={join} /> : <Groups me={profile.userId} action={action} />}</div></aside>}
+    {panel && panel !== 'games' && <aside className="pg-drawer" aria-label={`${panel} tools`}><header><h2>{panel === 'chat' ? 'Courtyard chat' : panel === 'friends' ? 'Friends' : panel==='style' ? 'Style & Emotes' : 'Groups'}</h2><button className="pg-icon" aria-label={`Close ${panel}`} onClick={() => setPanel(null)}><X size={18} /></button></header><div className="pg-drawer-body">{panel === 'chat' ? <Chat profile={profile} action={action} /> : panel === 'friends' ? <Friends action={action} openGame={join} /> : panel==='style' ? <StyleDrawer gender={profile.gender} stylePrefs={stylePrefs} changeStyle={changeStyle} emote={value=>{emote(value);setPanel(null)}}/> : <Groups me={profile.userId} action={action} />}</div></aside>}
   </>
 }

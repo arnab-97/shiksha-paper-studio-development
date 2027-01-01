@@ -19,10 +19,10 @@ function material(color: string) {
 }
 
 export function Orb({ position = [0, 0, 0], scale, color, shadow = false }: { position?: Point; scale: Point; color: string; shadow?: boolean }) {
-  return <mesh position={position} scale={scale} geometry={sphere} material={material(color)} castShadow={shadow} dispose={null} />
+  return <mesh frustumCulled={false} position={position} scale={scale} geometry={sphere} material={material(color)} castShadow={shadow} dispose={null} />
 }
 export function Block({ position, size, color, shadow = false }: { position: Point; size: Point; color: string; shadow?: boolean }) {
-  return <mesh position={position} scale={size} geometry={box} material={material(color)} castShadow={shadow} receiveShadow={shadow} dispose={null} />
+  return <mesh frustumCulled={false} position={position} scale={size} geometry={box} material={material(color)} castShadow={shadow} receiveShadow={shadow} dispose={null} />
 }
 
 const locomotion = { fox: 'ground', owl: 'fly', rabbit: 'ground', otter: 'ground', puppy: 'ground' } as const
@@ -76,49 +76,49 @@ export function PetCompanion({ pet, nickname, id, local, calm, seasonal }: { pet
     })
   })
   const top = fly ? .66 : rabbit ? 1.08 : .86
-  return <group ref={model} position={[0, -10, 0]}>
-    <group scale={1.25}><group ref={body}>
+  return <group frustumCulled={false} ref={model} position={[0, -10, 0]}>
+    <group frustumCulled={false} scale={1.25}><group frustumCulled={false} ref={body}>
       {fly ? <>
         <Orb position={[0, .23, 0]} scale={[.48, .56, .42]} color={coat} />
         <Orb position={[0, .22, .14]} scale={[.35, .39, .19]} color={soft} />
         <Orb position={[0, .49, .065]} scale={[.54, .40, .41]} color={coat} />
-        {sides.map((side, i) => <group key={side}>
-          <group position={[side * .123, .49, .23]}><Orb scale={[.23, .21, .10]} color={soft} /><Orb position={[0, 0, .047]} scale={[.145, .15, .067]} color="#e9af4e" /><Orb position={[0, 0, .082]} scale={[.079, .091, .036]} color={ink} /><Orb position={[-.017, .025, .098]} scale={[.03, .03, .019]} color="#fff3d8" /></group>
+        {sides.map((side, i) => <group frustumCulled={false} key={side}>
+          <group frustumCulled={false} position={[side * .123, .49, .23]}><Orb scale={[.23, .21, .10]} color={soft} /><Orb position={[0, 0, .047]} scale={[.145, .15, .067]} color="#e9af4e" /><Orb position={[0, 0, .082]} scale={[.079, .091, .036]} color={ink} /><Orb position={[-.017, .025, .098]} scale={[.03, .03, .019]} color="#fff3d8" /></group>
           <Orb position={[side * .105, .008, .09]} scale={[.13, .095, .18]} color={accent} />
-          <group ref={node => { wings.current[i] = node }} position={[side * .19, .29, 0]}>
+          <group frustumCulled={false} ref={node => { wings.current[i] = node }} position={[side * .19, .29, 0]}>
             <Orb position={[side * .22, 0, -.025]} scale={[.56, .15, .33]} color={coat} />
-            {[0, 1, 2, 3].map(j => <group key={j} position={[side * (.2 + j * .093), 0, -.115 + j * .015]} rotation-y={side * (.39 - j * .12)}><Orb scale={[.135, .09, .31 - j * .017]} color={j % 2 ? '#735f9b' : '#9a87c8'} /></group>)}
+            {[0, 1, 2, 3].map(j => <group frustumCulled={false} key={j} position={[side * (.2 + j * .093), 0, -.115 + j * .015]} rotation-y={side * (.39 - j * .12)}><Orb scale={[.135, .09, .31 - j * .017]} color={j % 2 ? '#735f9b' : '#9a87c8'} /></group>)}
           </group>
         </group>)}
-        <mesh position={[0, .414, .312]} rotation-z={Math.PI}><coneGeometry args={[.066, .112, 4]} /><meshStandardMaterial color={accent} /></mesh>
+        <mesh frustumCulled={false} position={[0, .414, .312]} rotation-z={Math.PI}><coneGeometry args={[.066, .112, 4]} /><meshStandardMaterial color={accent} /></mesh>
         <Orb position={[0, .11, -.22]} scale={[.235, .105, .35]} color="#735f9b" />
       </> : <>
         <Orb position={[0, .32, -.06]} scale={[.48, .43, otter ? .74 : .65]} color={coat} shadow={local} />
         <Orb position={[0, .30, .155]} scale={[.37, .33, .30]} color={soft} />
-        <group ref={head} position={[0, .51, .23]}>
+        <group frustumCulled={false} ref={head} position={[0, .51, .23]}>
           <Orb scale={[.46, .43, .42]} color={coat} />
           <Orb position={[0, -.087, .16]} scale={[.32, .19, .23]} color={puppy ? accent : soft} />
           <Orb position={[0, -.045, .268]} scale={[.091, .061, .062]} color={rabbit ? accent : ink} />
-          {sides.map((side, i) => <group key={side}>
+          {sides.map((side, i) => <group frustumCulled={false} key={side}>
             <Orb position={[side * .122, .027, .173]} scale={[.058, .075, .041]} color={ink} />
             <Orb position={[side * .122 - .009, .041, .194]} scale={[.021, .025, .014]} color="#fff3d8" />
-            <group ref={node => { ears.current[i] = node }} position={[side * (puppy ? .194 : .148), .133, -.047]}>
-              {fox ? <><mesh position-y={.102}><coneGeometry args={[.102, .26, 5]} /><meshStandardMaterial color={coat} /></mesh><mesh position={[0, .194, 0]}><coneGeometry args={[.037, .085, 5]} /><meshStandardMaterial color={ink} /></mesh></> : <>
+            <group frustumCulled={false} ref={node => { ears.current[i] = node }} position={[side * (puppy ? .194 : .148), .133, -.047]}>
+              {fox ? <><mesh frustumCulled={false} position-y={.102}><coneGeometry args={[.102, .26, 5]} /><meshStandardMaterial color={coat} /></mesh><mesh frustumCulled={false} position={[0, .194, 0]}><coneGeometry args={[.037, .085, 5]} /><meshStandardMaterial color={ink} /></mesh></> : <>
                 <Orb position={[side * (puppy ? .045 : 0), puppy ? -.07 : rabbit ? .16 : .015, 0]} scale={puppy ? [.14, .31, .17] : rabbit ? [.125, .39, .13] : [.16, .16, .13]} color={puppy ? accent : coat} />
                 {!puppy && <Orb position={[0, rabbit ? .174 : .02, .058]} scale={rabbit ? [.067, .28, .034] : [.086, .078, .032]} color={rabbit ? '#e3a4b2' : soft} />}
               </>}
             </group>
           </group>)}
         </group>
-        {sides.flatMap((x, i) => sides.map((z, j) => <group key={`${x}:${z}`} ref={node => { feet.current[i * 2 + j] = node }} position={[x * .146, .23, z * .19 - .035]}><Orb position={[0, -.10, .023]} scale={[.135, .23, .18]} color={coat} /><Orb position={[0, -.173, .056]} scale={[.136, .1, .17]} color={fox ? ink : soft} /></group>))}
-        <group ref={tail} position={[0, .35, -.33]} rotation-x={puppy ? .75 : fox ? .49 : .03}>
+        {sides.flatMap((x, i) => sides.map((z, j) => <group frustumCulled={false} key={`${x}:${z}`} ref={node => { feet.current[i * 2 + j] = node }} position={[x * .146, .23, z * .19 - .035]}><Orb position={[0, -.10, .023]} scale={[.135, .23, .18]} color={coat} /><Orb position={[0, -.173, .056]} scale={[.136, .1, .17]} color={fox ? ink : soft} /></group>))}
+        <group frustumCulled={false} ref={tail} position={[0, .35, -.33]} rotation-x={puppy ? .75 : fox ? .49 : .03}>
           {rabbit ? <Orb position={[0, 0, -.053]} scale={[.225, .22, .22]} color={soft} /> : <>
             <Orb position={[0, 0, otter ? -.24 : -.2]} scale={fox ? [.31, .29, .57] : otter ? [.19, .14, .61] : [.13, .15, .40]} color={coat} />
             <Orb position={[0, .014, otter ? -.51 : fox ? -.413 : -.347]} scale={fox ? [.20, .20, .24] : [.085, .088, .21]} color={fox ? soft : coat} />
           </>}
         </group>
       </>}
-      {seasonal && <group position={[.045, fly ? .697 : .712, .055]} rotation-z={-.21}><mesh position-y={.12}><coneGeometry args={[.11, .26, 12]} /><meshStandardMaterial color="#bc77ab" roughness={.82} /></mesh><Orb position={[0, .255, 0]} scale={[.074, .074, .074]} color="#ffd28c" /><Orb scale={[.235, .045, .235]} color="#ffd28c" /></group>}
+      {seasonal && <group frustumCulled={false} position={[.045, fly ? .697 : .712, .055]} rotation-z={-.21}><mesh frustumCulled={false} position-y={.12}><coneGeometry args={[.11, .26, 12]} /><meshStandardMaterial color="#bc77ab" roughness={.82} /></mesh><Orb position={[0, .255, 0]} scale={[.074, .074, .074]} color="#ffd28c" /><Orb scale={[.235, .045, .235]} color="#ffd28c" /></group>}
     </group></group>
     <SceneLabel position={[0, 1.25 * (top + (seasonal && !rabbit ? .26 : .12)), 0]} text={nickname} kind="pet" localPet={local} />
   </group>

@@ -151,12 +151,12 @@ export function clearAt(x: number, z: number, groups: CampusGroup[]) {
   })
 }
 
-export function nearestSlot(position: Point, groups: CampusGroup[], seats: number) {
+export function nearestSlot(position: Point, groups: CampusGroup[], seats: number, slotLimit = slots.length) {
   const occupied = new Set(groups.map((group) => group.slot))
   return slots
     .map((point, slot) => ({ slot, distance: Math.hypot(position[0] - point[0], position[2] - point[2]) }))
     .filter(({ slot }) => {
-      if (occupied.has(slot)) return false
+      if (slot >= slotLimit || occupied.has(slot)) return false
       const [x, , z] = slots[slot]
       if (!clearAt(x, z, groups)) return false
       return Array.from({ length: seats }, (_, i) => {

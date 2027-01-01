@@ -1,4 +1,4 @@
-import { chairPose, clearAt, gameDoor, nearestSlot, slots } from './collision'
+import { chairPose, clearAt, nearestSlot, slots } from './collision'
 import { finishQuiz, playMatch, startMatch } from './games'
 import { CHAT_INTERVAL_MS, MAX_PROXIMITY_RADIUS, distance, maskMessage, playerFromProfile, spawn, type Action, type CampusGroup, type ChatMessage, type Match, type Player, type Profile, type Snapshot } from './types'
 
@@ -64,8 +64,9 @@ export function mutate(world: World, profile: Profile, roster: Pick<Profile, 'us
       return
     }
     case 'createGroup': {
+      if (world.groups.some(item => item.adminId === me)) throw new WorldError('You already host a table. Open My group to manage or disband it.')
       if (world.groups.some(item => item.members.some(member => member.id === me))) throw new WorldError('Leave your current group first.')
-      const slot = nearestSlot(player.position, world.groups)
+      const slot = nearestSlot(player.position, world.groups, action.seats)
       if (slot === undefined) throw new WorldError('There are no open courtyard tables.')
       const created = { id: uid(), adminId: me, name: maskMessage(action.name), topic: maskMessage(action.topic), seats: action.seats, slot, members: [{ id: me, name: profile.displayName, seat: null }], requests: [], requested: false }
       world.groups.push(created)
@@ -73,7 +74,8 @@ export function mutate(world: World, profile: Profile, roster: Pick<Profile, 'us
       return
     }
     case 'requestGroup': {
-      if (!group || distance(player.position, slots[group.slot]) > 5) throw new WorldError('Walk within 5 m of the table.')
+      if (!group) throw new WorldError('This table is no longer available.')
+      if (!action.fromDrawer && distance(player.position, slots[group.slot]) > 5) throw new WorldError('Walk within 5 m of the table.')
       if (group.members.length >= group.seats) throw new WorldError('This table is full.')
       if (world.groups.some(item => item.members.some(member => member.id === me))) throw new WorldError('Leave your current group first.')
       if (!group.requests.some(person => person.id === me)) group.requests.push({ id: me, name: profile.displayName })
@@ -83,7 +85,9 @@ export function mutate(world: World, profile: Profile, roster: Pick<Profile, 'us
       if (!group || group.adminId !== me || !target || !group.requests.some(person => person.id === target.userId)) throw new WorldError('This join request is not available.')
       if (action.kind === 'approveGroup') {
         if (group.members.length >= group.seats || world.groups.some(item => item.members.some(member => member.id === target.userId))) throw new WorldError('This student cannot join the table now.')
-        group.members.push({ id: target.userId, name: target.displayName, seat: null })
+        const chair = Array.from({ length: group.seats }, (_, i) => i).find(i => !group.members.some(member => member.seat === i))
+        if (chair === undefined) throw new WorldError('There are no open chairs at this table.')
+        group.members.push({ id: target.userId, name: target.displayName, seat: chair })
         if (peer && distance(peer.position, slots[group.slot]) <= 6) seat(group, peer)
       }
       group.requests = group.requests.filter(person => person.id !== target.userId)
@@ -133,11 +137,24 @@ export function mutate(world: World, profile: Profile, roster: Pick<Profile, 'us
       world.reports.push({ from: me, to: target.userId, at: now }); return
     }
     case 'createMatch': {
-      if (distance(player.position, gameDoor) > 4) throw new WorldError('Enter through the Game Zone door to host a match.')
       if (action.target && (!peer || !target || !isFriend(world, me, target.userId))) throw new WorldError('Invite a friend who is in the playground.')
       if (world.matches.some(match => match.status !== 'done' && (match.host === me || match.guest === me))) throw new WorldError('Finish or leave your current match first.')
-      const id = uid(), code = uid().replace(/-/g, '').slice(0, 8).toUpperCase()
-      world.matches.push({ id, kind: action.game, host: me, guest: null, invited: target?.userId ?? null, code, board: Array(9).fill(0), turns: 0, status: 'waiting', winner: null, scores: [0, 0], progress: [0, 0], deadline: now + 180_000, streak: 0 }); return
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const id = uid()
+        const code = Number.parseInt(id.replaceAll('-', '').slice(0, 12), 16).toString(36).padStart(6, '0').slice(-6).toUpperCase()
+        if (world.matches.some(match => match.code === code)) continue
+        world.matches = world.matches.filter(match => match.host !== me && match.guest !== me)
+        world.matches.push({ id, kind: action.game, host: me, guest: null, invited: target?.userId ?? null, code, board: Array(9).fill(0), turns: 0, status: 'waiting', winner: null, scores: [0, 0], progress: [0, 0], deadline: now + 180_000, streak: 0 })
+        return
+      }
+      throw new WorldError('Could not find an unused room code. Try hosting again.')
+    }
+    case 'inviteMatch': {
+      const match = world.matches.find(item => item.id === action.matchId && item.host === me && item.status === 'waiting')
+      if (!match) throw new WorldError('Only the host of a waiting room can send an invitation.')
+      if (!peer || !target || !isFriend(world, me, target.userId)) throw new WorldError('Invite a friend who is in the playground.')
+      match.invited = target.userId
+      return
     }
     case 'joinMatch': {
       const index = world.matches.findIndex(match => match.code === action.code && match.status === 'waiting' && match.deadline > now && match.host !== me && (!match.invited || match.invited === me))

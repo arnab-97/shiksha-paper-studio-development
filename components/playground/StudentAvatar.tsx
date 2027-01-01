@@ -61,7 +61,7 @@ export function StudentAvatar({ profile, local = false }: { profile: Profile; lo
           <Block position={[0, -.27, 0]} size={[.23, .58, .24]} color="#36445a" /><Block position={[0, -.62, .055]} size={[.26, .19, .34]} color="#f2e6ce" />
         </group>
       </group>)}
-      <SceneLabel key={bubble?.id ?? 'label'} position={[0, 2.25, 0]} text={local ? 'You' : profile.displayName.split(' ')[0]} detail={String(profile.level)} kind={local ? 'local' : friend ? 'friend' : 'player'} marked={marked} bubble={bubble && Date.now() - bubble.sentAt < 5000 ? bubble.body : undefined} />
+      <SceneLabel key={bubble?.id ?? 'label'} position={[0, 2.25, 0]} text={local ? `${profile.displayName.split(' ')[0]} (You)` : profile.displayName} detail={String(profile.level)} kind={local ? 'local' : friend ? 'friend' : 'player'} marked={marked} bubble={bubble && Date.now() - bubble.sentAt < 5000 ? bubble.body : undefined} />
     </group>
     {profile.petId && <PetCompanion pet={profile.petId} id={profile.userId} local={local} />}
   </>

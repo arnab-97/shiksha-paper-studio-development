@@ -2,10 +2,10 @@
 
 import dynamic from 'next/dynamic'
 import { Compass, Gamepad2, Keyboard, LockKeyhole, SlidersHorizontal, Sparkles } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { clearAt, gameDoor, slots } from '@/lib/playground/collision'
-import { demoProfile, LocalDemoPlaygroundProvider, SupabasePlaygroundProvider } from '@/lib/playground/provider'
+import { demoProfile, LocalDemoPlaygroundProvider, SupabasePlaygroundProvider, type PlaygroundConnection } from '@/lib/playground/provider'
 import { controls, setWorld, usePlaygroundStore, worldFrame } from '@/lib/playground/store'
 import { distance, emptySnapshot, genders, playerFromProfile, type Action, type Gate, type PetId, type Profile } from '@/lib/playground/types'
 import { PlaygroundLocked } from './PlaygroundLocked'
@@ -31,34 +31,47 @@ function Fallback({ onEnable }: { onEnable: () => void }) {
 
 function Session({ profile, demo, locked }: { profile: Profile; demo: boolean; locked: (gate?: Gate) => void }) {
   const [panel, setPanel] = useState<Panel>(null), [message, notice] = useState(''), [invitedCode, setInvitedCode] = useState(''), [fallback, setFallback] = useState(false)
-  const [connected, setConnected] = useState(false)
+  const [connection, setConnection] = useState<PlaygroundConnection>(() => demo ? { state: 'connected', transport: 'heartbeat' } : { state: 'connecting' })
+  const [attempt, retryConnection] = useState(0)
   const myRequests = usePlaygroundStore(s => s.world.groups.find(group => group.adminId === profile.userId)?.requests.length ?? 0)
-  const provider = useMemo(() => demo ? new LocalDemoPlaygroundProvider(profile) : new SupabasePlaygroundProvider(), [demo, profile])
-  const enableFallback = useCallback(() => setFallback(true), [])
+  const invitation = usePlaygroundStore(s => s.world.matches.find(match => match.invited === profile.userId && match.status === 'waiting'))
+  const provider = useMemo(() => demo ? new LocalDemoPlaygroundProvider(profile) : new SupabasePlaygroundProvider(), [demo, profile, attempt])
+  const fallbackRef = useRef(false)
+  const enableFallback = useCallback(() => { fallbackRef.current = true; setFallback(true) }, [])
+  const connected = connection.state === 'connected'
   useEffect(() => {
     worldFrame.local = playerFromProfile(profile)
     worldFrame.send = player => provider.move(player)
+    let firstSnapshot = true
     const disconnect = provider.connect(world => {
       if (!worldFrame.local) return
       const mine = world.players.find(player => player.userId === profile.userId)
-      if (mine && (mine.seatedGroupId !== worldFrame.local.seatedGroupId || mine.seatedGroupId)) worldFrame.local = { ...mine, position: [...mine.position] }
-      setWorld(world); setConnected(true)
-      if (fallback) {
+      if (mine && (firstSnapshot || mine.seatedGroupId !== worldFrame.local.seatedGroupId || mine.seatedGroupId)) worldFrame.local = { ...mine, position: [...mine.position] }
+      firstSnapshot = false
+      setWorld(world, profile.userId)
+      if (fallbackRef.current) {
         const position = worldFrame.local.position
         const nearby = world.players.filter(player => player.userId !== profile.userId && distance(position, player.position) <= 8).length
         usePlaygroundStore.setState(state => state.nearby === nearby ? state : { nearby })
       }
-    }, locked, notice)
+    }, locked, next => setConnection(current => {
+      if (current.state === 'connected' && next.state === 'connected' && current.transport === next.transport) return current
+      if (current.state === 'error' && next.state === 'error' && current.message === next.message) return current
+      return next
+    }))
     return () => { disconnect(); worldFrame.local = null; worldFrame.send = null; setWorld(emptySnapshot); usePlaygroundStore.setState({ nearby: 0, prompt: '', marker: null }) }
-  }, [provider, profile, locked, fallback])
-  useEffect(() => { controls.blocked = panel === 'games'; return () => { controls.blocked = false } }, [panel])
+  }, [provider, profile, locked])
+  useEffect(() => { controls.blocked = panel === 'games' || !connected; return () => { controls.blocked = false } }, [panel, connected])
   useEffect(() => { if (!myRequests) return; notice(`${myRequests} ${myRequests === 1 ? 'classmate wants' : 'classmates want'} to join your table.`) }, [myRequests])
+  useEffect(() => { if (invitation) notice('A friend invited you to a game. Open Friends to join.') }, [invitation?.id])
+  useEffect(() => { if (connection.state === 'error') notice(connection.message) }, [connection])
   useEffect(() => { if (!message) return; const timer = window.setTimeout(() => notice(''), 4800); return () => window.clearTimeout(timer) }, [message])
   const act = useCallback(async (action: Action, success?: string) => {
-    if (!connected) { notice('The courtyard is still connecting.'); return false }
+    if (!connected) { notice(connection.state === 'error' ? connection.message : 'The courtyard is still connecting.'); return false }
+    notice('')
     try { await provider.action(action); if (success) notice(success); return true }
-    catch (error) { notice(error instanceof Error ? error.message : 'Please try again.'); return false }
-  }, [provider, connected])
+    catch (error) { console.error('[playground/action]', action.kind, error); notice(error instanceof Error ? error.message : 'The courtyard action failed.'); return false }
+  }, [provider, connected, connection])
   const interact = useCallback(() => {
     const player = worldFrame.local
     if (!player) return
@@ -70,7 +83,7 @@ function Session({ profile, demo, locked }: { profile: Profile; demo: boolean; l
   }, [act, profile.userId])
   const step = useCallback((dx: number, dz: number) => {
     const player = worldFrame.local
-    if (!player || panel === 'games' || player.seatedGroupId) return
+    if (!player || !connected || panel === 'games' || player.seatedGroupId) return
     const groups = usePlaygroundStore.getState().world.groups
     const x = player.position[0] + dx, z = player.position[2] + dz
     if (!clearAt(x, z, groups)) return
@@ -79,7 +92,7 @@ function Session({ profile, demo, locked }: { profile: Profile; demo: boolean; l
     const table = groups.find(group => distance(player.position, slots[group.slot]) < 5)
     const prompt = distance(player.position, gameDoor) < 3 ? 'Enter Game Zone' : table ? `Visit ${table.name}` : ''
     usePlaygroundStore.setState({ nearby, prompt })
-  }, [panel, provider, profile.userId])
+  }, [connected, panel, provider, profile.userId])
   useEffect(() => {
     const movement = new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift',' '])
     const down = (event: KeyboardEvent) => {
@@ -107,27 +120,28 @@ function Session({ profile, demo, locked }: { profile: Profile; demo: boolean; l
   return <>
     <div className="pg-stage" data-fallback={fallback || undefined} aria-label="3D Playground courtyard">
       <Scene profile={profile} fallback={<Fallback onEnable={enableFallback} />} />
-      <PlaygroundHUD profile={profile} panel={panel} setPanel={value => { setInvitedCode(''); setPanel(value) }} action={act} interact={interact} join={code => { setInvitedCode(code); setPanel('games') }} fallback={fallback} />
-      {message && <p className="pg-toast" role="status">{message}</p>}
+      <PlaygroundHUD profile={profile} panel={panel} setPanel={value => { setInvitedCode(''); setPanel(value) }} action={act} interact={interact} join={code => { setInvitedCode(code); setPanel('games') }} fallback={fallback} connection={connection} retry={() => retryConnection(n => n + 1)} demo={demo} />
+      {message && panel !== 'games' && <p className="pg-toast" role="status">{message}</p>}
     </div>
     <div className="pg-stage-foot"><span><Keyboard size={15} /> <kbd>WASD</kbd> Move <kbd>Shift</kbd> Run <kbd>Space</kbd> Jump <kbd>E</kbd> Interact</span><span><Sparkles size={15} /> {demo ? 'Demo classmates' : 'Classmates only'}</span></div>
-    <GameZoneModal open={panel === 'games'} close={() => { setPanel(null); setInvitedCode('') }} me={profile.userId} action={act} invitedCode={invitedCode} />
+    <GameZoneModal open={panel === 'games'} close={() => { setPanel(null); setInvitedCode('') }} me={profile.userId} action={act} invitedCode={invitedCode} clearInvite={() => setInvitedCode('')} notice={message} notify={notice} />
   </>
 }
 
 export function PlaygroundClient({ profile, initialGate, demo }: { profile: Profile | null; initialGate: Gate | null; demo: boolean }) {
-  const router = useRouter(), [revoked, setRevoked] = useState<Gate | null | undefined>(undefined)
+  const router = useRouter(), [revoked, setRevoked] = useState<{ checkedAt?: string; gate: Gate | null } | null>(null)
   const [exam, setExam] = useState(false), [closed, setClosed] = useState(false), [sprint, setSprint] = useState(true)
   const [gender, setGender] = useState(demoProfile.gender), [petId, setPet] = useState<PetId>('fox')
   const sampleProfile = useMemo(() => ({ ...demoProfile, gender, petId }), [gender, petId])
   const [checkTime, setCheckTime] = useState('')
   const demoGate: Gate = { active: true, allowed: !exam && sprint, sprintComplete: sprint, checkedAt: '', exams: exam ? [{ id: 'demo-exam', title: 'Class 7 Science · Unit assessment', endsAt: checkTime || null }] : [] }
-  const gate = demo ? demoGate : revoked === undefined ? initialGate : revoked
+  const gate = demo ? demoGate : revoked && revoked.checkedAt === initialGate?.checkedAt ? revoked.gate : initialGate
   const chosen = demo ? sampleProfile : profile
-  const locked = useCallback((value?: Gate) => { setRevoked(value ?? null) }, [])
-  const retry = () => { setRevoked(undefined); router.refresh() }
+  const checkedAt = initialGate?.checkedAt
+  const locked = useCallback((value?: Gate) => { setRevoked({ checkedAt, gate: value ?? null }); router.refresh() }, [checkedAt, router])
+  const retry = () => router.refresh()
   return <>
-    <div className="pg-toolbar"><span className="pg-mode"><Gamepad2 size={16} /> {demo ? 'DEMO CAMPUS' : 'CLASS CAMPUS'}</span><span className="pg-access" data-open={gate?.allowed || undefined}>{gate?.allowed ? <i className="pg-live-dot" /> : <LockKeyhole size={14} />}{gate?.allowed ? 'Courtyard open' : 'Access locked'}</span>
+    <div className="pg-toolbar"><span className="pg-mode"><Gamepad2 size={16} /> {demo ? 'DEMO CAMPUS' : 'CLASS CAMPUS'}</span><span className="pg-access" data-open={gate?.allowed || undefined}>{gate?.allowed ? <i className="pg-live-dot" /> : <LockKeyhole size={14} />}{gate?.allowed ? 'Courtyard open' : gate ? 'Access locked' : 'Access check failed'}</span>
       {demo && <details className="pg-preview"><summary><SlidersHorizontal size={15} /> Dev Preview Controls</summary><div className="pg-preview-menu">
         <label><input type="checkbox" checked={exam} onChange={event => { setCheckTime(new Date(Date.now() + 23 * 60_000).toISOString()); setExam(event.target.checked) }} /> Live pending exam</label>
         <label><input type="checkbox" checked={closed} onChange={event => setClosed(event.target.checked)} /> Closed / missed exam</label>

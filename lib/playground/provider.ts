@@ -4,8 +4,13 @@ import { distance, playerFromProfile, type Action, type Gate, type Player, type 
 import { maintain, mutate, newWorld, snapshot } from './world'
 import { slots } from './collision'
 
+export type PlaygroundConnection = { state: 'connecting' } | { state: 'connected'; transport: 'realtime' | 'heartbeat' } | { state: 'error'; message: string }
+type Ticket = { topic: string; token: string }
+type Join = { kind: 'joinWorld' }
+type WorldResponse = { error?: string; gate?: Gate; snapshot?: Snapshot; revision?: number; channel?: Ticket | null }
+
 export interface PlaygroundRealtimeProvider {
-  connect(emit: (snapshot: Snapshot) => void, locked: (gate?: Gate) => void, failure: (message: string) => void): () => void
+  connect(emit: (snapshot: Snapshot) => void, locked: (gate?: Gate) => void, status: (connection: PlaygroundConnection) => void): () => void
   move(player: Player): void
   action(action: Action): Promise<void>
 }
@@ -13,71 +18,139 @@ export interface PlaygroundRealtimeProvider {
 export class SupabasePlaygroundProvider implements PlaygroundRealtimeProvider {
   private emit: ((snapshot: Snapshot) => void) | null = null
   private locked: ((gate?: Gate) => void) | null = null
+  private status: ((connection: PlaygroundConnection) => void) | null = null
   private controller: AbortController | null = null
   private queue: Promise<unknown> = Promise.resolve()
   private moving = false
-  private lastMove: Action | null = null
+  private lastMove: Extract<Action, { kind: 'move' }> | null = null
   private lastSent = 0
-  private revision = 0
+  private revision = -1
+  private inboundOrder = 0
+  private outboundOrder = 0
   private realtime: SupabaseClient | null = null
+  private ticket: Ticket | null = null
   private recheckAt = 0
-  private reading = false
+  private ready = false
+  private subscribed = false
   private refresh: (() => void) | null = null
 
-  private async subscribe(ticket: { topic: string; token: string }) {
+  private report(error: unknown, operation: string) {
+    if (!this.controller || this.controller.signal.aborted) return
+    console.error('[playground/client]', operation, error)
+    this.ready = false
+    this.status?.({ state: 'error', message: error instanceof Error ? error.message : 'Courtyard connection interrupted.' })
+  }
+
+  private connected() {
+    if (this.ready) this.status?.({ state: 'connected', transport: this.subscribed ? 'realtime' : 'heartbeat' })
+  }
+
+  private async subscribe(ticket: Ticket, signal: AbortSignal) {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL
     const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-    if (!url || !key || this.controller?.signal.aborted) return
+    if (!url || !key || signal.aborted) return
+    const previousTopic = this.ticket?.topic
+    this.ticket = ticket
     try {
-      if (this.realtime) { await this.realtime.realtime.setAuth(ticket.token); return }
-      const client = createClient(url, key, { auth: { persistSession: false, detectSessionInUrl: false, autoRefreshToken: false }, accessToken: async () => ticket.token })
+      if (this.realtime && previousTopic === ticket.topic) { await this.realtime.realtime.setAuth(ticket.token); return }
+      if (this.realtime) { await this.realtime.removeAllChannels(); this.subscribed = false }
+      if (signal.aborted) return
+      const client = createClient(url, key, { accessToken: async () => this.ticket?.token ?? null })
       this.realtime = client
       await client.realtime.setAuth(ticket.token)
-      if (this.controller?.signal.aborted) return
-      client.channel(ticket.topic, { config: { private: true, broadcast: { self: false } } }).on('broadcast', { event: 'changed' }, () => this.refresh?.()).subscribe()
-    } catch { /* Authenticated snapshots remain available if Realtime is unavailable. */ }
+      if (signal.aborted) return
+      client.channel(ticket.topic, { config: { private: true, broadcast: { self: false, ack: false } } })
+        .on('broadcast', { event: 'changed' }, () => this.refresh?.())
+        .subscribe((state, error) => {
+          if (signal.aborted || this.realtime !== client) return
+          this.subscribed = state === 'SUBSCRIBED'
+          if (this.subscribed) this.refresh?.()
+          else if (state !== 'CLOSED') console.warn('[playground/realtime] Using signed-in heartbeat', state, error)
+          this.connected()
+        })
+    } catch (error) {
+      if (signal.aborted) return
+      this.subscribed = false
+      console.warn('[playground/realtime] Using signed-in heartbeat', error)
+      this.connected()
+    }
   }
 
-  private async request(body?: Action | { kind: 'joinWorld' }) {
-    const order = ++this.revision, controller = this.controller
-    if (!controller || controller.signal.aborted) return
-    const res = await fetch('/api/playground/world', { ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}), cache: 'no-store', signal: controller.signal })
-    const data = await res.json() as { error?: string; gate?: Gate; snapshot?: Snapshot; channel?: { topic: string; token: string } | null }
-    if (controller.signal.aborted) return
-    if (res.status === 401 || res.status === 403) this.locked?.(data.gate)
-    if (!res.ok || !data.snapshot) throw new Error(data.error ?? 'Could not connect to the live courtyard.')
-    if (order === this.revision) this.emit?.(data.snapshot)
-    if (data.channel) { this.recheckAt = Date.now() + 450_000; void this.subscribe(data.channel) }
+  private async request(controller: AbortController, body?: Action | Join) {
+    const order = ++this.outboundOrder
+    controller.signal.throwIfAborted()
+    const res = await fetch('/api/playground/world', {
+      ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
+      credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(9000)]),
+    })
+    const data = await res.json().catch(() => null) as WorldResponse | null
+    controller.signal.throwIfAborted()
+    if (res.status === 401 || res.status === 403) this.locked?.(data?.gate)
+    if (!res.ok || !data?.snapshot || typeof data.revision !== 'number') {
+      const error = new Error(`${data?.error ?? 'The courtyard endpoint returned an unexpected response.'} [HTTP ${res.status}]`)
+      if (res.status >= 500 || res.ok) this.report(error, body?.kind ?? 'read')
+      throw error
+    }
+    if (data.revision > this.revision || (data.revision === this.revision && order > this.inboundOrder)) {
+      this.revision = data.revision; this.inboundOrder = order
+      this.emit?.(data.snapshot)
+    }
+    if (body?.kind === 'joinWorld') {
+      this.ready = true
+      this.recheckAt = Date.now() + (data.channel ? 450_000 : 60_000)
+      if (data.channel) void this.subscribe(data.channel, controller.signal)
+    } else if (this.recheckAt) this.ready = true
+    this.connected()
   }
 
-  connect(emit: (value: Snapshot) => void, locked: (gate?: Gate) => void, failure: (message: string) => void) {
-    this.emit = emit; this.locked = locked; this.controller = new AbortController()
-    const onError = (error: unknown) => { if (!this.controller?.signal.aborted) failure(error instanceof Error ? error.message : 'Courtyard connection interrupted.') }
-    this.queue = this.request({ kind: 'joinWorld' }).catch(onError)
-    let lastRead = 0
+  connect(emit: (value: Snapshot) => void, locked: (gate?: Gate) => void, status: (connection: PlaygroundConnection) => void) {
+    const controller = new AbortController()
+    this.controller = controller; this.emit = emit; this.locked = locked; this.status = status
+    this.ready = this.subscribed = this.moving = false
+    this.revision = -1; this.lastMove = null; this.lastSent = this.recheckAt = this.outboundOrder = this.inboundOrder = 0
+    status({ state: 'connecting' })
+    const fail = (error: unknown, operation: string) => { if (!controller.signal.aborted) this.report(error, operation) }
+    this.queue = this.request(controller, { kind: 'joinWorld' }).catch(error => fail(error, 'join'))
+    let lastRead = 0, reading = true, deferred: number | undefined
+    void this.queue.finally(() => { reading = false })
     this.refresh = () => {
-      const now = Date.now()
-      if (this.reading || this.moving || now - lastRead < 180) return
-      this.reading = true; lastRead = now
-      const read = this.recheckAt && now > this.recheckAt ? this.request({ kind: 'joinWorld' }) : this.request()
-      void read.catch(onError).finally(() => { this.reading = false })
+      if (controller.signal.aborted || reading || deferred !== undefined) return
+      const run = () => {
+        deferred = undefined; reading = true; lastRead = Date.now()
+        const renew = lastRead >= this.recheckAt
+        const read = renew ? this.queue.then(() => this.request(controller, { kind: 'joinWorld' })) : this.request(controller)
+        if (renew) this.queue = read.catch(() => {})
+        void read.catch(error => fail(error, renew ? 'join' : 'heartbeat')).finally(() => { reading = false })
+      }
+      const delay = 100 - (Date.now() - lastRead)
+      if (delay > 0) deferred = window.setTimeout(run, delay)
+      else run()
     }
     const timer = window.setInterval(this.refresh, 950)
-    return () => { window.clearInterval(timer); this.controller?.abort(); this.emit = this.locked = this.refresh = null; void this.realtime?.removeAllChannels(); this.realtime = null }
+    return () => {
+      window.clearInterval(timer); window.clearTimeout(deferred); controller.abort()
+      this.emit = this.locked = this.status = this.refresh = null
+      void this.realtime?.removeAllChannels(); this.realtime = null; this.ticket = null
+    }
   }
 
   move(player: Player) {
-    const message: Action = { kind: 'move', position: [...player.position], rotationY: player.rotationY, animState: player.animState }
+    const message: Extract<Action, { kind: 'move' }> = { kind: 'move', position: [...player.position], rotationY: player.rotationY, animState: player.animState }
     const previous = this.lastMove
-    const same = previous?.kind === 'move' && previous.animState === message.animState && distance(previous.position, message.position) < .05 && Math.abs(previous.rotationY - message.rotationY) < .06
-    const now = Date.now()
-    if (this.moving || (same && now - this.lastSent < 6000)) return
+    const same = previous && previous.animState === message.animState && distance(previous.position, message.position) < .05 && Math.abs(previous.rotationY - message.rotationY) < .06
+    const now = Date.now(), controller = this.controller
+    if (!controller || !this.ready || this.moving || now - this.lastSent < (same ? 5000 : 95)) return
     this.lastMove = message; this.lastSent = now; this.moving = true
-    void this.action(message).catch(() => {}).finally(() => { this.moving = false })
+    void this.action(message).catch(error => {
+      if (!controller.signal.aborted) console.error('[playground/client] movement', error)
+      if (!controller.signal.aborted) this.lastMove = null
+    }).finally(() => { if (!controller.signal.aborted) this.moving = false })
   }
 
   action(action: Action) {
-    const pending = this.queue.then(() => this.request(action))
+    const controller = this.controller
+    if (!controller || !this.ready) return Promise.reject(new Error('The courtyard is not connected.'))
+    const pending = this.queue.then(() => this.request(controller, action))
     this.queue = pending.catch(() => {})
     return pending
   }
@@ -146,8 +219,9 @@ export class LocalDemoPlaygroundProvider implements PlaygroundRealtimeProvider {
     } else if (action.kind === 'chat') {
       const message = this.world.messages[0], peer = sample.find(person => message?.recipients.includes(person.userId))
       if (peer) this.shortly(() => mutate(this.world, peer, this.roster, { kind: 'chat', text: action.groupId ? 'Glad to have you at the table!' : 'Hey! Want to explore the courtyard?', groupId: action.groupId }, Date.now(), uid, true), 1000)
-    } else if (action.kind === 'createMatch' && action.target) {
-      const peer = sample.find(person => person.userId === action.target), match = this.world.matches.at(-1)
+    } else if ((action.kind === 'createMatch' || action.kind === 'inviteMatch') && action.target) {
+      const peer = sample.find(person => person.userId === action.target)
+      const match = action.kind === 'inviteMatch' ? this.world.matches.find(item => item.id === action.matchId) : this.world.matches.at(-1)
       if (peer && match) this.shortly(() => mutate(this.world, peer, this.roster, { kind: 'joinMatch', code: match.code }, Date.now(), uid, true))
     } else if (action.kind === 'playMatch' || action.kind === 'rematch') {
       this.shortly(() => {

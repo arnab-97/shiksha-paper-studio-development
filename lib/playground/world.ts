@@ -1,6 +1,6 @@
 import { chairPose, clearAt, nearestSlot, slots } from './collision'
 import { finishQuiz, playMatch, startMatch } from './games'
-import { CHAT_INTERVAL_MS, MAX_PROXIMITY_RADIUS, distance, maskMessage, playerFromProfile, spawn, type Action, type CampusGroup, type ChatMessage, type Match, type Player, type Profile, type Snapshot } from './types'
+import { CHAT_INTERVAL_MS, MAX_PROXIMITY_RADIUS, distance, maskMessage, playerFromProfile, savedCompanion, spawn, type Action, type CampusGroup, type ChatMessage, type Match, type Player, type Profile, type Snapshot } from './types'
 
 type RequestRow = { from: string; to: string }
 type Message = ChatMessage & { recipients: string[] }
@@ -189,7 +189,10 @@ export function snapshot(world: World, roster: Pick<Profile, 'userId' | 'display
   const visible = world.players.filter(player => rosterIds.has(player.userId) && online(player, now))
   const player = visible.find(person => person.userId === me)
   return {
-    players: visible,
+    players: visible.map(({ userId, displayName, gender, level, position, rotationY, animState, seatedGroupId, updatedAt, petType, petNickname }) => ({
+      userId, displayName, gender, level, position, rotationY, animState, seatedGroupId, updatedAt,
+      ...savedCompanion(petType, petNickname),
+    })),
     contacts: roster.filter(person => person.userId !== me).map(person => ({ id: person.userId, name: names(roster, person.userId), online: visible.some(peer => peer.userId === person.userId), muted: pair(world.mutes, me, person.userId), relationship: isFriend(world, me, person.userId) ? 'friend' : pair(world.requests, person.userId, me) ? 'incoming' : pair(world.requests, me, person.userId) ? 'outgoing' : 'classmate' })),
     groups: world.groups.map(group => ({ ...group, members: group.members.map(member => ({ ...member })), requested: group.requests.some(request => request.id === me), requests: group.adminId === me ? group.requests : [] })),
     messages: world.messages.filter(message => message.recipients.includes(me) && !pair(world.mutes, me, message.senderId) && (message.groupId ? world.groups.some(group => group.id === message.groupId && group.members.some(member => member.id === me)) : message.senderId === me || (player && visible.some(person => person.userId === message.senderId && distance(person.position, player.position) <= MAX_PROXIMITY_RADIUS)))).slice(0, 48).map(({ recipients: _recipients, ...message }) => message),

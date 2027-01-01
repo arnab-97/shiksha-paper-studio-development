@@ -34,6 +34,11 @@ export class SupabasePlaygroundProvider implements PlaygroundRealtimeProvider {
   private subscribed = false
   private refresh: (() => void) | null = null
 
+  refreshProfile() {
+    this.recheckAt = 0
+    this.refresh?.()
+  }
+
   private report(error: unknown, operation: string) {
     if (!this.controller || this.controller.signal.aborted) return
     console.error('[playground/client]', operation, error)
@@ -157,13 +162,13 @@ export class SupabasePlaygroundProvider implements PlaygroundRealtimeProvider {
 }
 
 const sample: Profile[] = [
-  { userId: 'maya', displayName: 'Maya Sen', gender: 'female', level: 8, petId: 'owl' },
-  { userId: 'aarav', displayName: 'Aarav Shah', gender: 'male', level: 6, petId: 'dog' },
-  { userId: 'zoya', displayName: 'Zoya Roy', gender: 'female', level: 9, petId: 'parrot' },
-  { userId: 'dev', displayName: 'Dev Patel', gender: 'neutral', level: 5, petId: 'fox' },
+  { userId: 'maya', displayName: 'Maya Sen', gender: 'female', level: 8, petType: 'owl', petNickname: 'Olive' },
+  { userId: 'aarav', displayName: 'Aarav Shah', gender: 'male', level: 6, petType: 'puppy', petNickname: 'Puppy' },
+  { userId: 'zoya', displayName: 'Zoya Roy', gender: 'female', level: 9, petType: 'rabbit', petNickname: 'Clover' },
+  { userId: 'dev', displayName: 'Dev Patel', gender: 'neutral', level: 5, petType: 'otter', petNickname: 'Pebble' },
 ]
-const centers = [[-2.6, 11.5], [3.05, 11.3], [10, 4.8], [-10, 8.7]]
-export const demoProfile: Profile = { userId: 'demo', displayName: 'Demo Student', gender: 'neutral', level: 4, petId: 'fox' }
+const centers = [[-2.6, 11.5], [3.05, 11.3], [7.8, 6.8], [-8.8, 8.7]]
+export const demoProfile: Profile = { userId: 'demo', displayName: 'Demo Student', gender: 'neutral', level: 4, petType: 'fox', petNickname: 'Foxy' }
 
 export class LocalDemoPlaygroundProvider implements PlaygroundRealtimeProvider {
   private world = newWorld()

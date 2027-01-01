@@ -14,7 +14,8 @@ export default async function StudentPlaygroundPage({ searchParams }: { searchPa
   const actor = playgroundConfigured() && !(preview && requestedDemo === '1') ? await playgroundStudent() : null
   const demo = preview && (!actor || requestedDemo === '1')
   if (!actor && !demo) redirect('/student/login')
-  const [gate, profile] = actor && !demo ? await Promise.all([checkPlaygroundAccess(actor.id).catch(error => { console.error('[playground/access]', error); return null }), playgroundProfile(actor)]) : [null, null] as [Gate | null, null]
+  const gate: Gate | null = actor && !demo ? await checkPlaygroundAccess(actor.id).catch(error => { console.error('[playground/access]', error); return null }) : null
+  const profile = actor && gate?.allowed ? await playgroundProfile(actor) : null
   return <div className={actor && !demo ? 'portal-page field-desk' : 'portal-page'}>
     {actor && !demo && <StudentPortalHeader studentName={actor.name} current="playground" courtyardAllowed={Boolean(gate?.allowed)} />}
     <main id="student-main" className="pg-page" tabIndex={-1}>

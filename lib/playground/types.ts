@@ -1,12 +1,20 @@
+import { buddies, buddyNicknameLimit, isBuddyId, type BuddyId } from '../../app/student/pip-buddies.ts'
+
 export const MAX_PROXIMITY_RADIUS = 8
 export const CHAT_INTERVAL_MS = 1500
 export const genders = ['male', 'female', 'neutral'] as const
-export const petIds = ['owl', 'dog', 'fox', 'parrot', 'bluebird', 'rabbit', 'otter', 'cat'] as const
 export type Gender = typeof genders[number]
-export type PetId = typeof petIds[number]
 export type Point = [number, number, number]
 export type Motion = 'idle' | 'walk' | 'run' | 'jump' | 'sit' | 'wave'
-export type Profile = { userId: string; displayName: string; gender: Gender; level: number; petId: PetId | null }
+export type Companion = { petType: BuddyId | null; petNickname: string | null }
+export type Profile = { userId: string; displayName: string; gender: Gender; level: number } & Companion
+
+export function savedCompanion(buddy: unknown, nickname: unknown): Companion {
+  const id = typeof buddy === 'string' ? buddy.trim().toLowerCase() : null
+  if (!isBuddyId(id)) return { petType: null, petNickname: null }
+  const name = typeof nickname === 'string' ? nickname.trim().slice(0, buddyNicknameLimit) : ''
+  return { petType: id, petNickname: name || buddies[id].name }
+}
 export type Player = Profile & { position: Point; rotationY: number; animState: Motion; seatedGroupId: string | null; updatedAt: number }
 export type Gate = { active: boolean; allowed: boolean; sprintComplete: boolean; checkedAt: string; exams: { id: string; title: string; endsAt: string | null }[] }
 export type CampusGroup = { id: string; adminId: string; name: string; topic: string; seats: number; slot: number; members: { id: string; name: string; seat: number | null }[]; requests: { id: string; name: string }[]; requested: boolean }

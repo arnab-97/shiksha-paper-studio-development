@@ -105,19 +105,17 @@ export function PlaygroundHUD({ stylePrefs, changeStyle, emote, lighting, setLig
   const unread = usePlaygroundStore(s => s.world.messages.filter(message => message.senderId !== profile.userId && message.sentAt > chatReadAt).length)
   const friendsAlerts = invites + contacts.filter(person => person.relationship === 'incoming').length
   const friendsOnline = contacts.filter(person => person.relationship === 'friend' && person.online).length
-  const status = connection.state === 'connected' ? 'Connected' : connection.state === 'error' ? 'Reconnecting' : 'Connecting'
+  const status = connection.state === 'connected' ? (demo ? 'Demo' : 'Live') : connection.state === 'error' ? 'Offline' : 'Reconnecting…'
   useEffect(() => { if (panel === 'chat') return () => setChatReadAt(Date.now()) }, [panel])
   const inside=usePlaygroundStore(s=>s.zone==='game_zone')
-  const waiting=!demo&&(connection.state!=='connected'||connection.transport!=='realtime')
-  const [slow,setSlow]=useState(false)
-  useEffect(()=>{if(!waiting){setSlow(false);return}const id=setTimeout(()=>setSlow(true),3000);return()=>clearTimeout(id)},[waiting])
+
   const toggle = (next: Panel) => setPanel(next === panel ? null : next)
   return <>
     <div className="pg-scene-top">
       <div className="pg-courtyard-chip pg-overlay-chip">
-        <span className="pg-scene-name"><Compass size={15} aria-hidden="true" /> {inside?'Game Zone':'The Courtyard'}</span>{waiting&&slow&&<small role="status"><i className="pg-live-dot"/> Reconnecting…</small>}
-        <span className="pg-online" data-connected={connection.state === 'connected'} title={connection.state === 'connected' && connection.transport === 'heartbeat' && !demo ? 'Connected via signed-in heartbeat' : status} role="status">
-          <i className="pg-live-dot" aria-hidden="true" /><span className="sr-only">{status}. </span>{online} <span className="pg-full-copy">online</span>
+        <span className="pg-scene-name"><Compass size={15} aria-hidden="true" /> {inside?'Game Zone':'The Courtyard'}</span>
+        <span className="pg-online" data-connected={connection.state === 'connected'} data-state={connection.state} title={connection.state === 'error' ? connection.message : status} role="status">
+          <i className="pg-live-dot" aria-hidden="true" />{status}{connection.state === 'connected' && ` • ${online} online`}
         </span>
         <span className="pg-online"><Users size={13} /> <span className="pg-full-copy">Friends:</span> {friendsOnline}</span>
         {profile.petType && profile.petNickname && <span className="pg-buddy-chip" title={`${buddies[profile.petType].animal} · Saved Study Desk buddy`}><span aria-hidden="true">{{ fox: '🦊', owl: '🦉', rabbit: '🐇', otter: '🦦', puppy: '🐶' }[profile.petType]}</span><span className="sr-only">Buddy: </span><span>{profile.petNickname}</span></span>}

@@ -439,6 +439,9 @@ export function mutate(
 
 export const unlocated = new WeakSet<Player>()
 export function maintain(world: World, now: number) {
+  for (const p of world.players) {
+    if (p.sessionId && !(p.updatedAt >= now - 20_000)) leaveSession(world, p.userId, p.sessionId, true)
+  }
   // Adopt chair records from the earlier room format. Presence controls membership.
   for (const p of world.players) {
     if (p.seatedGroupId && !p.seatId) {

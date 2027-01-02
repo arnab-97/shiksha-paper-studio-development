@@ -1,71 +1,116 @@
 'use client'
 
-import { useEffect, useMemo } from 'react'
-import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three'
+import { useMemo } from 'react'
+import * as T from 'three'
 import { campusPaths, plazaRadius } from '@/lib/playground/collision'
-import { Block } from './PetCompanion'
+import { finish } from './campusMaterials'
+import { CampusKit, tau } from './campusKit'
 
-function texture(size: number, paint: (ctx: CanvasRenderingContext2D) => void) {
-  const canvas = document.createElement('canvas'); canvas.width = canvas.height = size
-  const ctx = canvas.getContext('2d')
-  if (ctx) paint(ctx)
-  const map = new CanvasTexture(canvas)
-  map.wrapS = map.wrapT = RepeatWrapping
-  map.colorSpace = SRGBColorSpace
-  map.anisotropy = 8
-  return map
+function onPath(x: number, z: number) {
+  return campusPaths.some((p) => Math.abs(x - p.x) < p.width / 2 && Math.abs(z - p.z) < p.length / 2)
+}
+export function curbs(k: CampusKit) {
+  for (const p of campusPaths) {
+    for (const side of [-1, 1])
+      for (const alongZ of [true, false]) {
+        const span = alongZ ? p.length : p.width,
+          n = Math.ceil(span / 1.12)
+        for (let i = 0; i < n; i++) {
+          const along = span * ((i + 0.5) / n - 0.5)
+          const x = p.x + (alongZ ? (side * p.width) / 2 : along),
+            z = p.z + (alongZ ? along : (side * p.length) / 2)
+          if (Math.hypot(x, z) < 12.1 || onPath(x + (alongZ ? 0.18 * side : 0), z + (alongZ ? 0 : 0.18 * side))) continue
+          k.add(
+            'bevel',
+            [x, 0.08, z],
+            alongZ ? [0.26, 0.18, span / n - 0.015] : [span / n - 0.015, 0.18, 0.26],
+            i % 3 ? '#fff4de' : '#ddd4c6',
+            'stone'
+          )
+          k.ao(x, z, alongZ ? 0.85 : 2, alongZ ? 2 : 0.85, 0.059)
+        }
+      }
+  }
+  for (let i = 0; i < 80; i++) {
+    const a = (i * tau) / 80,
+      x = Math.sin(a) * 12,
+      z = Math.cos(a) * 12
+    if (!onPath(x, z)) k.add('bevel', [x, 0.09, z], [0.93, 0.21, 0.31], '#fff5d8', 'stone', [0, a, 0])
+  }
 }
 
-function seeded(seed: number) {
-  return () => { seed = (Math.imul(1664525, seed) + 1013904223) >>> 0; return seed / 4294967296 }
+function mosaic() {
+  const geo = new T.BufferGeometry(),
+    vertices: number[] = [],
+    colors: number[] = []
+  const point = (a: number, r: number) => [Math.sin(a) * r, 0.067, Math.cos(a) * r]
+  for (let i = 0; i < 16; i++) {
+    const a = (i * tau) / 16,
+      tip = point(a, i % 4 === 0 ? 7.6 : i % 2 ? 5 : 6.5)
+    for (const side of [-1, 1]) {
+      vertices.push(...point(a, 3.45), ...point(a + side * 0.19, 4.1), ...tip)
+      const c = new T.Color(side === 1 ? '#96623e' : '#fce5ac')
+      for (let j = 0; j < 3; j++) colors.push(c.r, c.g, c.b)
+    }
+  }
+  geo.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
+  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  geo.computeVertexNormals()
+  return geo
+}
+
+// Project UVs in courtyard coordinates so the brick courses line up across junctions.
+function paving() {
+  const geometry = new T.BufferGeometry(),
+    vertices: number[] = [],
+    uv: number[] = []
+  function point(x: number, z: number, y: number) {
+    vertices.push(x, y, z)
+    uv.push(x / 6, -z / 6)
+  }
+  campusPaths.forEach(({ x, z, width, length }, i) => {
+    const l = x - width / 2,
+      r = x + width / 2,
+      t = z - length / 2,
+      b = z + length / 2,
+      y = 0.031 + i * 0.002
+    point(l, t, y)
+    point(l, b, y)
+    point(r, b, y)
+    point(l, t, y)
+    point(r, b, y)
+    point(r, t, y)
+  })
+  for (let i = 0; i < 128; i++) {
+    point(0, 0, 0.061)
+    for (const a of [(i * tau) / 128, ((i + 1) * tau) / 128]) point(plazaRadius * Math.sin(a), plazaRadius * Math.cos(a), 0.061)
+  }
+  geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
+  geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  geometry.computeVertexNormals()
+  return geometry
 }
 
 export function CampusGround() {
-  const maps = useMemo(() => {
-    const stone = texture(512, ctx => {
-      const next = seeded(29), colors = ['#b7a88b', '#c6b898', '#b9b298', '#d1bda1', '#b3a58f']
-      ctx.fillStyle = '#928772'; ctx.fillRect(0, 0, 512, 512)
-      for (let row = 0; row < 8; row++) {
-        for (let col = 0; col < 4; col++) {
-          const x = col * 128 + (row % 2 ? -64 : 0), y = row * 64
-          const color = colors[Math.floor(next() * colors.length)]
-          for (const offset of [0, 512]) {
-            if (x >= 0 && offset) continue
-            ctx.beginPath(); ctx.roundRect(x + offset + 2, y + 2, 124, 60, 6)
-            ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#dfcfad'; ctx.stroke()
-            const noise = seeded(row * 41 + col + 487)
-            for (let fleck = 0; fleck < 34; fleck++) {
-              ctx.fillStyle = fleck % 2 ? '#5b4f3b1f' : '#fff0cf30'
-              ctx.fillRect(x + offset + 7 + noise() * 112, y + 7 + noise() * 49, 1 + noise() * 4, 1 + noise() * 2)
-            }
-          }
-        }
-      }
-    })
-    const lawn = texture(256, ctx => {
-      const next = seeded(57)
-      ctx.fillStyle = '#729b55'; ctx.fillRect(0, 0, 256, 256)
-      ctx.fillStyle = '#81a661'; ctx.fillRect(0, 0, 128, 256)
-      for (let i = 0; i < 5100; i++) {
-        ctx.fillStyle = ['#456a432b', '#b1bf7135', '#d0d68b4c'][i % 3]
-        ctx.fillRect(next() * 256, next() * 256, 1 + next() * 2, 2 + next() * 3)
-      }
-    })
-    lawn.repeat.set(16, 16)
-    stone.repeat.set(plazaRadius * 2 / 4.6, plazaRadius * 2 / 4.6)
-    const paths = campusPaths.map(({ width, length }) => { const map = stone.clone(); map.repeat.set(width / 4.6, length / 4.6); return map })
-    return { stone, lawn, paths }
+  const [grass, path, rose] = useMemo(() => {
+    const lawn = new T.PlaneGeometry(340, 340).rotateX(-Math.PI / 2)
+    const uv = lawn.attributes.uv
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 47, uv.getY(i) * 47)
+    return [lawn, paving(), mosaic()]
   }, [])
-  useEffect(() => () => { maps.stone.dispose(); maps.lawn.dispose(); maps.paths.forEach(map => map.dispose()) }, [maps])
-  return <>
-    <mesh rotation-x={-Math.PI / 2} receiveShadow><planeGeometry args={[114, 114]} /><meshStandardMaterial map={maps.lawn} roughness={1} /></mesh>
-    {campusPaths.map(({ x, z, width, length }, i) => <group key={i} position={[x, 0, z]}>
-      <mesh position-y={.026} rotation-x={-Math.PI / 2} receiveShadow><planeGeometry args={[width, length]} /><meshStandardMaterial map={maps.paths[i]} roughness={.94} /></mesh>
-      {[-1, 1].map(side => length > width
-        ? <Block key={side} position={[side * width / 2, .032, 0]} size={[.15, .10, length]} color="#aaa389" shadow />
-        : <Block key={side} position={[0, .032, side * length / 2]} size={[width, .10, .15]} color="#aaa389" shadow />)}
-    </group>)}
-    <mesh rotation-x={-Math.PI / 2} position-y={.048} receiveShadow><circleGeometry args={[plazaRadius, 64]} /><meshStandardMaterial map={maps.stone} roughness={.93} /></mesh>
-    <mesh rotation-x={Math.PI / 2} position-y={.047}><torusGeometry args={[plazaRadius - .055, .067, 5, 64]} /><meshStandardMaterial color="#afaa8e" /></mesh>
-  </>
+  return (
+    <>
+      <mesh geometry={grass} material={finish('grass')} receiveShadow />
+      <mesh geometry={path} material={finish('paving')} receiveShadow />
+      <mesh geometry={rose} receiveShadow>
+        <meshStandardMaterial vertexColors side={T.DoubleSide} />
+      </mesh>
+      {[4.05, 7.75, 7.97, 11.48].map((r, i) => (
+        <mesh key={r} position-y={0.069} rotation-x={-Math.PI / 2} receiveShadow>
+          <ringGeometry args={[r, r + 0.105, 128]} />
+          <meshStandardMaterial color={i === 2 ? '#ffe8b4' : '#966441'} />
+        </mesh>
+      ))}
+    </>
+  )
 }

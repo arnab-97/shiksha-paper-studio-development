@@ -16,5 +16,8 @@ test('the online player record retains the canonical buddy and nickname', () => 
   const player = playerFromProfile({ userId: 'student', displayName: 'Test Student', gender: 'neutral', level: 3, ...pet })
   assert.equal(player.petType, 'puppy')
   assert.equal(player.petNickname, 'Toast')
-  assert.deepEqual(player.position, [0, 0, 14])
+  const [x, y, z] = player.position
+  assert.ok(x >= -8 && x <= 8 && z >= 22 && z <= 28)
+  assert.equal(y, 0)
+  assert.equal(player.rotationY, Math.PI)
 })

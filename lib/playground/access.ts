@@ -3,7 +3,7 @@ import { cache } from 'react'
 import { z } from 'zod'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getStudentSession } from '@/lib/student-session'
-import { genders, savedCompanion, type Profile } from './types'
+import { normalizeGender, savedCompanion, type Profile } from './types'
 
 export const gateSchema = z.object({ active: z.boolean(), allowed: z.boolean(), sprintComplete: z.boolean(), checkedAt: z.string(), exams: z.array(z.object({ id: z.uuid(), title: z.string(), endsAt: z.string().nullable() })) })
 export const playgroundConfigured = () => Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY))
@@ -33,7 +33,8 @@ export async function playgroundProfile(student: NonNullable<Awaited<ReturnType<
     admin.rpc('student_buddy_preferences_for_session', { p_student: student.id, p_buddy: null, p_nickname: null }),
     admin.from('student_progress').select('xp').eq('student_id', student.id).eq('owner_id', student.ownerId).maybeSingle(),
   ])
+  if (avatar.error && !['42P01','PGRST205'].includes(avatar.error.code)) throw avatar.error
   if (buddy.error) throw buddy.error
   const saved = buddy.data?.active === true ? buddy.data.preferences : null
-  return { userId: student.id, displayName: student.name, gender: z.enum(genders).catch('neutral').parse(avatar.data?.gender), level: Math.max(1, 1 + Math.floor((Number(progress.data?.xp) || 0) / 100)), ...savedCompanion(saved?.buddy, saved?.nickname) }
+  return { userId: student.id, displayName: student.name, gender: normalizeGender(avatar.data?.gender), level: Math.max(1, 1 + Math.floor((Number(progress.data?.xp) || 0) / 100)), ...savedCompanion(saved?.buddy, saved?.nickname) }
 }

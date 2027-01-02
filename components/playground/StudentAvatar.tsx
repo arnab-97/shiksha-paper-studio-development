@@ -2,7 +2,7 @@
 
 import { useFrame } from '@react-three/fiber'
 import { SceneLabel } from './SceneLabel'
-import { useLayoutEffect, useRef } from 'react'
+import { useRef } from 'react'
 import { Group, MathUtils, Vector3, type Mesh } from 'three'
 import type { Profile } from '@/lib/playground/types'
 import { usePlaygroundStore, worldFrame } from '@/lib/playground/store'
@@ -14,48 +14,39 @@ export function StudentAvatar({ profile, local = false, calm, seasonal }: { prof
   const legs = useRef<(Group | null)[]>([])
   const target = useRef(new Vector3())
   const initialized = useRef(false)
-  const animPhaseRef = useRef(0), strideRef = useRef(0)
   const bubble = usePlaygroundStore(s => s.world.messages.find(m => m.senderId === profile.userId && !m.groupId))
   const friend = usePlaygroundStore(s => s.world.contacts.some(c => c.id === profile.userId && c.relationship === 'friend'))
   const marked = usePlaygroundStore(s => s.marker === profile.userId)
   const outfit = profile.gender === 'female' ? '#ed9a7e' : profile.gender === 'male' ? '#919cf1' : '#6dcbbc'
   const skin = profile.gender === 'neutral' ? '#b87954' : '#dc9b73'
   const hair = profile.gender === 'female' ? '#502f29' : '#343047'
-  useLayoutEffect(() => { if (!local) model.current?.traverse(node => { node.frustumCulled = false }) }, [local, profile.gender])
   useFrame(({ clock }, dt) => {
     const actor = local ? worldFrame.local : worldFrame.remotes.get(profile.userId)
     if (!model.current || !actor) return
     const smoothing = 1 - Math.exp(-12 * dt)
-    const beforeX = model.current.position.x, beforeZ = model.current.position.z
     target.current.set(actor.position[0], actor.position[1] - (actor.animState === 'sit' ? .70 : 0), actor.position[2])
-    const spawned = !initialized.current || Math.hypot(target.current.x - beforeX, target.current.z - beforeZ) > 8
-    if (spawned) model.current.position.copy(target.current)
+    if (!initialized.current) model.current.position.copy(target.current)
     else if (local) {
       model.current.position.x = target.current.x; model.current.position.z = target.current.z
       model.current.position.y = MathUtils.lerp(model.current.position.y, target.current.y, actor.animState === 'jump' ? 1 : smoothing)
-    } else model.current.position.copy(target.current)
+    } else model.current.position.lerp(target.current, smoothing)
     initialized.current = true
     if (shadow.current) {
       shadow.current.position.set(model.current.position.x, .079, model.current.position.z)
       shadow.current.scale.setScalar(1 + actor.position[1] * .18)
     }
     const yaw = model.current.rotation.y
-    if (!local) model.current.rotation.y = actor.rotationY
-    else model.current.rotation.y += Math.atan2(Math.sin(actor.rotationY - yaw), Math.cos(actor.rotationY - yaw)) * smoothing
+    model.current.rotation.y += Math.atan2(Math.sin(actor.rotationY - yaw), Math.cos(actor.rotationY - yaw)) * smoothing
     const mode = actor.animState
-    const speed = spawned ? 0 : Math.hypot(model.current.position.x - beforeX, model.current.position.z - beforeZ) / Math.max(dt, .001)
-    animPhaseRef.current += Math.min(speed, 8) * 1.9 * dt
-    const walkingStride = mode === 'walk' || mode === 'run' ? Math.min(1, speed / 6.7) : 0
-    strideRef.current = MathUtils.lerp(strideRef.current, walkingStride, smoothing)
-    const stride = strideRef.current
-    const phase = animPhaseRef.current
+    const stride = mode === 'walk' ? 0.58 : mode === 'run' ? 1.0 : 0
+    const phase = clock.elapsedTime * (mode === 'run' ? 12 : 8)
     for (let i = 0; i < 2; i++) {
       const arm = arms.current[i], leg = legs.current[i]
       const swing = Math.sin(phase) * stride * (i ? -1 : 1)
       if (leg) leg.rotation.x = MathUtils.lerp(leg.rotation.x, mode === 'sit' ? -1.22 : mode === 'jump' ? -0.28 : swing, smoothing)
       if (arm) {
         arm.rotation.x = MathUtils.lerp(arm.rotation.x, mode === 'sit' ? -0.48 : mode === 'jump' ? -0.72 : -swing, smoothing)
-        arm.rotation.z = MathUtils.lerp(arm.rotation.z, mode === 'wave' && i === 1 ? 2.5 + Math.sin(clock.elapsedTime * 8) * 0.25 : (i ? 0.13 : -0.13), smoothing)
+        arm.rotation.z = MathUtils.lerp(arm.rotation.z, mode === 'wave' && i === 1 ? 2.5 + Math.sin(phase) * 0.25 : (i ? 0.13 : -0.13), smoothing)
       }
     }
   })
@@ -83,7 +74,7 @@ export function StudentAvatar({ profile, local = false, calm, seasonal }: { prof
       </group>)}
       <SceneLabel key={bubble?.id ?? 'label'} position={[0, 2.26, 0]} text={`${profile.displayName.trim().split(/\s+/)[0]}${local ? ' (You)' : ''}`} detail={`Lv.${profile.level}`} kind={local ? 'local' : friend ? 'friend' : 'player'} marked={marked} bubble={bubble?.body} bubbleUntil={bubble ? bubble.sentAt + 5000 : undefined} />
     </group>
-    <mesh ref={shadow} frustumCulled={local} rotation-x={-Math.PI / 2}><circleGeometry args={[.46, 20]} /><meshBasicMaterial color="#314637" transparent opacity={.22} depthWrite={false} polygonOffset polygonOffsetFactor={-2} /></mesh>
+    <mesh ref={shadow} rotation-x={-Math.PI / 2}><circleGeometry args={[.46, 20]} /><meshBasicMaterial color="#314637" transparent opacity={.22} depthWrite={false} polygonOffset polygonOffsetFactor={-2} /></mesh>
     {profile.petType && profile.petNickname && <PetCompanion key={profile.petType} pet={profile.petType} nickname={profile.petNickname} id={profile.userId} local={local} calm={calm} seasonal={seasonal} />}
   </>
 }

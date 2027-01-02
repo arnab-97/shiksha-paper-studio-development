@@ -102,17 +102,15 @@ export function PlaygroundHUD({ profile, panel, setPanel, action, interact, jump
   const unread = usePlaygroundStore(s => s.world.messages.filter(message => message.senderId !== profile.userId && message.sentAt > chatReadAt).length)
   const friendsAlerts = invites + contacts.filter(person => person.relationship === 'incoming').length
   const friendsOnline = contacts.filter(person => person.relationship === 'friend' && person.online).length
-  const reconnecting = connection.state !== 'error' && Boolean(connection.reconnecting)
-  const status = reconnecting ? 'Reconnecting…' : connection.state === 'connected' ? 'Connected' : connection.state === 'error' ? 'Connection interrupted' : 'Connecting'
+  const status = connection.state === 'connected' ? 'Connected' : connection.state === 'error' ? 'Reconnecting' : 'Connecting'
   useEffect(() => { if (panel === 'chat') return () => setChatReadAt(Date.now()) }, [panel])
   const toggle = (next: Panel) => setPanel(next === panel ? null : next)
   return <>
     <div className="pg-scene-top">
       <div className="pg-courtyard-chip pg-overlay-chip">
         <span className="pg-scene-name"><Compass size={15} aria-hidden="true" /> The Courtyard</span>
-        <span className="pg-online" data-connected={reconnecting ? false : true} title={!reconnecting && connection.state === 'connected' && connection.transport === 'heartbeat' && !demo ? 'Connected via signed-in heartbeat' : status} role="status">
-          {(reconnecting || connection.state === 'connected') && <i className="pg-live-dot" aria-hidden="true" />}
-          {reconnecting ? status : <><span className="sr-only">{status}. </span>{online} online</>}
+        <span className="pg-online" data-connected={connection.state === 'connected'} title={connection.state === 'connected' && connection.transport === 'heartbeat' && !demo ? 'Connected via signed-in heartbeat' : status} role="status">
+          <i className="pg-live-dot" aria-hidden="true" /><span className="sr-only">{status}. </span>{online} online
         </span>
         {profile.petType && profile.petNickname && <span className="pg-buddy-chip" title={`${buddies[profile.petType].animal} · Saved Study Desk buddy`}><PawPrint size={14} aria-hidden="true" /><span className="sr-only">Buddy: </span><span>{profile.petNickname}</span></span>}
       </div>

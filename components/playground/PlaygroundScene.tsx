@@ -6,7 +6,7 @@ import { PCFShadowMap, Vector3 } from 'three'
 import { isNewYearSeason } from '@/app/student/new-year-season'
 import { useCampusMotion } from './useCampusMotion'
 import { clearAt, gameDoor, slots } from '@/lib/playground/collision'
-import { controls, usePlaygroundStore, worldFrame } from '@/lib/playground/store'
+import { controls, sampleRemoteMotion, usePlaygroundStore, worldFrame } from '@/lib/playground/store'
 import { distance, MAX_PROXIMITY_RADIUS, type Profile } from '@/lib/playground/types'
 import { Campus } from './Campus'
 import { GroupTable } from './GroupTable'
@@ -21,7 +21,7 @@ export class SceneBoundary extends Component<{ children: ReactNode; fallback: Re
 function Drive({ id, calm }: { id: string; calm: boolean }) {
   const gl = useThree(s => s.gl)
   const ring = useRef<import('three').Mesh>(null)
-  const camera = useRef({ angle: 0, pitch: .40, zoom: 10.9, ySpeed: 0, lastSend: 0, aim: new Vector3(0, 2.16, 10.8), aimTarget: new Vector3(), dest: new Vector3(), drag: false })
+  const camera = useRef({ angle: 0, pitch: .40, zoom: 10.9, ySpeed: 0, aim: new Vector3(0, 2.16, 10.8), aimTarget: new Vector3(), dest: new Vector3(), drag: false })
   useEffect(() => {
     const el = gl.domElement, state = camera.current
     const down = (e: PointerEvent) => { if (e.button !== 0) return; state.drag = true; el.setPointerCapture(e.pointerId) }
@@ -46,6 +46,7 @@ function Drive({ id, calm }: { id: string; calm: boolean }) {
     return () => window.clearInterval(interval)
   }, [id])
   useFrame(({ camera: view, clock }, delta) => {
+    sampleRemoteMotion(performance.now(), delta)
     const local = worldFrame.local, state = camera.current
     if (!local) return
     const dt = Math.min(delta, .05), t = clock.elapsedTime, p = local.position
@@ -72,8 +73,8 @@ function Drive({ id, calm }: { id: string; calm: boolean }) {
     state.aim.lerp(state.aimTarget.set(p[0] - Math.sin(state.angle) * 3.45, 2.15 + p[1] * (calm ? .12 : .4), p[2] - Math.cos(state.angle) * 3.45), 1 - Math.exp(-9 * dt))
     view.position.lerp(state.dest, 1 - Math.exp(-7 * dt)); view.lookAt(state.aim); view.updateMatrixWorld()
     if (ring.current) { ring.current.position.set(p[0], .093, p[2]); ring.current.visible = controls.chatFocus }
-    if (t - state.lastSend >= .1) { state.lastSend = t; worldFrame.send?.(local) }
-  })
+    worldFrame.send?.(local)
+  }, -1)
   return <mesh ref={ring} rotation-x={-Math.PI / 2} visible={false}><ringGeometry args={[7.93, 8, 64]} /><meshBasicMaterial color="#b2f5d5" transparent opacity={.64} depthWrite={false} /></mesh>
 }
 

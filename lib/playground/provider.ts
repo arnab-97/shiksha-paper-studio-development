@@ -1,13 +1,23 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { botMove, playMatch } from './games'
+import { angleDelta } from './motion'
+import { debugPlayground, PlaygroundChannel, retryDelay, type RoomTicket } from './realtime-client'
 import { distance, playerFromProfile, type Action, type Gate, type Player, type Profile, type Snapshot } from './types'
 import { maintain, mutate, newWorld, snapshot } from './world'
 import { slots } from './collision'
 
-export type PlaygroundConnection = { state: 'connecting' } | { state: 'connected'; transport: 'realtime' | 'heartbeat' } | { state: 'error'; message: string }
-type Ticket = { topic: string; token: string }
+export type PlaygroundConnection = { state: 'connecting'; reconnecting?: boolean } | { state: 'connected'; transport: 'realtime' | 'heartbeat'; reconnecting?: boolean } | { state: 'error'; message: string }
 type Join = { kind: 'joinWorld' }
-type WorldResponse = { error?: string; gate?: Gate; snapshot?: Snapshot; revision?: number; channel?: Ticket | null }
+type Move = Extract<Action, { kind: 'move' }>
+type WorldResponse = { error?: string; gate?: Gate; snapshot?: Snapshot; revision?: number; channel?: RoomTicket | null }
+
+class WorldRequestError extends Error {
+  constructor(message: string, readonly status: number) { super(message) }
+}
+
+function transient(error: unknown) {
+  return error instanceof WorldRequestError ? [408, 429, 502, 503, 504].includes(error.status)
+    : error instanceof TypeError || (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError'))
+}
 
 export interface PlaygroundRealtimeProvider {
   connect(emit: (snapshot: Snapshot) => void, locked: (gate?: Gate) => void, status: (connection: PlaygroundConnection) => void): () => void
@@ -16,148 +26,190 @@ export interface PlaygroundRealtimeProvider {
 }
 
 export class SupabasePlaygroundProvider implements PlaygroundRealtimeProvider {
-  private emit: ((snapshot: Snapshot) => void) | null = null
-  private locked: ((gate?: Gate) => void) | null = null
-  private status: ((connection: PlaygroundConnection) => void) | null = null
   private controller: AbortController | null = null
+  private callbacks: { emit: (value: Snapshot) => void; locked: (gate?: Gate) => void; recovered: () => void } | null = null
   private queue: Promise<unknown> = Promise.resolve()
-  private moving = false
-  private lastMove: Extract<Action, { kind: 'move' }> | null = null
+  private writes = 0
+  private lastMove: Move | null = null
   private lastSent = 0
+  private moveFailures = 0
+  private nextMoveAt = 0
   private revision = -1
   private inboundOrder = 0
   private outboundOrder = 0
-  private realtime: SupabaseClient | null = null
-  private ticket: Ticket | null = null
-  private recheckAt = 0
   private ready = false
-  private subscribed = false
   private refresh: (() => void) | null = null
+  private latest: Player | null = null
 
-  refreshProfile() {
-    this.recheckAt = 0
-    this.refresh?.()
-  }
+  refreshProfile() { this.refresh?.() }
 
-  private report(error: unknown, operation: string) {
-    if (!this.controller || this.controller.signal.aborted) return
-    console.error('[playground/client]', operation, error)
-    this.ready = false
-    this.status?.({ state: 'error', message: error instanceof Error ? error.message : 'Courtyard connection interrupted.' })
-  }
-
-  private connected() {
-    if (this.ready) this.status?.({ state: 'connected', transport: this.subscribed ? 'realtime' : 'heartbeat' })
-  }
-
-  private async subscribe(ticket: Ticket, signal: AbortSignal) {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-    const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-    if (!url || !key || signal.aborted) return
-    const previousTopic = this.ticket?.topic
-    this.ticket = ticket
-    try {
-      if (this.realtime && previousTopic === ticket.topic) { await this.realtime.realtime.setAuth(ticket.token); return }
-      if (this.realtime) { await this.realtime.removeAllChannels(); this.subscribed = false }
-      if (signal.aborted) return
-      const client = createClient(url, key, { accessToken: async () => this.ticket?.token ?? null })
-      this.realtime = client
-      await client.realtime.setAuth(ticket.token)
-      if (signal.aborted) return
-      client.channel(ticket.topic, { config: { private: true, broadcast: { self: false, ack: false } } })
-        .on('broadcast', { event: 'changed' }, () => this.refresh?.())
-        .subscribe((state, error) => {
-          if (signal.aborted || this.realtime !== client) return
-          this.subscribed = state === 'SUBSCRIBED'
-          if (this.subscribed) this.refresh?.()
-          else if (state !== 'CLOSED') console.warn('[playground/realtime] Using signed-in heartbeat', state, error)
-          this.connected()
-        })
-    } catch (error) {
-      if (signal.aborted) return
-      this.subscribed = false
-      console.warn('[playground/realtime] Using signed-in heartbeat', error)
-      this.connected()
-    }
-  }
-
-  private async request(controller: AbortController, body?: Action | Join) {
+  private async request(signal: AbortSignal, body?: Action | Join) {
+    signal.throwIfAborted()
     const order = ++this.outboundOrder
-    controller.signal.throwIfAborted()
+    const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(15_000)])
     const res = await fetch('/api/playground/world', {
       ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
-      credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(9000)]),
+      credentials: 'same-origin', cache: 'no-store', signal: requestSignal,
     })
-    const data = await res.json().catch(() => null) as WorldResponse | null
-    controller.signal.throwIfAborted()
-    if (res.status === 401 || res.status === 403) this.locked?.(data?.gate)
-    if (!res.ok || !data?.snapshot || typeof data.revision !== 'number') {
-      const error = new Error(`${data?.error ?? 'The courtyard endpoint returned an unexpected response.'} [HTTP ${res.status}]`)
-      if (res.status >= 500 || res.ok) this.report(error, body?.kind ?? 'read')
-      throw error
+    const data = await res.json().catch((error: unknown) => { requestSignal.throwIfAborted(); if (transient(error)) throw error; return null }) as WorldResponse | null
+    signal.throwIfAborted()
+    if (res.status === 401 || res.status === 403) {
+      this.callbacks?.locked(data?.gate)
+      this.controller?.abort()
     }
+    if (!res.ok || !data?.snapshot || typeof data.revision !== 'number') throw new WorldRequestError(data?.error ?? 'The courtyard returned an unexpected response.', res.status)
     if (data.revision > this.revision || (data.revision === this.revision && order > this.inboundOrder)) {
       this.revision = data.revision; this.inboundOrder = order
-      this.emit?.(data.snapshot)
+      this.callbacks?.emit(data.snapshot)
     }
-    if (body?.kind === 'joinWorld') {
-      this.ready = true
-      this.recheckAt = Date.now() + (data.channel ? 450_000 : 60_000)
-      if (data.channel) void this.subscribe(data.channel, controller.signal)
-    } else if (this.recheckAt) this.ready = true
-    this.connected()
+    if (body?.kind !== 'joinWorld') this.callbacks?.recovered()
+    return data
+  }
+
+  private enqueue<T>(task: () => Promise<T>) {
+    const controller = this.controller
+    this.writes++
+    const pending = this.queue.then(task).finally(() => { if (this.controller === controller) this.writes-- })
+    this.queue = pending.catch(() => {})
+    return pending
   }
 
   connect(emit: (value: Snapshot) => void, locked: (gate?: Gate) => void, status: (connection: PlaygroundConnection) => void) {
-    const controller = new AbortController()
-    this.controller = controller; this.emit = emit; this.locked = locked; this.status = status
-    this.ready = this.subscribed = this.moving = false
-    this.revision = -1; this.lastMove = null; this.lastSent = this.recheckAt = this.outboundOrder = this.inboundOrder = 0
-    status({ state: 'connecting' })
-    const fail = (error: unknown, operation: string) => { if (!controller.signal.aborted) this.report(error, operation) }
-    this.queue = this.request(controller, { kind: 'joinWorld' }).catch(error => fail(error, 'join'))
-    let lastRead = 0, reading = true, deferred: number | undefined
-    void this.queue.finally(() => { reading = false })
-    this.refresh = () => {
-      if (controller.signal.aborted || reading || deferred !== undefined) return
-      const run = () => {
-        deferred = undefined; reading = true; lastRead = Date.now()
-        const renew = lastRead >= this.recheckAt
-        const read = renew ? this.queue.then(() => this.request(controller, { kind: 'joinWorld' })) : this.request(controller)
-        if (renew) this.queue = read.catch(() => {})
-        void read.catch(error => fail(error, renew ? 'join' : 'heartbeat')).finally(() => { reading = false })
+    const controller = new AbortController(), { signal } = controller
+    this.controller = controller; this.ready = false; this.queue = Promise.resolve()
+    this.revision = -1; this.lastMove = this.latest = null
+    this.writes = this.lastSent = this.moveFailures = this.nextMoveAt = this.outboundOrder = this.inboundOrder = 0
+    let socket: 'joined' | 'joining' | 'unavailable' = 'unavailable'
+    let outage: number | null = null, showTimer: number | undefined, httpDown = !navigator.onLine, permanent = ''
+    let reading = false, dirty = false, timer: number | undefined, scheduledFor = Infinity
+    let retries = 0, retryAt = 0, lastRead = -Infinity, recheckAt = 0, profileRequested = false, profileAfter = 0
+
+    const publish = () => {
+      if (signal.aborted) return
+      const down = httpDown || socket === 'joining'
+      if (down && outage === null) {
+        outage = performance.now()
+        showTimer = window.setTimeout(publish, 3_010)
+      } else if (!down) {
+        outage = null
+        window.clearTimeout(showTimer)
       }
-      const delay = 100 - (Date.now() - lastRead)
-      if (delay > 0) deferred = window.setTimeout(run, delay)
-      else run()
+      const reconnecting = outage !== null && performance.now() - outage >= 3_000
+      status(permanent ? { state: 'error', message: permanent } : this.ready && !httpDown
+        ? { state: 'connected', transport: socket === 'joined' ? 'realtime' : 'heartbeat', reconnecting }
+        : { state: 'connecting', reconnecting })
     }
-    const timer = window.setInterval(this.refresh, 950)
+
+    const channel = new PlaygroundChannel(this.userId, revision => {
+      if (revision !== undefined && revision <= this.revision) return
+      dirty = true; schedule(0)
+    }, state => { socket = state; publish() })
+    this.callbacks = { emit, locked, recovered: () => { if (this.ready && (httpDown || permanent)) { httpDown = false; permanent = ''; publish() } } }
+
+    const schedule = (delay: number) => {
+      if (signal.aborted || reading || document.hidden || !navigator.onLine) return
+      const now = performance.now(), at = Math.max(now + delay, retryAt, lastRead + 120)
+      if (at >= scheduledFor) return
+      window.clearTimeout(timer)
+      scheduledFor = at
+      timer = window.setTimeout(() => { scheduledFor = Infinity; void poll() }, Math.max(0, at - now))
+    }
+
+    const poll = async () => {
+      if (signal.aborted || reading || document.hidden || !navigator.onLine) return
+      const now = performance.now()
+      const renew = now >= recheckAt || (profileRequested && now >= profileAfter)
+      reading = true; dirty = false; lastRead = now
+      let delay = socket === 'joined' ? 1_500 : 650
+      try {
+        const result = renew ? await this.enqueue(() => this.request(signal, { kind: 'joinWorld' })) : await this.request(signal)
+        if (signal.aborted) return
+        if (renew) {
+          this.ready = true; profileRequested = false; profileAfter = performance.now() + 5_000
+          recheckAt = performance.now() + (result.channel ? 450_000 : 60_000)
+          channel.update(result.channel ?? null)
+        }
+        httpDown = false; permanent = ''; retryAt = retries = 0
+        publish()
+      } catch (error) {
+        if (signal.aborted) return
+        debugPlayground(renew ? 'ticket/profile refresh' : 'world refresh', error)
+        if (retries % 2 === 1) httpDown = true
+        if (!transient(error)) permanent = error instanceof Error ? error.message : 'Could not connect to the courtyard.'
+        // One retry per refresh; repeated failures back off the next refresh cycle too.
+        delay = retryDelay(retries++)
+        retryAt = performance.now() + delay
+        publish()
+      } finally {
+        reading = false
+        schedule(dirty ? 0 : delay)
+      }
+    }
+
+    this.refresh = () => { profileRequested = true; schedule(0) }
+    const visible = () => {
+      if (document.hidden) { window.clearTimeout(timer); scheduledFor = Infinity; return }
+      this.refresh?.()
+    }
+    const online = () => { retryAt = 0; channel.online(); schedule(0) }
+    const offline = () => { httpDown = true; publish(); window.clearTimeout(timer); scheduledFor = Infinity }
+    document.addEventListener('visibilitychange', visible)
+    window.addEventListener('online', online); window.addEventListener('offline', offline)
+    signal.addEventListener('abort', () => { void channel.close() }, { once: true })
+    publish(); schedule(0)
     return () => {
-      window.clearInterval(timer); window.clearTimeout(deferred); controller.abort()
-      this.emit = this.locked = this.status = this.refresh = null
-      void this.realtime?.removeAllChannels(); this.realtime = null; this.ticket = null
+      window.clearTimeout(timer); window.clearTimeout(showTimer); controller.abort()
+      document.removeEventListener('visibilitychange', visible)
+      window.removeEventListener('online', online); window.removeEventListener('offline', offline)
+      if (this.controller === controller) { this.controller = this.callbacks = this.refresh = null; this.latest = null }
     }
+  }
+
+  constructor(private userId: string) {}
+
+  private checkpoint(player: Player): Move {
+    return { kind: 'move', position: [...player.position], rotationY: player.rotationY, animState: player.animState }
   }
 
   move(player: Player) {
-    const message: Extract<Action, { kind: 'move' }> = { kind: 'move', position: [...player.position], rotationY: player.rotationY, animState: player.animState }
+    this.latest = player
+    const now = performance.now(), signal = this.controller?.signal
+    if (!signal || signal.aborted || !this.ready || this.writes || now < this.nextMoveAt || !navigator.onLine) return
     const previous = this.lastMove
-    const same = previous && previous.animState === message.animState && distance(previous.position, message.position) < .05 && Math.abs(previous.rotationY - message.rotationY) < .06
-    const now = Date.now(), controller = this.controller
-    if (!controller || !this.ready || this.moving || now - this.lastSent < (same ? 5000 : 95)) return
-    this.lastMove = message; this.lastSent = now; this.moving = true
-    void this.action(message).catch(error => {
-      if (!controller.signal.aborted) console.error('[playground/client] movement', error)
-      if (!controller.signal.aborted) this.lastMove = null
-    }).finally(() => { if (!controller.signal.aborted) this.moving = false })
+    const turn = previous ? Math.abs(angleDelta(previous.rotationY, player.rotationY)) : Infinity
+    const transition = previous?.animState !== player.animState || turn > 25 * Math.PI / 180
+    const stationary = previous && !transition && distance(previous.position, player.position) < .035 && turn < .06
+    if (!transition && now - this.lastSent < (stationary ? 6_000 : 145)) return
+    const message = this.checkpoint(player)
+    this.lastSent = now; this.lastMove = message
+    void this.enqueue(() => this.request(signal, message)).then(() => {
+      if (!signal.aborted) this.moveFailures = this.nextMoveAt = 0
+    }, error => {
+      if (signal.aborted) return
+      this.lastMove = null
+      this.nextMoveAt = performance.now() + retryDelay(this.moveFailures++)
+      debugPlayground('location checkpoint', error)
+    })
   }
 
   action(action: Action) {
-    const controller = this.controller
-    if (!controller || !this.ready) return Promise.reject(new Error('The courtyard is not connected.'))
-    const pending = this.queue.then(() => this.request(controller, action))
-    this.queue = pending.catch(() => {})
-    return pending
+    const signal = this.controller?.signal
+    if (!signal || signal.aborted || !this.ready) return Promise.reject(new Error('The courtyard is not connected.'))
+    const player = this.latest
+    const requiresLocation = action.kind === 'seat' || action.kind === 'createGroup' || action.kind === 'requestGroup' || (action.kind === 'chat' && !action.groupId)
+    const checkpoint = requiresLocation && player && !player.seatedGroupId && (!this.lastMove || distance(this.lastMove.position, player.position) >= .09) ? this.checkpoint(player) : null
+    return this.enqueue(async () => {
+      try {
+        if (checkpoint) {
+          await this.request(signal, checkpoint)
+          this.lastMove = checkpoint
+        }
+        await this.request(signal, action)
+      } catch (error) {
+        if (transient(error)) throw new Error('The courtyard did not respond. Check the result before trying again.')
+        throw error
+      }
+    })
   }
 }
 

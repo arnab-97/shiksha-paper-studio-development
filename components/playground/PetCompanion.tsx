@@ -1,7 +1,7 @@
 'use client'
 
 import { useFrame } from '@react-three/fiber'
-import { useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { BoxGeometry, Group, MathUtils, MeshStandardMaterial, SphereGeometry, Vector3 } from 'three'
 import { buddies, type BuddyId } from '@/app/student/pip-buddies'
 import { worldFrame } from '@/lib/playground/store'
@@ -34,6 +34,7 @@ export function PetCompanion({ pet, nickname, id, local, calm, seasonal }: { pet
   const target = useRef(new Vector3()), phase = useRef(0), motion = useRef(0)
   const fly = locomotion[pet] === 'fly', rabbit = pet === 'rabbit', puppy = pet === 'puppy', fox = pet === 'fox', otter = pet === 'otter'
   const { coat, soft, accent } = buddies[pet]
+  useLayoutEffect(() => { if (!local) model.current?.traverse(node => { node.frustumCulled = false }) }, [local, pet, seasonal])
   useFrame(({ clock }, delta) => {
     const player = local ? worldFrame.local : worldFrame.remotes.get(id)
     const root = model.current, rig = body.current

@@ -18,6 +18,7 @@ export function SeatHighlights({ groups }: { groups: CampusGroup[] }) {
     rings.count = 0
     if (!p || p.seatId) return
     for (const seat of seats) {
+      if (seat.seatId.startsWith('arcade:') !== (p.zone === 'game_zone')) continue
       if (worldFrame.seats.has(seat.seatId) || distance(p.position, seat.position) > (seat.groupId ? 5 : 2.6)) continue
       if (seat.groupId && !groups.find((g) => g.id === seat.groupId)?.members.some((m) => m.id === p.userId)) continue
       const [x, , z] = seat.position

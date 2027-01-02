@@ -3,6 +3,11 @@ import { bounds } from './collision.ts'
 import { emotes, styleFor } from './style.ts'
 import { normalizeGender, savedCompanion, type Player, type Snapshot } from './types.ts'
 
+export const arcadeBus = {
+  send: null as null | ((data: object) => void),
+  receive: null as null | ((id: string, data: unknown) => void),
+}
+let removal = Promise.resolve()
 export type Ticket = { topic: string; token: string }
 type Packet = Player & { seq: number; session: string }
 const motions = ['idle', 'walk', 'run', 'jump', 'sit', 'wave']
@@ -31,6 +36,9 @@ function packet(raw: unknown, id: string, name: string): Packet | null {
   return {
     userId: id,
     displayName: name,
+    zone: p.zone === 'game_zone' ? 'game_zone' : 'courtyard',
+    vx: Number.isFinite(p.vx) ? p.vx : 0,
+    vz: Number.isFinite(p.vz) ? p.vz : 0,
     session: p.session,
     seq: p.seq,
     gender,
@@ -62,6 +70,41 @@ export class CampusRoom {
   private generation = 0
   private retry?: ReturnType<typeof setTimeout>
   private seq = 0
+  private lastYaw = 0
+  private previous?: Packet
+  private lastFrame = 0
+  private opening = false
+  readonly proofs = new Map<string, string>()
+  proof(value: string) {
+    this.send('location', { id: this.self.userId, value })
+  }
+  private game = (data: object) => this.send('arcade', { id: this.self.userId, data })
+  private broadcast(p: Packet) {
+    const now = performance.now(),
+      old = this.previous,
+      dt = Math.max(0.04, (now - this.lastFrame) / 1000)
+    const [x, y, z] = p.position,
+      moving = old && old.zone === p.zone && ['jump', 'walk', 'run'].includes(p.animState)
+    const round = (n: number) => Math.round(n * 1000) / 1000
+    const velocity = (i: number) =>
+      moving && old ? round(Math.max(-6.7, Math.min(6.7, (p.position[i] - old.position[i]) / dt))) : 0
+    this.send('player_move', {
+      id: p.userId,
+      zN: p.zone,
+      x: round(x),
+      y: round(y),
+      z: round(z),
+      vx: velocity(0),
+      vz: velocity(2),
+      r: round(p.rotationY),
+      a: motions.indexOf(p.animState),
+      s: p.seq,
+      e: p.emote ? emotes.indexOf(p.emote) + 1 : 0,
+    })
+    this.lastFrame = now
+    this.previous = p
+    this.lastYaw = p.rotationY
+  }
   private nextMove = 0
   private lastSent = 0
   private lastState = ''
@@ -102,7 +145,7 @@ export class CampusRoom {
   }
   private visual(peer: Packet): Player {
     const saved = this.committed.get(peer.userId)
-    if (saved && (!this.joined || (saved.seatVersion ?? 0) > (peer.seatVersion ?? 0))) return saved
+    if (saved && (saved.seatVersion ?? 0) > (peer.seatVersion ?? 0)) return saved
     return peer
   }
   project(world: Snapshot): Snapshot {
@@ -147,6 +190,7 @@ export class CampusRoom {
       petType,
       petNickname,
       stylePrefs,
+      zone: this.self.zone ?? 'courtyard',
       position: [...position],
       rotationY,
       animState,
@@ -174,33 +218,58 @@ export class CampusRoom {
   private track(state: Packet) {
     const ch = this.channel
     if (!ch || !this.joined) return
+    const { position, rotationY, animState, emote, emoteAt, updatedAt, ...metadata } = state
     void ch
-      .track(state)
+      .track(metadata)
       .then((status) => {
         if (status !== 'ok') this.failed(ch)
+        else if (
+          this.channel === ch &&
+          this.joined &&
+          state.zone === this.self.zone &&
+          !['walk', 'run', 'jump'].includes(this.self.animState)
+        )
+          this.snapshot(false)
       })
       .catch(() => this.failed(ch))
   }
   private snapshot(request: boolean) {
     const state = this.current()
-    if (request) this.track(state)
-    this.send('player_move', state)
-    if (request) this.send('request_snapshot', { userId: this.self.userId })
+    if (request) {
+      this.track(state)
+      this.lastSeat = state.seatId ?? null
+      this.lastAppearance = this.appearance(state)
+    }
+    this.broadcast(state)
+    if (request) {
+      this.send('request_snapshot', { userId: this.self.userId })
+    }
+  }
+  private appearance(p: Player) {
+    return [
+      p.zone ?? 'courtyard',
+      p.gender,
+      p.petType,
+      p.petNickname,
+      p.level,
+      JSON.stringify(p.stylePrefs),
+      p.seatVersion,
+    ].join('|')
   }
   update(player: Player) {
     this.self = player
     if (!this.live) return
     const now = performance.now()
-    const appearance = [player.gender, player.petType, player.petNickname, player.level, JSON.stringify(player.stylePrefs)].join(
-      '|'
-    )
+    const appearance = this.appearance(player)
     const seat = player.seatId ?? null
     const state = [player.animState, player.emote, player.emoteAt, seat, player.claimedAt].join('|')
     const moving = ['walk', 'run', 'jump'].includes(player.animState)
     if (
       appearance === this.lastAppearance &&
       state === this.lastState &&
-      (moving ? now < this.nextMove : now - this.lastSent < 2000)
+      (moving
+        ? now < this.nextMove && Math.cos(player.rotationY - this.lastYaw) >= Math.cos((25 * Math.PI) / 180)
+        : now - this.lastSent < 3000)
     )
       return
     const p = this.current()
@@ -209,9 +278,11 @@ export class CampusRoom {
       if (seat) this.send('seat_claim', p)
     }
     if (this.lastSeat !== seat || appearance !== this.lastAppearance) this.track(p)
-    this.send('player_move', p)
+    this.broadcast({ ...p, seq: ++this.seq })
     const interval = 1000 / 14
-    this.nextMove = (moving && state === this.lastState && now - this.nextMove < interval ? this.nextMove : now) + interval
+    this.nextMove =
+      (moving && state === this.lastState && now >= this.nextMove && now - this.nextMove < interval ? this.nextMove : now) +
+      interval
     this.lastSeat = seat
     this.lastState = state
     this.lastAppearance = appearance
@@ -227,9 +298,19 @@ export class CampusRoom {
       const name = this.names.get(id)
       if (!name || id === this.self.userId) continue
       const latest = entries.at(-1)
-      const p = packet(latest, id, name)
-      if (!p) continue
       const prev = this.peers.get(id)
+      const base = prev?.session === latest?.session ? prev : this.committed.get(id)
+      const p = packet(
+        {
+          position: base?.position ?? [0, 0, 10],
+          rotationY: base?.rotationY ?? 0,
+          animState: latest?.seatId ? 'sit' : 'idle',
+          ...latest,
+        },
+        id,
+        name
+      )
+      if (!p) continue
       next.set(id, prev && prev.session === p.session && prev.seq >= p.seq ? prev : p)
     }
     const first = !this.active
@@ -245,9 +326,45 @@ export class CampusRoom {
     this.attempt = 0
     this.transport(true)
     this.changed()
-    if (first || gained) this.send('request_snapshot', { userId: this.self.userId })
+    if (gained && !first) this.snapshot(false)
+    for (const id of this.proofs.keys()) if (!next.has(id)) this.proofs.delete(id)
   }
-  private receive(raw: unknown) {
+  private receive(raw: unknown, motionOnly = false) {
+    if (motionOnly && raw && typeof raw === 'object' && 'id' in raw) {
+      const m = raw as {
+          id: string
+          zN: string
+          x: number
+          y: number
+          z: number
+          vx: number
+          vz: number
+          r: number
+          a: number
+          s: number
+          e: number
+        },
+        prev = this.peers.get(m.id)
+      if (
+        !prev ||
+        ![m.x, m.y, m.z, m.vx, m.vz, m.r, m.a, m.s, m.e].every(Number.isFinite) ||
+        m.zN !== prev.zone ||
+        (m.a === 4) !== !!prev.seatId
+      )
+        return
+      const emote = emotes[m.e - 1] ?? null
+      raw = {
+        ...prev,
+        position: [m.x, m.y, m.z],
+        rotationY: m.r,
+        vx: m.vx,
+        vz: m.vz,
+        animState: motions[m.a],
+        seq: m.s,
+        emote,
+        emoteAt: emote === prev.emote ? prev.emoteAt : Date.now(),
+      }
+    }
     const id = (raw as Partial<Packet> | null)?.userId
     if (!id) return
     const prev = this.peers.get(id)
@@ -256,6 +373,7 @@ export class CampusRoom {
     if (!p || prev.session !== p.session || p.seq <= prev.seq) return
     this.peers.set(id, p)
     this.motion(this.visual(p))
+    if (motionOnly) return
     if (
       p.seatId !== prev.seatId ||
       p.seatVersion !== prev.seatVersion ||
@@ -269,19 +387,19 @@ export class CampusRoom {
   private failed(ch?: RealtimeChannel) {
     if (this.disposed || ch !== this.channel || this.retry) return
     this.joined = false
+    if (arcadeBus.send === this.game) arcadeBus.send = null
     this.transport(false)
     this.retry = setTimeout(
       () => {
         this.retry = undefined
         if (this.ticket) void this.connect(this.ticket, true)
       },
-      Math.min(30000, 1000 * 2 ** Math.min(5, this.attempt++))
+      Math.min(15000, 1000 * 2 ** Math.min(5, this.attempt++))
     )
   }
   recover() {
     if (this.disposed) return
-    if (this.joined) this.snapshot(true)
-    else if (this.ticket) void this.connect(this.ticket, true)
+    if (!this.joined && this.ticket && !this.opening) this.failed(this.channel)
   }
   async connect(ticket: Ticket, force = false) {
     if (this.disposed) return
@@ -290,10 +408,13 @@ export class CampusRoom {
     if (!url || !key) return
     const previous = this.ticket
     this.ticket = ticket
+    if (this.opening) return
+    this.opening = true
     try {
-      if (!force && this.channel && previous?.topic === ticket.topic && this.joined) {
+      await removal
+      if (this.disposed) return
+      if (!force && previous?.topic === ticket.topic && (this.channel || this.retry)) {
         await this.client?.realtime.setAuth(ticket.token)
-        this.snapshot(true)
         return
       }
       const generation = ++this.generation
@@ -304,7 +425,10 @@ export class CampusRoom {
       this.joined = false
       if (old) await this.client?.removeChannel(old)
       if (this.disposed || generation !== this.generation) return
-      const client = (this.client ??= createClient(url, key, { accessToken: async () => this.ticket?.token ?? null }))
+      const client = (this.client ??= createClient(url, key, {
+        realtime: { heartbeatIntervalMs: 15000, timeout: 20000 },
+        accessToken: async () => this.ticket?.token ?? null,
+      }))
       await client.realtime.setAuth(ticket.token)
       if (this.disposed || generation !== this.generation) return
       this.attach(
@@ -314,6 +438,8 @@ export class CampusRoom {
       )
     } catch {
       this.failed(this.channel)
+    } finally {
+      this.opening = false
     }
   }
   attach(ch: RealtimeChannel) {
@@ -330,13 +456,25 @@ export class CampusRoom {
     ch.on('presence', { event: 'sync' }, sync)
       .on('presence', { event: 'join' }, sync)
       .on('presence', { event: 'leave' }, sync)
+      .on('broadcast', { event: 'arcade' }, ({ payload }) => {
+        if (ch === this.channel && this.peers.has(payload?.id)) arcadeBus.receive?.(payload.id, payload.data)
+      })
+      .on('broadcast', { event: 'location' }, ({ payload }) => {
+        if (
+          ch === this.channel &&
+          this.peers.has(payload?.id) &&
+          typeof payload.value === 'string' &&
+          payload.value.length < 384
+        )
+          this.proofs.set(payload.id, payload.value)
+      })
       .on('broadcast', { event: 'changed' }, () => this.refresh())
       .on('broadcast', { event: 'request_snapshot' }, () => {
         if (this.channel === ch) this.snapshot(false)
       })
     for (const event of ['player_move', 'seat_claim', 'seat_release']) {
       ch.on('broadcast', { event }, ({ payload }) => {
-        if (ch === this.channel) this.receive(payload)
+        if (ch === this.channel) this.receive(payload, event === 'player_move')
       })
     }
     ch.subscribe((status) => {
@@ -344,7 +482,9 @@ export class CampusRoom {
       if (status === 'SUBSCRIBED') {
         clearTimeout(this.retry)
         this.retry = undefined
+        if (this.joined) return
         this.joined = true
+        arcadeBus.send = this.game
         this.snapshot(true)
         this.refresh()
       } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') this.failed(ch)
@@ -355,8 +495,14 @@ export class CampusRoom {
     clearTimeout(this.retry)
     const ch = this.channel
     this.channel = undefined
-    if (ch && this.joined) void ch.untrack().catch(() => {})
-    void this.client?.removeAllChannels()
+    if (arcadeBus.send === this.game) arcadeBus.send = null
     this.peers.clear()
+    removal = removal
+      .then(async () => {
+        if (ch) await this.client?.removeChannel(ch)
+        this.client?.realtime.disconnect()
+      })
+      .catch(() => {})
+    return removal
   }
 }

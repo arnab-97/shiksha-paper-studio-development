@@ -27,9 +27,13 @@ export function street(k: CampusKit) {
     }
   })
   k.post(-5.4, 1.56, 14, 0.19, 3.12, wood, 'oak')
-  ;['Study Meadow  ←', 'Gazebo  ↖', 'Game Zone  ↗'].forEach((line, i) =>
-    k.sign(-5.4, 2.92 - 0.59 * i, 14.15, 2.94, 0.54, [line], i === 2 ? '#4d417f' : '#774530', cream, 0.22)
-  )
+  k.at(-5.4,14,.38,()=>{
+    ;['← Study Meadow','↖ Gazebo','↗ Game Zone'].forEach((line,i)=>{
+      const y=3.1-i*.71
+      k.box(0,y,0,3.6,.65,.21,wood)
+      for(const s of [-1,1])k.sign(0,y,s*.115,3.5,.59,[line],i===2?'#244b54':'#603121',cream,s===1?0:Math.PI)
+    })
+  })
   for (const x of [-6, 6]) {
     k.ao(x, 39, 2.3, 2)
     if (x < 0) {

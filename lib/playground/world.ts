@@ -164,13 +164,18 @@ export function mutate(
       ? roster.find((person) => person.userId === action.target && person.userId !== me)
       : undefined
   const peer = target ? world.players.find((person) => person.userId === target.userId) : undefined
+  if (
+    player.zone === 'game_zone' &&
+    (action.kind === 'seat' || action.kind === 'createGroup' || (action.kind === 'requestGroup' && !action.fromDrawer))
+  )
+    throw new WorldError('Return to the courtyard to use a group table.')
   switch (action.kind) {
     case 'standUp': {
       if (player.seatId || player.seatedGroupId) release(world, player)
       return
     }
     case 'takeSeat': {
-      const options = nearbySeats(player.position, world.groups)
+      const options = nearbySeats(player.position, world.groups, player.zone)
       seat(world, player, options, now, action.seatId, action.claimedAt)
       return
     }
@@ -183,11 +188,17 @@ export function mutate(
       if (!clearAt(x, z, world.groups) || y < 0 || y > 1.5 || action.animState === 'sit') return
       const max = 1.1 + Math.min(2000, Math.max(0, now - oldTime)) * 0.008
       if (!demo && Math.hypot(player.position[0] - x, player.position[2] - z) > max) return
-      Object.assign(player, { movedAt: now, position: action.position, rotationY: action.rotationY, animState: action.animState })
+      Object.assign(player, {
+        movedAt: now,
+        position: action.position,
+        rotationY: action.rotationY,
+        animState: action.animState,
+      })
       return
     }
     case 'chat': {
-      if (now - (world.chatAt[me] ?? 0) < CHAT_INTERVAL_MS) throw new WorldError('Wait a moment before sending another message.')
+      if (now - (world.chatAt[me] ?? 0) < CHAT_INTERVAL_MS)
+        throw new WorldError('Wait a moment before sending another message.')
       const body = maskMessage(action.text.trim())
       if (!body || body.length > 200) throw new WorldError('Enter a message up to 200 characters.')
       const recipients = action.groupId
@@ -200,6 +211,8 @@ export function mutate(
               .filter(
                 (person) =>
                   person.userId !== me &&
+                  !unlocated.has(person) &&
+                  (person.zone ?? 'courtyard') === (player.zone ?? 'courtyard') &&
                   distance(person.position, player.position) <= MAX_PROXIMITY_RADIUS &&
                   !pair(world.mutes, me, person.userId) &&
                   !pair(world.mutes, person.userId, me)
@@ -264,7 +277,14 @@ export function mutate(
         )
           throw new WorldError('This student cannot join the table now.')
         group.members.push({ id: target.userId, name: target.displayName, seat: null })
-        if (peer && !peer.seatId && distance(peer.position, slots[group.slot]) <= 6) atTable(world, group, peer, now)
+        if (
+          peer &&
+          !unlocated.has(peer) &&
+          peer.zone !== 'game_zone' &&
+          !peer.seatId &&
+          distance(peer.position, slots[group.slot]) <= 6
+        )
+          atTable(world, group, peer, now)
       }
       group.requests = group.requests.filter((person) => person.id !== target.userId)
       return
@@ -396,7 +416,9 @@ export function mutate(
     case 'playMatch':
     case 'rematch':
     case 'leaveMatch': {
-      const index = world.matches.findIndex((match) => match.id === action.matchId && (match.host === me || match.guest === me))
+      const index = world.matches.findIndex(
+        (match) => match.id === action.matchId && (match.host === me || match.guest === me)
+      )
       if (index < 0) throw new WorldError('This match is not available.')
       const match = world.matches[index]
       if (action.kind === 'leaveMatch') {
@@ -415,6 +437,7 @@ export function mutate(
   }
 }
 
+export const unlocated = new WeakSet<Player>()
 export function maintain(world: World, now: number) {
   // Adopt chair records from the earlier room format. Presence controls membership.
   for (const p of world.players) {
@@ -434,10 +457,17 @@ export function maintain(world: World, now: number) {
     }
   world.matches = world.matches
     .filter((match) => now - match.deadline < 600_000 && !(match.status === 'waiting' && match.deadline <= now))
-    .map((match) => (match.kind === 'quiz' && match.status === 'active' && now >= match.deadline ? finishQuiz(match) : match))
+    .map((match) =>
+      match.kind === 'quiz' && match.status === 'active' && now >= match.deadline ? finishQuiz(match) : match
+    )
 }
 
-export function snapshot(world: World, roster: Pick<Profile, 'userId' | 'displayName'>[], me: string, now: number): Snapshot {
+export function snapshot(
+  world: World,
+  roster: Pick<Profile, 'userId' | 'displayName'>[],
+  me: string,
+  now: number
+): Snapshot {
   const rosterIds = new Set(roster.map((person) => person.userId))
   const visible = world.players.filter((player) => rosterIds.has(player.userId))
   const player = visible.find((person) => person.userId === me)
@@ -461,7 +491,9 @@ export function snapshot(world: World, roster: Pick<Profile, 'userId' | 'display
         claimedAt,
         emote,
         emoteAt,
+        zone,
       }) => ({
+        zone,
         stylePrefs,
         seatId,
         seatVersion,
@@ -512,7 +544,10 @@ export function snapshot(world: World, roster: Pick<Profile, 'userId' | 'display
               (player &&
                 visible.some(
                   (person) =>
-                    person.userId === message.senderId && distance(person.position, player.position) <= MAX_PROXIMITY_RADIUS
+                    person.userId === message.senderId &&
+                    !unlocated.has(person) &&
+                    (person.zone ?? 'courtyard') === (player.zone ?? 'courtyard') &&
+                    distance(person.position, player.position) <= MAX_PROXIMITY_RADIUS
                 )))
       )
       .slice(0, 48)

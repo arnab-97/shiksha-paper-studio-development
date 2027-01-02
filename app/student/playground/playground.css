@@ -990,6 +990,18 @@
 @media (prefers-reduced-motion: no-preference) {
   .pg-drawer { animation: pg-drawer-in 180ms ease-out both; }
   .pg-game-popup { animation: pg-game-in 180ms ease-out both; }
+.pg-page:has(.pg-toolbar[data-focus]) {position:fixed!important;inset:0!important;max-width:none!important;width:100%!important;padding:0!important;margin:0!important;z-index:100;background:var(--pg-card)}
+.pg-toolbar[data-focus]~.pg-stage{height:100dvh!important;min-height:0;border-radius:0}
+.pg-page:has([data-focus]) :is(.pg-heading,.pg-intro,.pg-stage-foot),.pg-toolbar[data-focus]>:not(.pg-focus){display:none}
+.pg-toolbar[data-focus]{position:absolute;right:14px;bottom:15px;z-index:12}
+.pg-iris{position:absolute;inset:0;z-index:30;background:radial-gradient(circle,#123249,#10172a 65%);animation:pg-travel .36s both;pointer-events:none}
+@keyframes pg-travel{0%,100%{opacity:0;clip-path:circle(0 at 50% 60%)}42%,58%{opacity:1;clip-path:circle(90% at 50% 60%)}}
+@media(prefers-reduced-motion:reduce){.pg-iris{animation:none}}
+.pg-contact-name .pg-zone{display:block;background:var(--pg-line);padding:2px 6px;border-radius:12px;width:fit-content}
+.pg-stage .pg-interact[data-leave]{bottom:65px}
+.pg-game-popup.pg-arcade{backdrop-filter:blur(18px);background:color-mix(in srgb,var(--pg-card) 95%,transparent);width:min(540px,94vw)}
+.pg-arcade .pg-row{flex-wrap:wrap;gap:10px}.pg-arcade form input{flex:1;min-width:110px;width:60%}
+.pg-four,.pg-cards{display:grid;gap:5px;grid-template-columns:repeat(7,1fr)}.pg-four button{display:grid;gap:4px;padding:3px;border-radius:8px}.pg-four button:enabled:hover{background:var(--pg-brand)}.pg-four span{border-radius:50%;aspect-ratio:1;background:var(--pg-line)}.pg-four span[data-side='1']{background:#12968d}.pg-four span[data-side='2']{background:#ef9452}.pg-cards .pg-button{padding:2px;min-height:55px;flex-direction:column}.pg-cards .pg-button:disabled{opacity:.85}.pg-cards .pip-portrait{width:32px;height:32px;position:static}.pg-lane{background:var(--pg-line);border-radius:12px;padding:4px;color:var(--pg-brand)}.pg-lane svg{transition:margin-left .12s}.pg-rope progress{width:80%;accent-color:var(--pg-brand)}.pg-arcade canvas{flex-shrink:0}
 }
 @keyframes pg-drawer-in { from { opacity: 0; transform: translateX(13px); } }
 @keyframes pg-game-in { from { opacity: 0; transform: translate(-50%, -48%) scale(.98); } }

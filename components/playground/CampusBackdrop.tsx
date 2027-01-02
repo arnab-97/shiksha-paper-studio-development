@@ -29,7 +29,8 @@ function tree(k: CampusKit, x: number, z: number, i: number) {
   const h = i === 0 ? 1.56 : 0.87 + k.rand() * 0.32
   k.ao(x, z, 5 * h, 4 * h)
   k.add('taper', [x, h * 2.3, z], [0.8 * h, 4.6 * h, 0.8 * h], birch ? '#e6ddc6' : '#81543d', 'plain')
-  if (birch) for (let j = 0; j < 9; j++) k.post(x, h * (0.25 + j * 0.36), z, (0.81 - j * 0.022) * h, 0.065, '#63564b', 'plain')
+  if (birch)
+    for (let j = 0; j < 9; j++) k.post(x, h * (0.25 + j * 0.36), z, (0.81 - j * 0.022) * h, 0.065, '#63564b', 'plain')
   for (let j = 0; j < (slim ? 5 : 12); j++) {
     const a = j * 2.4,
       d = slim ? 0.14 : (1 - j / 16) * 2.34 * h
@@ -44,12 +45,12 @@ function tree(k: CampusKit, x: number, z: number, i: number) {
         ? ['#244f39', '#316648', '#497d42', '#639747']
         : ['#34693c', '#53863d', '#77a442', '#97b952']
     k.add(
-      'crown',
+      slim ? 'cone' : 'crown',
       [u, y, v],
-      [w, slim ? 3.75 * h : w * 0.63, w * 0.95],
+      slim ? [w * 1.65, 3.75 * h, w * 1.65] : [w, w * 0.63, w * 0.95],
       palette[Math.min(3, Math.floor(j / (slim ? 1.4 : 3)))],
       'foliage',
-      [k.rand(), a, 0.17]
+      slim ? [0, a, 0] : [k.rand(), a, 0.17]
     )
     if (!slim)
       for (let q = 0; q < 7; q++) {
@@ -144,12 +145,59 @@ export function backdrop(k: CampusKit) {
           z = -55 - k.rand() * 44,
           h = 6 + k.rand() * 15
         k.post(x, h * 0.29, z, 0.77, h * 0.58, wood, 'plain')
-        k.add('crown', [x, h * 0.73, z], [6, h * 0.89, 6], j % 2 ? '#497f4b' : '#75964a', 'foliage')
+        if (j % 3)
+          for (let layer = 0; layer < 4; layer++) {
+            const w = (0.58 - layer * 0.093) * h
+            k.add(
+              'cone',
+              [x, h * (0.42 + layer * 0.16), z],
+              [w, h * 0.46, w],
+              ['#245442', '#327054', '#428055', '#72a353'][layer],
+              'foliage',
+              [0, layer, 0]
+            )
+          }
+        else
+          for (let n = 0; n < 6; n++)
+            k.add(
+              'crown',
+              [x + Math.sin(n * 2.4) * 2.6, h * 0.62 + n * 0.63, z + Math.cos(n * 2.4) * 2.6],
+              [7, 5.4, 6],
+              n < 3 ? '#4b834b' : '#85ab51',
+              'foliage'
+            )
       }
       for (let j = -3; j <= 3; j++)
-        k.add('crown', [j * 34, -9, -105 - k.rand() * 12], [86, 46 + k.rand() * 32, 75], j % 2 ? '#689557' : '#58826b', 'plain')
+        k.add(
+          'crown',
+          [j * 34, -9, -105 - k.rand() * 12],
+          [86, 46 + k.rand() * 32, 75],
+          j % 2 ? '#689557' : '#58826b',
+          'plain'
+        )
     })
   }
+  for (const side of [-1, 1])
+    k.at(side * 9, side > 0 ? 20 : 31, side * 0.25, () => {
+      k.box(0, 0.041, 0, 3.5, 0.06, 2.6, 'white', 'plaid')
+      for (const s of [-1, 1]) {
+        k.add('bevel', [s * 1, 0.19, 0.46], [0.89, 0.26, 0.64], s > 0 ? gold : cream, 'plain', [0, s * 0.2, 0])
+        k.box(0.12, 0.11 + s * 0.04, -0.37, 0.65, 0.075, 0.47, s > 0 ? '#52888a' : cream, 'plain', s * 0.18)
+      }
+      for (let j = -6; j <= 6; j++) {
+        const x = j * 0.55,
+          z = -3.9 + j * j * 0.046
+        flowers(k, x, z, 0.06, 0.43, 13)
+        k.post(x, 0.1, z + 0.44, 0.46, 0.17, cream, 'stone')
+      }
+      for (let j = 0; j < 6; j++)
+        k.add('disk', [-side * (2.3 + j * 0.69), 0.035, 0.4 * Math.sin(j)], [0.65, 0.067, 0.48], cream, 'stone')
+      for (const s of [-1, 1]) {
+        k.post(s * 2.55, 0.42, -1.53, 0.25, 0.86, wood, 'oak')
+        k.post(s * 2.55, 0.99, -1.53, 0.27, 0.31, cream, 'glow')
+        k.light(s * 2.55, 1, -1.53, 1.7)
+      }
+    })
   for (let i = 0; i < 4900; i++) {
     const x = k.rand() * 100 - 50,
       z = k.rand() * 100 - 50
@@ -159,7 +207,11 @@ export function backdrop(k: CampusKit) {
       Math.hypot((x + 14) / 8, (z + 30) / 6) < 1.1
     )
       continue
-    k.add('leaf', [x, 0.063, z], [0.095, 0.12 + k.rand() * 0.18, 0.07], i % 2 ? '#709b37' : '#a5bd4c', 'foliage', [0, i, 0.38])
+    k.add('leaf', [x, 0.063, z], [0.095, 0.12 + k.rand() * 0.18, 0.07], i % 2 ? '#709b37' : '#a5bd4c', 'foliage', [
+      0,
+      i,
+      0.38,
+    ])
     if (i % 31 === 0) flowers(k, x, z, 0, 0.52, 6)
   }
 }

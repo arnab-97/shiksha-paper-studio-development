@@ -1,3 +1,5 @@
+import { createClient as authClient } from '@/lib/supabase/client'
+import { recordMotion } from './motion'
 import { CampusRoom, type Ticket } from './campusRoom'
 import { worldFrame } from './store'
 import { botMove, playMatch } from './games'
@@ -6,9 +8,7 @@ import { maintain, mutate, newWorld, snapshot } from './world'
 import { slots } from './collision'
 
 export type PlaygroundConnection =
-  | { state: 'connecting' }
-  | { state: 'connected'; transport: 'realtime' | 'heartbeat' }
-  | { state: 'error'; message: string }
+  { state: 'connecting' } | { state: 'connected'; transport: 'realtime' | 'heartbeat' } | { state: 'error'; message: string }
 type Join = { kind: 'joinWorld'; sessionId: string }
 type WorldResponse = { error?: string; gate?: Gate; snapshot?: Snapshot; revision?: number; channel?: Ticket | null }
 
@@ -28,9 +28,9 @@ export class SupabasePlaygroundProvider implements PlaygroundRealtimeProvider {
   private status: ((connection: PlaygroundConnection) => void) | null = null
   private controller: AbortController | null = null
   private queue: Promise<unknown> = Promise.resolve()
-  private moving = false
-  private lastMove: Extract<Action, { kind: 'move' }> | null = null
-  private lastSent = 0
+  private proof = ''
+  private failures = 0
+  private stop?: () => void
   private revision = -1
   private inboundOrder = 0
   private outboundOrder = 0
@@ -49,7 +49,8 @@ export class SupabasePlaygroundProvider implements PlaygroundRealtimeProvider {
 
   private report(error: unknown, operation: string) {
     if (!this.controller || this.controller.signal.aborted) return
-    console.error('[playground/client]', operation, error)
+    if (process.env.NODE_ENV === 'development') console.debug('[playground/client]', operation, error)
+    if (error instanceof Error && /TimeoutError|AbortError/.test(error.name)) return
     this.ready = false
     this.status?.({ state: 'error', message: error instanceof Error ? error.message : 'Courtyard connection interrupted.' })
   }
@@ -62,20 +63,49 @@ export class SupabasePlaygroundProvider implements PlaygroundRealtimeProvider {
     if (this.snapshot) this.emit?.(this.room?.project(this.snapshot) ?? this.snapshot)
   }
 
-  private async request(controller: AbortController, body?: Action | Join) {
+  private async request(controller: AbortController, body?: Action | Join, retry = true): Promise<void> {
+    try {
+      await this.exchange(controller, body)
+      this.failures = 0
+    } catch (error) {
+      if (controller.signal.aborted) throw error
+      if (error instanceof Error && /TimeoutError|AbortError/.test(error.name)) {
+        if (body && body.kind !== 'joinWorld')
+          throw new Error('Could not confirm that action. Check the result before trying again.')
+        if (retry) {
+          await new Promise((resolve) => setTimeout(resolve, Math.min(15000, 1000 * 2 ** Math.min(4, this.failures++))))
+          return this.request(controller, body, false)
+        }
+      }
+      throw error
+    }
+  }
+  private async exchange(controller: AbortController, body?: Action | Join) {
+    const p = worldFrame.local
+    const location = p
+      ? { zone: p.zone ?? 'courtyard', position: [...p.position] as Player['position'], proof: this.proof }
+      : undefined
+    const proofs = Array.from(this.room?.proofs.values() ?? []).slice(0, 100)
     const order = ++this.outboundOrder
     controller.signal.throwIfAborted()
     const res = await fetch('/api/playground/world', {
-      ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ input: body ?? { kind: 'check' }, location, proofs }),
       credentials: 'same-origin',
       cache: 'no-store',
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(9000)]),
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
     })
-    const data = (await res.json().catch(() => null)) as WorldResponse | null
+    const data = (await res.json().catch((error) => {
+      if (error instanceof SyntaxError) return null
+      throw error
+    })) as (WorldResponse & { proof?: string }) | null
     controller.signal.throwIfAborted()
     if (res.status === 401 || res.status === 403) this.locked?.(data?.gate)
     if (!res.ok || !data?.snapshot || typeof data.revision !== 'number') {
-      const error = new Error(`${data?.error ?? 'The courtyard endpoint returned an unexpected response.'} [HTTP ${res.status}]`)
+      const error = new Error(
+        `${data?.error ?? 'The courtyard endpoint returned an unexpected response.'} [HTTP ${res.status}]`
+      )
       if (res.status >= 500 || res.ok) this.report(error, body?.kind ?? 'read')
       throw error
     }
@@ -85,9 +115,21 @@ export class SupabasePlaygroundProvider implements PlaygroundRealtimeProvider {
       const local = worldFrame.local
       const self = data.snapshot.players.find((p) => p.userId === local?.userId)
       if (!self && this.ready) this.recheckAt = 0
-      // Reconcile an interrupted HTTP update that exceeded the server movement budget.
-      if (body?.kind === 'move' && local && self && !self.seatId && !local.seatId && distance(body.position, self.position) > 1) {
+      if (
+        !body &&
+        local &&
+        location &&
+        self &&
+        !self.seatId &&
+        !local.seatId &&
+        location.zone === (local.zone ?? 'courtyard') &&
+        location.zone === (self.zone ?? 'courtyard') &&
+        distance(location.position, self.position) > 1
+      )
         local.position = [...self.position]
+      if (data.proof) {
+        this.proof = data.proof
+        this.room?.proof(data.proof)
       }
       this.snapshot = data.snapshot
       this.publish()
@@ -101,7 +143,10 @@ export class SupabasePlaygroundProvider implements PlaygroundRealtimeProvider {
           this.sessionId,
           () => this.refresh?.(),
           () => this.publish(),
-          (peer) => worldFrame.remotes.set(peer.userId, peer),
+          (peer) => {
+            recordMotion(peer)
+            worldFrame.remotes.set(peer.userId, peer)
+          },
           (active) => {
             if (controller.signal.aborted || this.subscribed === active) return
             if (!active) this.recheckAt = 0
@@ -119,7 +164,12 @@ export class SupabasePlaygroundProvider implements PlaygroundRealtimeProvider {
     this.connected()
   }
 
-  connect(emit: (value: Snapshot) => void, locked: (gate?: Gate) => void, status: (connection: PlaygroundConnection) => void) {
+  connect(
+    emit: (value: Snapshot) => void,
+    locked: (gate?: Gate) => void,
+    status: (connection: PlaygroundConnection) => void
+  ) {
+    this.stop?.()
     const controller = new AbortController()
     this.sessionId = crypto.randomUUID()
     this.snapshot = undefined
@@ -128,15 +178,17 @@ export class SupabasePlaygroundProvider implements PlaygroundRealtimeProvider {
     this.emit = emit
     this.locked = locked
     this.status = status
-    this.ready = this.subscribed = this.moving = false
+    this.ready = this.subscribed = false
     this.revision = -1
-    this.lastMove = null
-    this.lastSent = this.recheckAt = this.outboundOrder = this.inboundOrder = 0
+    this.proof = ''
+    this.recheckAt = this.outboundOrder = this.inboundOrder = 0
     status({ state: 'connecting' })
     const fail = (error: unknown, operation: string) => {
       if (!controller.signal.aborted) this.report(error, operation)
     }
-    this.queue = this.request(controller, join).catch((error) => fail(error, 'join'))
+    this.queue = Promise.resolve()
+      .then(() => this.request(controller, join))
+      .catch((error) => fail(error, 'join'))
     let lastRead = 0,
       reading = true,
       deferred: number | undefined
@@ -144,9 +196,10 @@ export class SupabasePlaygroundProvider implements PlaygroundRealtimeProvider {
       reading = false
     })
     this.refresh = () => {
-      if (controller.signal.aborted || reading || deferred !== undefined) return
+      if (document.hidden || controller.signal.aborted || reading || deferred !== undefined) return
       const run = () => {
         deferred = undefined
+        if (document.hidden || controller.signal.aborted) return
         reading = true
         lastRead = Date.now()
         const renew = lastRead >= this.recheckAt
@@ -163,13 +216,15 @@ export class SupabasePlaygroundProvider implements PlaygroundRealtimeProvider {
       else run()
     }
     const timer = window.setInterval(this.refresh, 950)
-    const heartbeat = window.setInterval(() => {
-      if (worldFrame.local) this.move(worldFrame.local)
-    }, 500)
-    const recover = () => {
-      if (document.visibilityState === 'hidden') return
+    const auth = authClient().auth.onAuthStateChange((event) => {
+      // The private playground_listener JWT is minted by joinWorld, not Supabase Auth.
+      if (event === 'TOKEN_REFRESHED' && !controller.signal.aborted) this.refreshProfile()
+    })
+    const recover = (event: Event) => {
+      if (document.hidden) return
       this.room?.recover()
-      this.refreshProfile()
+      if (event.type === 'pageshow' || event.type === 'online') this.refreshProfile()
+      else this.refresh?.()
     }
     const leave = () => {
       if (!this.ready) return
@@ -186,81 +241,34 @@ export class SupabasePlaygroundProvider implements PlaygroundRealtimeProvider {
     window.addEventListener('focus', recover)
     window.addEventListener('pagehide', leave)
     document.addEventListener('visibilitychange', recover)
-    return () => {
+    return (this.stop = () => {
+      if (controller.signal.aborted) return
+      auth.data.subscription.unsubscribe()
       leave()
       window.removeEventListener('online', recover)
       window.removeEventListener('pageshow', recover)
       window.removeEventListener('focus', recover)
       window.removeEventListener('pagehide', leave)
       document.removeEventListener('visibilitychange', recover)
-      window.clearInterval(heartbeat)
+      this.stop = undefined
       window.clearInterval(timer)
       window.clearTimeout(deferred)
       controller.abort()
       this.emit = this.locked = this.status = this.refresh = null
       this.room?.dispose()
       this.room = null
-    }
+    })
   }
 
   move(player: Player) {
     this.room?.update(player)
-    const previous = this.lastMove
-    const sameState =
-      previous &&
-      previous.animState === player.animState &&
-      previous.emoteAt === player.emoteAt &&
-      previous.emote === player.emote &&
-      previous.stylePrefs === player.stylePrefs
-    const same =
-      sameState && distance(previous.position, player.position) < 0.05 && Math.abs(previous.rotationY - player.rotationY) < 0.06
-    const now = Date.now(),
-      controller = this.controller
-    if (
-      !controller ||
-      !this.ready ||
-      this.moving ||
-      now - this.lastSent < (same ? 2000 : sameState ? (this.room?.live ? 420 : 145) : 0)
-    )
-      return
-    const message: Extract<Action, { kind: 'move' }> = {
-      kind: 'move',
-      position: [...player.position],
-      rotationY: player.rotationY,
-      animState: player.animState,
-      stylePrefs: player.stylePrefs,
-      emote: player.emote,
-      emoteAt: player.emoteAt,
-    }
-    this.lastMove = message
-    this.lastSent = now
-    this.moving = true
-    void this.action(message)
-      .catch((error) => {
-        if (!controller.signal.aborted) console.error('[playground/client] movement', error)
-        if (!controller.signal.aborted) this.lastMove = null
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) this.moving = false
-      })
   }
 
   action(action: Action) {
     const controller = this.controller
     if (!controller || !this.ready) return Promise.reject(new Error('The courtyard is not connected.'))
     const pending = this.queue.then(async () => {
-      const p = worldFrame.local
-      if (p && !p.seatId && ['takeSeat', 'seat', 'requestGroup', 'createGroup', 'chat'].includes(action.kind)) {
-        await this.request(controller, {
-          kind: 'move',
-          position: [...p.position],
-          rotationY: p.rotationY,
-          animState: p.animState,
-          stylePrefs: p.stylePrefs,
-          emote: p.emote,
-          emoteAt: p.emoteAt,
-        })
-      }
+      controller.signal.throwIfAborted()
       return this.request(controller, action)
     })
     this.queue = pending.catch(() => {})
@@ -358,6 +366,7 @@ export class LocalDemoPlaygroundProvider implements PlaygroundRealtimeProvider {
     const local = this.world.players[0]
     if (local && !local.seatId)
       Object.assign(local, {
+        zone: player.zone,
         position: [...player.position],
         rotationY: player.rotationY,
         animState: player.animState,
@@ -422,9 +431,13 @@ export class LocalDemoPlaygroundProvider implements PlaygroundRealtimeProvider {
     } else if ((action.kind === 'createMatch' || action.kind === 'inviteMatch') && action.target) {
       const peer = sample.find((person) => person.userId === action.target)
       const match =
-        action.kind === 'inviteMatch' ? this.world.matches.find((item) => item.id === action.matchId) : this.world.matches.at(-1)
+        action.kind === 'inviteMatch'
+          ? this.world.matches.find((item) => item.id === action.matchId)
+          : this.world.matches.at(-1)
       if (peer && match)
-        this.shortly(() => mutate(this.world, peer, this.roster, { kind: 'joinMatch', code: match.code }, Date.now(), uid, true))
+        this.shortly(() =>
+          mutate(this.world, peer, this.roster, { kind: 'joinMatch', code: match.code }, Date.now(), uid, true)
+        )
     } else if (action.kind === 'playMatch' || action.kind === 'rematch') {
       this.shortly(() => {
         const index = this.world.matches.findIndex(

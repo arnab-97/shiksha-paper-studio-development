@@ -42,7 +42,7 @@ function Friends({ action, openGame }: { action: DoAction; openGame: (code: stri
       {filtered.filter(person => person.online === active).map(person => {
         const peer = worldFrame.remotes.get(person.id) ?? players.find(p => p.userId === person.id)
         const meters = sample >= 0 && peer && worldFrame.local ? Math.round(distance(peer.position, worldFrame.local.position)) : null
-        return <article className="pg-contact" key={person.id}><div className="pg-initials" aria-hidden="true">{person.name.split(' ').map(word => word[0]).slice(0, 2).join('')}</div><div className="pg-contact-name"><strong>{person.name}</strong><small>{active ? `${meters ?? '—'} m away` : 'Not in the courtyard'}{person.relationship === 'friend' ? ' · Friend' : ''}</small></div>
+        return <article className="pg-contact" key={person.id}><div className="pg-initials" aria-hidden="true">{person.name.split(' ').map(word => word[0]).slice(0, 2).join('')}</div><div className="pg-contact-name"><strong>{person.name}</strong>{active&&<small className="pg-zone">{peer?.zone==='game_zone'?'Inside Game Zone':'In Courtyard'}</small>}{active&&peer?.zone==='game_zone'&&worldFrame.local?.zone!=='game_zone'&&<button className="pg-text-button" onClick={()=>openGame('inside')}>Join Inside</button>}<small>{active ? (peer?.zone??'courtyard')===(worldFrame.local?.zone??'courtyard')?`${meters ?? '—'} m away`:'' : 'Offline'}{person.relationship === 'friend' ? ' · Friend' : ''}</small></div>
           {active && <button className="pg-icon" title="Mark position" aria-label={`Mark ${person.name} on the courtyard`} aria-pressed={marker === person.id} onClick={() => usePlaygroundStore.setState({ marker: marker === person.id ? null : person.id })}><Navigation size={16} /></button>}
           <div className="pg-contact-actions">
             {person.relationship === 'incoming' ? <><button className="pg-button pg-primary" onClick={() => void action({ kind: 'friendAccept', target: person.id }, 'Friend added.')}>Accept</button><button className="pg-button" onClick={() => void action({ kind: 'friendDecline', target: person.id })}>Decline</button></> : person.relationship === 'classmate' ? <button className="pg-button" onClick={() => void action({ kind: 'friendRequest', target: person.id }, 'Friend request sent.')}>Add friend</button> : person.relationship === 'outgoing' ? <small>Request sent</small> : null}
@@ -107,11 +107,15 @@ export function PlaygroundHUD({ stylePrefs, changeStyle, emote, lighting, setLig
   const friendsOnline = contacts.filter(person => person.relationship === 'friend' && person.online).length
   const status = connection.state === 'connected' ? 'Connected' : connection.state === 'error' ? 'Reconnecting' : 'Connecting'
   useEffect(() => { if (panel === 'chat') return () => setChatReadAt(Date.now()) }, [panel])
+  const inside=usePlaygroundStore(s=>s.zone==='game_zone')
+  const waiting=!demo&&(connection.state!=='connected'||connection.transport!=='realtime')
+  const [slow,setSlow]=useState(false)
+  useEffect(()=>{if(!waiting){setSlow(false);return}const id=setTimeout(()=>setSlow(true),3000);return()=>clearTimeout(id)},[waiting])
   const toggle = (next: Panel) => setPanel(next === panel ? null : next)
   return <>
     <div className="pg-scene-top">
       <div className="pg-courtyard-chip pg-overlay-chip">
-        <span className="pg-scene-name"><Compass size={15} aria-hidden="true" /> The Courtyard</span>
+        <span className="pg-scene-name"><Compass size={15} aria-hidden="true" /> {inside?'Game Zone':'The Courtyard'}</span>{waiting&&slow&&<small role="status"><i className="pg-live-dot"/> Reconnecting…</small>}
         <span className="pg-online" data-connected={connection.state === 'connected'} title={connection.state === 'connected' && connection.transport === 'heartbeat' && !demo ? 'Connected via signed-in heartbeat' : status} role="status">
           <i className="pg-live-dot" aria-hidden="true" /><span className="sr-only">{status}. </span>{online} <span className="pg-full-copy">online</span>
         </span>
@@ -124,13 +128,13 @@ export function PlaygroundHUD({ stylePrefs, changeStyle, emote, lighting, setLig
       <CampusMinimap />
       {connection.state === 'error' && <div className="pg-overlay-chip pg-connection-error"><CircleAlert size={15} aria-hidden="true" /><span>{connection.message}</span><button className="pg-button" type="button" onClick={retry}>Retry</button></div>}
     </div>
-    {prompt && <button disabled={prompt.startsWith('All seats occupied')} className="pg-interact pg-overlay-chip" onClick={e=>{e.currentTarget.blur();interact()}}><kbd>E</kbd> {prompt}</button>}
+    {prompt && <button disabled={prompt.startsWith('All seats occupied')} title="Interact (E)" data-leave={prompt==='Leave seat'||undefined} className="pg-interact pg-overlay-chip" onClick={e=>{e.currentTarget.blur();interact()}}><kbd>E</kbd> {prompt}</button>}
     <Thumbstick interact={interact} jump={jump} />
     {fallback && <div className="pg-fallback-move" aria-label="Movement"><button className="pg-icon" aria-label="North" onClick={() => window.dispatchEvent(new CustomEvent('pg-step', { detail: [0, -1] }))}><ArrowUp size={16} /></button><button className="pg-icon" aria-label="West" onClick={() => window.dispatchEvent(new CustomEvent('pg-step', { detail: [-1, 0] }))}><ArrowLeft size={16} /></button><button className="pg-icon" aria-label="South" onClick={() => window.dispatchEvent(new CustomEvent('pg-step', { detail: [0, 1] }))}><ArrowDown size={16} /></button><button className="pg-icon" aria-label="East" onClick={() => window.dispatchEvent(new CustomEvent('pg-step', { detail: [1, 0] }))}><ArrowRight size={16} /></button></div>}
     <div className="pg-dock" aria-label="Playground tools">
-      <button aria-pressed={panel === 'chat'} onClick={() => toggle('chat')}><MessageCircle size={17} aria-hidden="true" /> Chat {panel !== 'chat' && unread > 0 && <small aria-label={`${unread} unread messages`}>{unread}</small>}</button>
-      <button aria-pressed={panel === 'friends'} onClick={() => toggle('friends')}><Users size={17} /> Friends {friendsAlerts > 0 && <small>{friendsAlerts}</small>}</button>
-      <button aria-pressed={panel === 'groups'} onClick={() => toggle('groups')}><Hand size={17} /> {group ? 'My group' : 'Groups'} {!!group?.requests.length && <small>{group.requests.length}</small>}</button>
+      <button title="Chat (C)" aria-pressed={panel === 'chat'} onClick={() => toggle('chat')}><MessageCircle size={17} aria-hidden="true" /> Chat {panel !== 'chat' && unread > 0 && <small aria-label={`${unread} unread messages`}>{unread}</small>}</button>
+      <button title="Friends (F)" aria-pressed={panel === 'friends'} onClick={() => toggle('friends')}><Users size={17} /> Friends {friendsAlerts > 0 && <small>{friendsAlerts}</small>}</button>
+      <button title="Groups (G)" aria-pressed={panel === 'groups'} onClick={() => toggle('groups')}><Hand size={17} /> {group ? 'My group' : 'Groups'} {!!group?.requests.length && <small>{group.requests.length}</small>}</button>
       <button aria-pressed={panel === 'games'} onClick={() => toggle('games')}><Gamepad2 size={17} /> Game Zone</button>
       <button className="pg-style-button" aria-label="Style & Emotes" title="Style & Emotes" aria-pressed={panel==='style'} onClick={()=>toggle('style')}><Shirt size={17}/></button>
     </div>

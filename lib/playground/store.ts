@@ -1,8 +1,15 @@
+import { buffers, recordMotion } from './motion'
 import { create } from 'zustand'
 import { occupancy, type Occupancy } from './seats'
 import { emptySnapshot, type Player, type Snapshot } from './types'
 
-export const usePlaygroundStore = create(() => ({ world: emptySnapshot, nearby: 0, prompt: '', marker: null as string | null }))
+export const usePlaygroundStore = create(() => ({
+  zone: 'courtyard' as import('./types').Zone,
+  world: emptySnapshot,
+  nearby: 0,
+  prompt: '',
+  marker: null as string | null,
+}))
 export const controls = { keys: new Set<string>(), x: 0, z: 0, run: false, jump: false, blocked: false, chatFocus: false }
 export const worldFrame: {
   local: Player | null
@@ -17,13 +24,19 @@ export function setWorld(world: Snapshot, selfId?: string) {
   for (const player of world.players) {
     if (player.userId === selfId) continue
     present.add(player.userId)
+    if (!player.arrival) recordMotion(player)
     worldFrame.remotes.set(player.userId, player)
   }
-  for (const id of worldFrame.remotes.keys()) if (!present.has(id)) worldFrame.remotes.delete(id)
+  for (const id of worldFrame.remotes.keys())
+    if (!present.has(id)) {
+      worldFrame.remotes.delete(id)
+      buffers.delete(id)
+    }
   const previous = usePlaygroundStore.getState().world
   const signature = (people: Player[]) =>
     JSON.stringify(
-      people.map(({ userId, displayName, gender, level, petType, petNickname, seatId, stylePrefs }) => [
+      people.map(({ userId, displayName, gender, level, petType, petNickname, seatId, stylePrefs, zone }) => [
+        zone,
         userId,
         displayName,
         gender,
@@ -35,6 +48,9 @@ export function setWorld(world: Snapshot, selfId?: string) {
       ])
     )
   usePlaygroundStore.setState({
-    world: { ...world, players: signature(previous.players) === signature(world.players) ? previous.players : world.players },
+    world: {
+      ...world,
+      players: signature(previous.players) === signature(world.players) ? previous.players : world.players,
+    },
   })
 }

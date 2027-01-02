@@ -73,12 +73,26 @@ export function chairs(group: CampusGroup): Seat[] {
     seatId: section + ':chair-' + index,
   }))
 }
+export const lounge: Seat[] = [
+  [4.7, 5, Math.PI],
+  [6, 5, Math.PI],
+  [7.3, 5, Math.PI],
+  [3, 2.6, Math.PI / 2],
+  [9, 2.6, -Math.PI / 2],
+].map(([x, z, rotationY], index) => ({
+  position: [x, 0.36, z],
+  rotationY,
+  index,
+  section: index < 3 ? 'sofa' : 'bag' + index,
+  seatId: 'arcade:' + (index < 3 ? 'sofa-' : 'bag-') + (index + 1),
+  groupId: null,
+}))
 export function seatsFor(groups: CampusGroup[]) {
-  return [...benchSeats, ...groups.flatMap(chairs)]
+  return [...benchSeats, ...groups.flatMap(chairs), ...lounge]
 }
-export function nearbySeats(position: Point, groups: CampusGroup[]) {
-  const table = groups.find((g) => distance(position, slots[g.slot]) <= 5)
-  const options = table ? chairs(table) : benchSeats
+export function nearbySeats(position: Point, groups: CampusGroup[], zone: Player['zone'] = 'courtyard') {
+  const table = zone === 'courtyard' && groups.find((g) => distance(position, slots[g.slot]) <= 5)
+  const options = zone === 'game_zone' ? lounge : table ? chairs(table) : benchSeats
   const sorted = [...options].sort((a, b) => distance(position, a.position) - distance(position, b.position))
   const nearest = sorted[0]
   if (!table && distance(position, nearest.position) > 2.55) return []
@@ -86,7 +100,7 @@ export function nearbySeats(position: Point, groups: CampusGroup[]) {
 }
 export function seatOption(player: Player, groups: CampusGroup[], taken: Occupancy) {
   if (player.seatId) return { label: 'Leave seat', seat: null }
-  const options = nearbySeats(player.position, groups)
+  const options = nearbySeats(player.position, groups, player.zone)
   if (!options.length) return null
   const table = groups.find((g) => g.id === options[0].groupId)
   if (table && !table.members.some((m) => m.id === player.userId))
@@ -94,7 +108,13 @@ export function seatOption(player: Player, groups: CampusGroup[], taken: Occupan
   const seat = options.find((s) => !taken.has(s.seatId))
   const count = options.length
   return {
-    label: seat ? (table ? 'Sit at ' + table.name : 'Sit on bench') : 'All seats occupied (' + count + '/' + count + ')',
+    label: seat
+      ? table
+        ? 'Sit at ' + table.name
+        : player.zone === 'game_zone'
+          ? 'Sit in lounge'
+          : 'Sit on bench'
+      : 'All seats occupied (' + count + '/' + count + ')',
     seat,
   }
 }
@@ -106,7 +126,10 @@ export function standPosition(seat: Seat, groups: CampusGroup[], taken: Occupanc
     for (let i = 0; i < 16; i++) {
       const a = seat.rotationY + (seat.groupId ? Math.PI : 0) + (i * Math.PI) / 8
       const pos: Point = [seat.position[0] + Math.sin(a) * r, 0, seat.position[2] + Math.cos(a) * r]
-      if (clearAt(pos[0], pos[2], groups) && !seats.some((s) => taken.has(s.seatId) && distance(s.position, pos) < 0.85))
+      if (
+        clearAt(pos[0], pos[2], groups, seat.seatId.startsWith('arcade:') ? 'game_zone' : 'courtyard') &&
+        !seats.some((s) => taken.has(s.seatId) && distance(s.position, pos) < 0.85)
+      )
         return pos
     }
   }

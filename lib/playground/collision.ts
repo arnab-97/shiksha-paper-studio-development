@@ -115,7 +115,34 @@ const obstacles = [
   [-28, -26.6, 2.3, 0.8],
   [31.25, -13.5, 1.6, 1.5],
 ]
-export function clearAt(x: number, z: number, groups: CampusGroup[]) {
+export const stations = [
+  ['Brain Sprint Duel', -12, -10, 0],
+  ['Connect Four', -15, 0, Math.PI / 2],
+  ['Typing Rally', -5, -10, 0],
+  ['Math Tug-of-War', 12, -10, 0],
+  ['Memory Card Match', 15, 0, -Math.PI / 2],
+  ['Word Scramble', 12, 10, Math.PI],
+  ['Draw & Guess', -12, 10, Math.PI],
+  ['Trophies', 1, -12, 0],
+] as const
+export function stationAt([x, , z]: Point) {
+  return stations.findIndex(([, a, b]) => Math.hypot(x - a, z - b) < 3.5)
+}
+export function clearAt(x: number, z: number, groups: CampusGroup[], zone: import('./types').Zone = 'courtyard') {
+  if (zone === 'game_zone')
+    return (
+      Math.abs(x) < 17.55 &&
+      Math.abs(z) < 13.55 &&
+      !stations.some(
+        ([, a, b, r]) =>
+          Math.abs(x - a) < (Math.abs(Math.sin(r)) > 0.5 ? 1.28 : 2.15) &&
+          Math.abs(z - b) < (Math.abs(Math.sin(r)) > 0.5 ? 2.15 : 1.28)
+      ) &&
+      !(Math.abs(x - 6) < 2.6 && Math.abs(z - 5) < 1.15) &&
+      !(Math.abs(x - 6) < 1.7 && Math.abs(z - 2.65) < 1) &&
+      ![3, 9].some((a) => Math.hypot(x - a, z - 2.6) < 1.1) &&
+      !(Math.abs(x) > 15.4 && Math.abs(z) > 10.6)
+    )
   if (Math.abs(x) > bounds || Math.abs(z) > bounds || Math.hypot(x, z) < 3.7) return false
   const dx = x - arcade[0],
     dz = z - arcade[1],
@@ -129,7 +156,8 @@ export function clearAt(x: number, z: number, groups: CampusGroup[]) {
     if (Math.hypot(x - side * 4.55, z - 10.65) < 0.54 || Math.hypot(x - side * 4.55, z - 12.36) < 0.8) return false
     if (Math.hypot(x - side * 3.4, z + 10.65) < 0.54 || Math.hypot(x - side * 3.4, z + 12.36) < 0.8) return false
     for (const dir of [-1, 1]) {
-      if (Math.hypot(x - side * 10.65, z - dir * 3.4) < 0.54 || Math.hypot(x - side * 12.36, z - dir * 3.4) < 0.8) return false
+      if (Math.hypot(x - side * 10.65, z - dir * 3.4) < 0.54 || Math.hypot(x - side * 12.36, z - dir * 3.4) < 0.8)
+        return false
     }
   }
   if (Math.abs(z - 48) < 1.1 && Math.abs(x) > 3.8) return false
@@ -144,7 +172,8 @@ export function clearAt(x: number, z: number, groups: CampusGroup[]) {
   if (trees.some(([a, b], i) => Math.hypot(x - a, z - b) < (i ? 0.9 : 2.8))) return false
   if (lamps.some(([a, b]) => Math.hypot(x - a, z - b) < 0.55) || beds.some(([a, b]) => Math.hypot(x - a, z - b) < 1.32))
     return false
-  if (benches.some(([a, b]) => Math.abs((x - a) * a + (z - b) * b) < 6 && Math.abs((x - a) * b - (z - b) * a) < 18)) return false
+  if (benches.some(([a, b]) => Math.abs((x - a) * a + (z - b) * b) < 6 && Math.abs((x - a) * b - (z - b) * a) < 18))
+    return false
   return !groups.some((group) => {
     const p = slots[group.slot]
     return p && Math.hypot(x - p[0], z - p[2]) < 1.33
@@ -172,6 +201,6 @@ export function chairPose(group: Pick<CampusGroup, 'slot' | 'seats'>, seat: numb
   const angle = (seat * 2 * Math.PI) / group.seats
   return {
     position: [center[0] + Math.sin(angle) * 1.8, 0.36, center[2] + Math.cos(angle) * 1.8] as Point,
-    rotationY: angle + Math.PI,
+    rotationY: Math.atan2(-Math.sin(angle), -Math.cos(angle)),
   }
 }

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { arcade, bounds, campusPaths, gameDoor, gazebo, plazaRadius, slots, trees } from '@/lib/playground/collision'
+import { stations,arcade, bounds, campusPaths, gameDoor, gazebo, plazaRadius, slots, trees } from '@/lib/playground/collision'
 import { usePlaygroundStore, worldFrame } from '@/lib/playground/store'
 
 export function CampusMinimap() {
@@ -35,14 +35,19 @@ export function CampusMinimap() {
       context.setTransform(1, 0, 0, 1, 0, 0)
       context.drawImage(base, 0, 0)
       context.setTransform(3, 0, 0, 3, 162, 162)
-      const { world, marker } = usePlaygroundStore.getState()
-      for (const group of world.groups) {
+      const { world, marker,zone } = usePlaygroundStore.getState()
+      if(zone==='game_zone'){
+        context.setTransform(8,0,0,8,162,162);context.fillStyle='#171930';context.fillRect(-21,-21,42,42);context.lineWidth=.3;context.strokeStyle='#65fcf5';context.strokeRect(-18,-14,36,28)
+        context.fillStyle='#ff85c0';for(const [,x,z] of stations)context.fillRect(x-1.6,z-.85,3.2,1.7)
+        context.fillStyle='#fcd087';context.fillRect(4,4.5,4,1);context.fillStyle='#73ffac';context.fillRect(-2,12,4,2)
+      }else for (const group of world.groups) {
         const slot = slots[group.slot]
         if (!slot) continue
         context.fillStyle = '#a86943'; context.fillRect(slot[0] - 1.25, slot[2] - 1.25, 2.5, 2.5)
         context.strokeStyle = '#fff0c8'; context.lineWidth = .35; context.strokeRect(slot[0] - 1.25, slot[2] - 1.25, 2.5, 2.5)
       }
       for (const peer of worldFrame.remotes.values()) {
+        if((peer.zone??'courtyard')!==zone)continue
         context.beginPath(); context.arc(peer.position[0], peer.position[2], marker === peer.userId ? 1.53 : .94, 0, Math.PI * 2)
         context.strokeStyle = '#223735'; context.lineWidth = .5
         context.fillStyle = marker === peer.userId ? '#f8d689' : '#f0e4ff'; context.fill(); context.stroke()
@@ -57,7 +62,8 @@ export function CampusMinimap() {
     const timer = window.setInterval(() => draw(ctx), 110)
     return () => window.clearInterval(timer)
   }, [])
+  const inside=usePlaygroundStore(s=>s.zone==='game_zone')
   return <div className="pg-minimap">
-    <canvas ref={map} width={324} height={324} role="img" aria-label="Courtyard map with your direction, classmates, group tables, fountain, gazebo and Game Zone" />
+    <canvas ref={map} width={324} height={324} role="img" aria-label={inside?'Game Zone floorplan with cabinets, lounge, classmates and south exit':'Courtyard map with your direction, classmates, group tables, fountain, gazebo and Game Zone'} />
   </div>
 }

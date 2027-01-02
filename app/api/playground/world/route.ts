@@ -23,17 +23,27 @@ const stylePrefs = z.strictObject({
   glasses: z.boolean(),
   bow: z.boolean(),
 })
+import { contextSchema, locate } from '@/lib/playground/proximity'
 const schema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('check') }),
   z.strictObject({
     kind: z.literal('move'),
-    position: z.tuple([z.number().min(-bounds).max(bounds), z.number().min(0).max(1.5), z.number().min(-bounds).max(bounds)]),
+    position: z.tuple([
+      z.number().min(-bounds).max(bounds),
+      z.number().min(0).max(1.5),
+      z.number().min(-bounds).max(bounds),
+    ]),
     rotationY: z.number().min(-10).max(10),
     animState: z.enum(['idle', 'walk', 'run', 'jump', 'sit', 'wave']),
     stylePrefs: stylePrefs.optional(),
     emote: z.enum(emotes).nullable().optional(),
     emoteAt: z.number().int().nonnegative().optional(),
   }),
-  z.strictObject({ kind: z.literal('takeSeat'), seatId: z.string().min(1).max(96), claimedAt: z.number().int().nonnegative() }),
+  z.strictObject({
+    kind: z.literal('takeSeat'),
+    seatId: z.string().min(1).max(96),
+    claimedAt: z.number().int().nonnegative(),
+  }),
   z.strictObject({ kind: z.literal('standUp') }),
   z.strictObject({ kind: z.literal('confirmLeave'), peerId: id, sessionId: id.optional() }),
   z.strictObject({ kind: z.literal('leaveWorld'), sessionId: id }),
@@ -75,7 +85,7 @@ const schema = z.discriminatedUnion('kind', [
 ])
 
 async function readAction(request: Request) {
-  if (!request.body || Number(request.headers.get('content-length') ?? 0) > 4096) return null
+  if (!request.body || Number(request.headers.get('content-length') ?? 0) > 45000) return null
   const reader = request.body.getReader(),
     decoder = new TextDecoder('utf-8', { fatal: true })
   let size = 0,
@@ -85,14 +95,16 @@ async function readAction(request: Request) {
       const { value, done } = await reader.read()
       if (done) break
       size += value.byteLength
-      if (size > 4096) {
+      if (size > 45000) {
         void reader.cancel().catch(() => {})
         return null
       }
       text += decoder.decode(value, { stream: true })
     }
-    const result = schema.safeParse(JSON.parse(text + decoder.decode()))
-    return result.success ? result.data : null
+    const raw = JSON.parse(text + decoder.decode())
+    const result = schema.safeParse(raw?.input ?? raw),
+      context = contextSchema.safeParse(raw)
+    return result.success && context.success ? { input: result.data, context: context.data } : null
   } catch {
     return null
   } finally {
@@ -100,7 +112,12 @@ async function readAction(request: Request) {
   }
 }
 
-async function handle(action: Action | null, writes: boolean, sessionId?: string) {
+async function handle(
+  action: Action | null,
+  writes: boolean,
+  sessionId?: string,
+  context: z.infer<typeof contextSchema> = { proofs: [] }
+) {
   let operation = 'verify your student session'
   try {
     const actor = await playgroundStudent()
@@ -159,7 +176,13 @@ async function handle(action: Action | null, writes: boolean, sessionId?: string
           return reply({ revision: entry.revision, snapshot: snapshot(world, roster, actor.id, now) })
         leaveSession(world, action.peerId, departedSession, true)
       }
-      if (!writes) return reply({ revision: entry.revision, snapshot: snapshot(world, roster, actor.id, now) })
+      const positions = locate(world, actor.id, context, now)
+      if (!writes)
+        return reply({
+          proof: positions.proof(),
+          revision: entry.revision,
+          snapshot: snapshot(world, roster, actor.id, now),
+        })
       operation = 'load your playground profile'
       const current =
         action?.kind === 'move' ? world.players.find((player) => player.userId === actor.id && 'petType' in player) : null
@@ -198,9 +221,11 @@ async function handle(action: Action | null, writes: boolean, sessionId?: string
         if (joining) joining.sessionId = sessionId
       }
       // The deployed SQL mirrors petId into a legacy column that accepts dog, not puppy.
-      const players = world.players.map((player) =>
-        player.userId === actor.id ? { ...player, petId: player.petType === 'puppy' ? 'dog' : player.petType } : player
-      )
+      const players = world.players
+        .map(positions.restore)
+        .map((player) =>
+          player.userId === actor.id ? { ...player, petId: player.petType === 'puppy' ? 'dog' : player.petType } : player
+        )
       const result = await admin.rpc('playground_commit_room', {
         ...args,
         p_revision: entry.revision,
@@ -227,6 +252,7 @@ async function handle(action: Action | null, writes: boolean, sessionId?: string
       if (result.data === 'locked') return reply({ error: 'Playground access changed. Check your Study Desk.' }, 403)
       if (typeof result.data === 'string' && result.data.startsWith('playground:'))
         return reply({
+          proof: positions.proof(),
           revision: Number(entry.revision) + 1,
           snapshot: snapshot(world, roster, actor.id, now),
           ...(action ? {} : { channel: playgroundChannel(actor.id, result.data) }),
@@ -262,7 +288,14 @@ export async function POST(request: Request) {
   if (site && site !== 'same-origin') return reply({ error: 'Forbidden.' }, 403)
   if (request.headers.get('content-type')?.split(';', 1)[0].trim() !== 'application/json')
     return reply({ error: 'Use JSON.' }, 415)
-  const input = await readAction(request)
-  if (!input) return reply({ error: 'Invalid courtyard action.' }, 400)
-  return handle(input.kind === 'joinWorld' ? null : input, true, input.kind === 'joinWorld' ? input.sessionId : undefined)
+  const parsed = await readAction(request)
+  if (!parsed || parsed.input.kind === 'move') return reply({ error: 'Invalid courtyard action.' }, 400)
+  const { input, context } = parsed
+  if (input.kind === 'check') return handle(null, false, undefined, context)
+  return handle(
+    input.kind === 'joinWorld' ? null : input,
+    true,
+    input.kind === 'joinWorld' ? input.sessionId : undefined,
+    context
+  )
 }

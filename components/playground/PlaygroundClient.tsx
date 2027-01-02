@@ -6,7 +6,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { seatOption } from '@/lib/playground/seats'
 import { emotes, loadStyle, saveStyle, styleFor, type Emote, type StylePrefs } from '@/lib/playground/style'
-import { clearAt, gameDoor } from '@/lib/playground/collision'
+import { Maximize, Minimize } from 'lucide-react'
+import { clearAt, gameDoor, stationAt, stations } from '@/lib/playground/collision'
 import {
   demoProfile,
   LocalDemoPlaygroundProvider,
@@ -14,7 +15,15 @@ import {
   type PlaygroundConnection,
 } from '@/lib/playground/provider'
 import { controls, setWorld, usePlaygroundStore, worldFrame } from '@/lib/playground/store'
-import { distance, emptySnapshot, genders, playerFromProfile, type Action, type Gate, type Profile } from '@/lib/playground/types'
+import {
+  distance,
+  emptySnapshot,
+  genders,
+  playerFromProfile,
+  type Action,
+  type Gate,
+  type Profile,
+} from '@/lib/playground/types'
 import { PlaygroundLocked } from './PlaygroundLocked'
 import { PlaygroundHUD, type Panel } from './PlaygroundHUD'
 import { GameZoneModal } from './GameZoneModal'
@@ -109,7 +118,8 @@ function Session({
     setFallback(true)
   }, [])
   const connected = connection.state === 'connected'
-  const liveProfile = usePlaygroundStore((s) => s.world.players.find((player) => player.userId === profile.userId)) ?? profile
+  const liveProfile =
+    usePlaygroundStore((s) => s.world.players.find((player) => player.userId === profile.userId)) ?? profile
   useEffect(() => {
     const saved = loadStyle(profile.userId, liveProfile.gender)
     currentStyle.current = saved
@@ -147,6 +157,7 @@ function Session({
             seatVersion,
             stylePrefs: currentStyle.current,
           })
+          if (firstSnapshot || seatChanged) usePlaygroundStore.setState({ zone: local.zone ?? 'courtyard' })
           if (seatChanged) worldFrame.send?.(local)
           firstSnapshot = false
         }
@@ -155,7 +166,8 @@ function Session({
       (gate) => lockedRef.current(gate),
       (next) =>
         setConnection((current) => {
-          if (current.state === 'connected' && next.state === 'connected' && current.transport === next.transport) return current
+          if (current.state === 'connected' && next.state === 'connected' && current.transport === next.transport)
+            return current
           if (current.state === 'error' && next.state === 'error' && current.message === next.message) return current
           return next
         })
@@ -201,7 +213,7 @@ function Session({
         if (success) notice(success)
         return true
       } catch (error) {
-        console.error('[playground/action]', action.kind, error)
+        if (process.env.NODE_ENV === 'development') console.debug('[playground/action]', action.kind, error)
         notice(error instanceof Error ? error.message : 'The courtyard action failed.')
         return false
       }
@@ -226,6 +238,39 @@ function Session({
       standing.current = false
     })
   }, [act])
+  const [cabinet, setCabinet] = useState(-2),
+    [fade, setFade] = useState(false)
+  const zone = usePlaygroundStore((s) => s.zone)
+  const travel = useCallback(() => {
+    if (!connected || fade) return
+    setPanel(null)
+    if (worldFrame.local?.seatId) {
+      notice('Leave your seat first.')
+      return
+    }
+    setFade(true)
+  }, [connected, fade])
+  useEffect(() => {
+    if (!fade) return
+    controls.blocked = true
+    const timer = setTimeout(() => {
+      const p = worldFrame.local
+      if (!p || p.seatId) return
+      const enter = p.zone !== 'game_zone'
+      p.zone = enter ? 'game_zone' : 'courtyard'
+      p.position = enter ? [0, 0, 9] : [...gameDoor]
+      p.animState = 'idle'
+      p.rotationY = enter ? Math.PI : 0
+      usePlaygroundStore.setState({ zone: p.zone, prompt: '', marker: null })
+      worldFrame.send?.(p)
+    }, 175)
+    const done = setTimeout(() => setFade(false), 360)
+    return () => {
+      clearTimeout(timer)
+      clearTimeout(done)
+      controls.blocked = false
+    }
+  }, [fade])
   const interact = useCallback(() => {
     const player = worldFrame.local
     if (!player || !connected) return
@@ -233,7 +278,14 @@ function Session({
       stand()
       return
     }
-    if (distance(player.position, gameDoor) <= 3) {
+    const inside = player.zone === 'game_zone'
+    if (distance(player.position, inside ? [0, 0, 12.7] : gameDoor) <= 3) {
+      travel()
+      return
+    }
+    const index = inside ? stationAt(player.position) : -1
+    if (index >= 0) {
+      setCabinet(index)
       setInvitedCode('')
       setPanel('games')
       return
@@ -251,12 +303,14 @@ function Session({
       notice(option.label)
       return
     }
-    const peer = [...worldFrame.remotes.values()].find((person) => distance(player.position, person.position) < 3)
+    const peer = [...worldFrame.remotes.values()].find(
+      (person) => (person.zone ?? 'courtyard') === zone && distance(player.position, person.position) < 3
+    )
     if (peer) {
       emote('Wave')
       notice('You waved to ' + peer.displayName.split(' ')[0] + '.')
     }
-  }, [act, connected, emote, stand])
+  }, [act, connected, emote, stand, travel, zone])
   const jump = useCallback(() => {
     if (worldFrame.local?.seatId) stand()
     else if (connected) controls.jump = true
@@ -274,14 +328,22 @@ function Session({
         worldFrame.send?.(p)
       }
       const store = usePlaygroundStore.getState()
-      const peers = [...worldFrame.remotes.values()]
+      const peers = [...worldFrame.remotes.values()].filter((peer) => (peer.zone ?? 'courtyard') === store.zone)
+      const inside = store.zone === 'game_zone',
+        index = inside ? stationAt(p.position) : -1
       const nearby = peers.filter((peer) => distance(peer.position, p.position) <= 8).length
       const option = seatOption(p, store.world.groups, worldFrame.seats)
       const peer = peers.find((peer) => distance(peer.position, p.position) < 3)
       const prompt =
-        distance(p.position, gameDoor) <= 3 && !p.seatId
-          ? 'Enter Game Zone'
-          : (option?.label ?? (peer ? 'Wave to ' + peer.displayName.split(' ')[0] : ''))
+        distance(p.position, inside ? [0, 0, 12.7] : gameDoor) <= 3 && !p.seatId
+          ? inside
+            ? 'Exit to Courtyard'
+            : 'Enter Game Zone'
+          : index >= 0
+            ? index === 7
+              ? 'View trophies'
+              : 'Play ' + stations[index][0]
+            : (option?.label ?? (peer ? 'Wave to ' + peer.displayName.split(' ')[0] : ''))
       if (nearby !== store.nearby || prompt !== store.prompt) usePlaygroundStore.setState({ nearby, prompt })
     }, 100)
     return () => window.clearInterval(tick)
@@ -298,7 +360,7 @@ function Session({
       const groups = usePlaygroundStore.getState().world.groups
       const x = player.position[0] + dx,
         z = player.position[2] + dz
-      if (!clearAt(x, z, groups)) return
+      if (!clearAt(x, z, groups, player.zone)) return
       player.position = [x, 0, z]
       player.rotationY = Math.atan2(dx, dz)
       player.animState = 'walk'
@@ -330,6 +392,11 @@ function Session({
       if (/^[1-6]$/.test(key) && !event.repeat) {
         event.preventDefault()
         emote(emotes[Number(key) - 1])
+        return
+      }
+      if (!event.repeat && ['c', 'g', 'f'].includes(key)) {
+        const next = key === 'c' ? 'chat' : key === 'g' ? 'groups' : 'friends'
+        setPanel(next === panel ? null : next)
         return
       }
       if (key === 'enter' && !event.repeat) {
@@ -374,13 +441,18 @@ function Session({
   }, [emote, fallback, interact, jump, panel, stand, step])
   return (
     <>
-      <div className="pg-stage" data-fallback={fallback || undefined} aria-label="3D Playground courtyard">
+      <div
+        className="pg-stage"
+        data-fallback={fallback || undefined}
+        aria-label={zone === 'game_zone' ? '3D Game Zone' : '3D Playground courtyard'}
+      >
         <Scene
           lighting={lighting}
           crowd={crowd}
           profile={{ ...liveProfile, stylePrefs: style }}
           fallback={<Fallback onEnable={enableFallback} />}
         />
+        {fade && <div className="pg-iris" />}
         <PlaygroundHUD
           stylePrefs={style}
           changeStyle={changeStyle}
@@ -390,6 +462,7 @@ function Session({
           profile={liveProfile}
           panel={panel}
           setPanel={(value) => {
+            if (value === 'games') setCabinet(-2)
             setInvitedCode('')
             setPanel(value)
           }}
@@ -397,6 +470,11 @@ function Session({
           interact={interact}
           jump={jump}
           join={(code) => {
+            if (code === 'inside') {
+              travel()
+              return
+            }
+            setCabinet(-1)
             setInvitedCode(code)
             setPanel('games')
           }}
@@ -429,10 +507,10 @@ function Session({
           setInvitedCode('')
         }}
         me={profile.userId}
-        action={act}
+        cabinet={cabinet}
+        travel={travel}
+        inside={zone === 'game_zone'}
         invitedCode={invitedCode}
-        clearInvite={() => setInvitedCode('')}
-        notice={message}
         notify={notice}
       />
     </>
@@ -450,6 +528,7 @@ export function PlaygroundClient({
 }) {
   const router = useRouter(),
     [revoked, setRevoked] = useState<{ checkedAt?: string; gate: Gate | null } | null>(null)
+  const [focusMode, setFocusMode] = useState(false)
   const [crowd, setCrowd] = useState(false)
   const [exam, setExam] = useState(false),
     [closed, setClosed] = useState(false),
@@ -477,7 +556,7 @@ export function PlaygroundClient({
   const retry = () => router.refresh()
   return (
     <>
-      <div className="pg-toolbar">
+      <div className="pg-toolbar" data-focus={focusMode || undefined}>
         <span className="pg-mode">
           <Gamepad2 size={16} /> {demo ? 'DEMO CAMPUS' : 'CLASS CAMPUS'}
         </span>
@@ -485,6 +564,17 @@ export function PlaygroundClient({
           {gate?.allowed ? <i className="pg-live-dot" /> : <LockKeyhole size={14} />}
           {gate?.allowed ? 'Courtyard open' : gate ? 'Access locked' : 'Access check failed'}
         </span>
+        {gate?.allowed && (
+          <button
+            className="pg-icon pg-focus"
+            title="Fullscreen Focus"
+            aria-label="Fullscreen Focus"
+            aria-pressed={focusMode}
+            onClick={() => setFocusMode(!focusMode)}
+          >
+            {focusMode ? <Minimize size={16} /> : <Maximize size={16} />}
+          </button>
+        )}
         {process.env.NODE_ENV === 'development' && (
           <label className="pg-crowd">
             <input type="checkbox" checked={crowd} onChange={(e) => setCrowd(e.target.checked)} /> Spawn 20 Crowd Preview
@@ -508,8 +598,8 @@ export function PlaygroundClient({
                 Live pending exam
               </label>
               <label>
-                <input type="checkbox" checked={closed} onChange={(event) => setClosed(event.target.checked)} /> Closed / missed
-                exam
+                <input type="checkbox" checked={closed} onChange={(event) => setClosed(event.target.checked)} /> Closed /
+                missed exam
               </label>
               {closed && <small>Closed · Mathematics unit assessment. Doesn&apos;t affect access.</small>}
               <label>

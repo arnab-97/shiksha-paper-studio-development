@@ -1,4 +1,5 @@
 'use client'
+import { pose } from '@/lib/playground/motion'
 
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
@@ -103,6 +104,15 @@ function buildRig(key: string, gender: Profile['gender'], style: StylePrefs) {
   } else {
     torso.push(['soft', trim, [0, 0.29, 0], [0.545, 0.157, 0.375]], ['soft', white, [0, 0.32, 0.188], [0.49, 0.033, 0.012]])
   }
+  if (male) {
+    torso.push(['oval', trim, [0, 0.487, -0.16], [0.56, 0.21, 0.32]])
+    for (const s of sides)
+      torso.push(
+        ['soft', white, [s * 0.081, 0.408, 0.2], [0.018, 0.19, 0.025]],
+        ['oval', gold, [s * 0.081, 0.304, 0.2], [0.035, 0.052, 0.032]]
+      )
+  } else if (!female) torso.push(['soft', trim, [0, 0.195, -0.403], [0.32, 0.052, 0.028]])
+  else torso.push(['oval', gold, [0.148, 0.217, -0.41], [0.022, 0.1, 0.022]])
   if (style.scarf) {
     torso.push(
       ['oval', '#c94751', [0, 0.54, 0], [0.615, 0.16, 0.48]],
@@ -111,7 +121,10 @@ function buildRig(key: string, gender: Profile['gender'], style: StylePrefs) {
   }
   if (style.glasses) face.push(['soft', ink, [0, 0.022, 0.249], [0.05, 0.015, 0.019]])
   if (style.cap)
-    face.push(['oval', coat, [0, 0.229, -0.02], [0.61, 0.252, 0.602]], ['oval', trim, [0, 0.181, 0.209], [0.57, 0.053, 0.377]])
+    face.push(
+      ['oval', coat, [0, 0.229, -0.02], [0.61, 0.252, 0.602]],
+      ['oval', trim, [0, 0.181, 0.209], [0.57, 0.053, 0.377]]
+    )
   const cut = style.haircut
   if (female && cut === 0) {
     locks.push(
@@ -162,7 +175,13 @@ function buildRig(key: string, gender: Profile['gender'], style: StylePrefs) {
     )
     for (let j = 0; j < 7; j++) {
       const a = -0.97 + j * 0.39
-      torso.push(['oval', bag, [s * 0.195, 0.314 + 0.236 * Math.cos(a), 0.202 * Math.sin(a)], [0.077, 0.16, 0.089], [a, 0, 0]])
+      torso.push([
+        'oval',
+        bag,
+        [s * 0.195, 0.314 + 0.236 * Math.cos(a), 0.202 * Math.sin(a)],
+        [0.077, 0.16, 0.089],
+        [a, 0, 0],
+      ])
     }
   }
   for (let i = -2; i <= 2; i++)
@@ -259,9 +278,6 @@ export function StudentAvatar({ profile, local = false, calm, seasonal, preview 
     shoes = useRef<T.Group[]>([])
   const state = useRef({
     last: null as Player | null,
-    arrival: 0,
-    span: 0,
-    from: new T.Vector3(),
     target: new T.Vector3(),
     facing: new T.Quaternion(),
     height: 0,
@@ -285,7 +301,8 @@ export function StudentAvatar({ profile, local = false, calm, seasonal, preview 
   const friend = usePlaygroundStore((s) => s.world.contacts.some((c) => c.id === userId && c.relationship === 'friend'))
   const marked = usePlaygroundStore((s) => s.marker === userId)
   useFrame(({ clock }, delta) => {
-    const actor = preview ?? (local ? worldFrame.local : worldFrame.remotes.get(userId))
+    const remote = worldFrame.remotes.get(userId)
+    const actor = preview ?? (local ? worldFrame.local : remote && pose(remote))
     if (!actor) return
     const dt = Math.min(0.08, delta),
       ease = 1 - Math.exp(-dt * 13),
@@ -297,36 +314,30 @@ export function StudentAvatar({ profile, local = false, calm, seasonal, preview 
       resting = emote === 'Sit / Relax' && !actor.seatId,
       sit = mode === 'sit' || resting,
       jump = mode === 'jump'
-    const [x, y, z] = actor.position,
-      now = performance.now()
+    const [x, y, z] = actor.position
     st.target.set(x, sit ? 0 : y, z)
     st.facing.setFromAxisAngle(upAxis, actor.rotationY)
-    if (!st.last || root.position.distanceToSquared(st.target) > 49) {
+    if (!st.last || root.position.distanceToSquared(st.target) > 64) {
       root.position.copy(st.target)
       root.quaternion.copy(st.facing)
       st.height = st.target.y
     }
-    if (actor !== st.last) {
-      const arrival = actor.arrival ?? now
-      st.span = T.MathUtils.clamp(arrival - st.arrival, 45, 205)
-      st.arrival = arrival
-      st.from.copy(root.position).setY(st.height)
-      st.last = actor
-    }
+    st.last = actor
     const px = root.position.x,
       pz = root.position.z
-    if (local || preview) root.position.copy(st.target)
-    else root.position.lerpVectors(st.from, st.target, Math.min(1, (now - st.arrival) / st.span))
+    root.position.copy(st.target)
     const ground = surfaceHeight(root.position.x, root.position.z) + 0.072
     st.height = root.position.y
     root.position.y += ground
     shadow.current.position.set(root.position.x, ground + 0.009, root.position.z)
     const speed = Math.min(7, Math.hypot(root.position.x - px, root.position.z - pz) / Math.max(0.001, dt))
     st.speed += ((sit || jump ? 0 : speed) - st.speed) * ease
-    st.phase += dt * (4 + st.speed * 1.28)
+    st.phase += dt * st.speed * 2.05
     const stride = Math.min(1, st.speed / 6.3),
       swing = Math.sin(st.phase) * stride
-    root.quaternion.slerp(st.facing, ease)
+    if (sit) root.quaternion.copy(st.facing)
+    else root.quaternion.slerp(st.facing, ease)
+    for (const knee of knees.current) knee.scale.y = sit && !resting ? (actor.seatedGroupId ? 1.16 : 1.39) : 1
     const dance = emote === 'Dance',
       clap = emote === 'Clap',
       cheer = emote === 'Cheer',
@@ -334,9 +345,11 @@ export function StudentAvatar({ profile, local = false, calm, seasonal, preview 
     const bounce = calm ? 0.35 : 1
     const beat = Math.sin(t * 6)
     thumb.current.visible = thumbs
-    locks.current.rotation.x = (0.085 * Math.sin(st.phase + 1) * stride + (jump ? 0.2 : 0) + Math.sin(t * 2) * 0.027) * bounce
+    locks.current.rotation.x =
+      (0.085 * Math.sin(st.phase + 1) * stride + (jump ? 0.2 : 0) + Math.sin(t * 2) * 0.027) * bounce
     locks.current.rotation.z = Math.sin(t * 3.1) * (0.04 + stride * 0.12) * bounce
-    hips.current.rotation.z = (dance ? 0.18 * beat : Math.sin(t * 1.75) * 0.013 + stride * 0.043 * Math.sin(st.phase)) * bounce
+    hips.current.rotation.z =
+      (dance ? 0.18 * beat : Math.sin(t * 1.75) * 0.013 + stride * 0.043 * Math.sin(st.phase)) * bounce
     hips.current.rotation.y = dance ? Math.sin(t * 4) * 0.33 * bounce : 0
     hips.current.position.y +=
       ((resting
@@ -371,7 +384,8 @@ export function StudentAvatar({ profile, local = false, calm, seasonal, preview 
         st.look = T.MathUtils.clamp(Math.atan2(Math.sin(a), Math.cos(a)), -0.64, 0.64)
       }
     }
-    neck.current.rotation.y += ((st.look + Math.sin(t * 1.37 + userId.length) * 0.072) * bounce - neck.current.rotation.y) * ease
+    neck.current.rotation.y +=
+      ((st.look + Math.sin(t * 1.37 + userId.length) * 0.072) * bounce - neck.current.rotation.y) * ease
     if (t > st.blink + 0.09) st.blink = t + 3 + Math.random() * 1.9
     eyes.current.scale.y = T.MathUtils.clamp(Math.abs(st.blink - t) * 13, 0.06, 1)
     for (let i = 0; i < 2; i++) {
@@ -413,7 +427,14 @@ export function StudentAvatar({ profile, local = false, calm, seasonal, preview 
       arms.current[i].rotation.z += (lift - arms.current[i].rotation.z) * ease
       arms.current[i].rotation.y += ((clap ? -s * 0.35 : 0) - arms.current[i].rotation.y) * ease
     }
-  })
+    if (label.current)
+      label.current.position.y =
+        hips.current.position.y +
+        0.828 +
+        (gender === 'female' && style.haircut === 2 ? 0.405 : style.cap ? 0.36 : 0.31) +
+        0.36
+  }, -1)
+  const label = useRef<T.Group>(null)
   const part = (name: string, fabric = false) => (
     <mesh
       frustumCulled={false}
@@ -502,17 +523,19 @@ export function StudentAvatar({ profile, local = false, calm, seasonal, preview 
             </group>
           ))}
         </group>
-        <SceneLabel
-          actorId={userId}
-          position={[0, 2.29, 0]}
-          text={profile.displayName.trim().split(/\s+/)[0] + (local ? ' (You)' : '')}
-          detail={'Lv.' + profile.level}
-          kind={local ? 'local' : friend ? 'friend' : 'player'}
-          marked={marked}
-          sameTable={!!sameTable}
-          bubble={bubble?.body}
-          bubbleUntil={bubble ? bubble.sentAt + 5000 : undefined}
-        />
+        <group ref={label} position-y={2.29}>
+          <SceneLabel
+            actorId={userId}
+            position={[0, 0, 0]}
+            text={profile.displayName.trim().split(/\s+/)[0] + (local ? ' (You)' : '')}
+            detail={'Lv.' + profile.level}
+            kind={local ? 'local' : friend ? 'friend' : 'player'}
+            marked={marked}
+            sameTable={!!sameTable}
+            bubble={bubble?.body}
+            bubbleUntil={bubble ? bubble.sentAt + 5000 : undefined}
+          />
+        </group>
       </group>
       <mesh frustumCulled={false} ref={shadow} rotation-x={-Math.PI / 2} material={contact}>
         <planeGeometry args={[1.41, 1.03]} />

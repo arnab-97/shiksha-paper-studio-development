@@ -44,6 +44,6 @@ export async function confirmedDeparture(
   } catch {
     return false
   } finally {
-    void client.removeAllChannels()
+    await client.removeAllChannels()
   }
 }

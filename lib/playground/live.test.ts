@@ -33,13 +33,14 @@ function profile(p: Player): Profile {
 test('profile gender aliases are normalized and style input stays cosmetic', () => {
   for (const key of ['f', 'Girl', ' woman ', 'FEMALE']) assert.equal(normalizeGender(key), 'female')
   for (const key of ['m', 'BOY', ' Man ', 'Male']) assert.equal(normalizeGender(key), 'male')
-  for (const key of [null, undefined, 'unspecified', 'nonbinary', 'neutral', false]) assert.equal(normalizeGender(key), 'neutral')
+  for (const key of [null, undefined, 'unspecified', 'nonbinary', 'neutral', false])
+    assert.equal(normalizeGender(key), 'neutral')
   assert.deepEqual(styleFor('male', { gender: 'girl', accent: -1, haircut: 10, bow: true }), styleFor('male'))
 })
 test('the seat registry covers every bench and ten six-person tables without duplicate IDs or positions', () => {
   const seats = seatsFor(slots.map((_, slot) => ({ ...table, id: String(slot), slot, seats: 6 })))
   assert.equal(benchSeats.length, 36)
-  assert.equal(seats.length, 96)
+  assert.equal(seats.length, 101)
   assert.equal(new Set(seats.map((s) => s.seatId)).size, seats.length)
   assert.equal(new Set(seats.map((s) => s.position.map((n) => n.toFixed(2)).join(','))).size, seats.length)
 })
@@ -120,7 +121,9 @@ test('approval from afar never reserves a chair, and kick and disband release se
     a = student('a'),
     b = student('b')
   w.players = [a, b]
-  w.groups = [{ ...structuredClone(table), members: [{ id: 'b', name: 'b', seat: null }], requests: [{ id: 'a', name: 'a' }] }]
+  w.groups = [
+    { ...structuredClone(table), members: [{ id: 'b', name: 'b', seat: null }], requests: [{ id: 'a', name: 'a' }] },
+  ]
   mutate(w, profile(b), w.players, { kind: 'approveGroup', target: 'a', groupId: 'team' }, now, () => '', true)
   assert.equal(w.groups[0].members[1].seat, null)
   for (const p of [a, b]) {
@@ -279,7 +282,7 @@ test('motion broadcasts follow the 14 Hz clock, transitions are immediate and id
   p.emote = 'Wave'
   room.update(p)
   assert.equal(count(), 17)
-  ms += 1999
+  ms += 2999
   room.update(p)
   assert.equal(count(), 17)
   ms++
@@ -326,4 +329,57 @@ test('late motion from a paused tab cannot undo a committed seat handoff', async
   ch.handlers.get('broadcastplayer_move')!({ payload: { ...peer, seq: 2 } })
   assert.equal(motions[0].seatId, null)
   room.dispose()
+})
+
+test('zone changes retain the same channel and roster, and compact frames never publish UI changes', async () => {
+  const a = student('a'),
+    b = student('b'),
+    ch = new FakeChannel(),
+    other = new FakeChannel(),
+    frames: Player[] = []
+  let publications = 0
+  const host = new CampusRoom(
+    a,
+    'one',
+    () => {},
+    () => {},
+    () => {},
+    () => {}
+  )
+  const guest = new CampusRoom(
+    b,
+    'two',
+    () => {},
+    () => {
+      publications++
+    },
+    (p) => frames.push(p),
+    () => {}
+  )
+  const world = {
+    ...emptySnapshot,
+    players: [a, b],
+    contacts: [{ id: 'a', name: 'A', online: true, muted: false, relationship: 'friend' as const }],
+  }
+  guest.project(world)
+  host.attach(ch as unknown as RealtimeChannel)
+  guest.attach(other as unknown as RealtimeChannel)
+  await Promise.resolve()
+  a.zone = 'game_zone'
+  a.position = [0, 0, 9]
+  host.update(a)
+  other.state.a = ch.state.a
+  other.sync()
+  await Promise.resolve()
+  assert.ok(!('position' in (ch.state.a[0] as object)))
+  const count = publications
+  const payload = ch.sent.filter((e) => e.event === 'player_move').at(-1)!.payload as object
+  assert.deepEqual(Object.keys(payload), ['id', 'zN', 'x', 'y', 'z', 'vx', 'vz', 'r', 'a', 's', 'e'])
+  other.handlers.get('broadcastplayer_move')!({ payload })
+  assert.equal(publications, count)
+  assert.equal(frames.at(-1)?.zone, 'game_zone')
+  assert.equal(guest.project(world).players.length, 2)
+  assert.equal(guest.project(world).contacts[0].online, true)
+  await host.dispose()
+  await guest.dispose()
 })

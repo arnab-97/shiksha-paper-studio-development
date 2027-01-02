@@ -35,7 +35,7 @@ uniform float dark;
 void main(){
   vec3 ray=normalize(direction);
   vec3 col=mix(lowSky,midSky,smoothstep(-.04,.28,ray.y));
-  col=mix(col,highSky,smoothstep(.12,.87,ray.y));
+  col=mix(col,highSky,smoothstep(.11,.57,ray.y));
   float d=max(dot(ray,normalize(sun)),0.);
   col+=vec3(1.,.76,.39)*(pow(d,22.)*.45+pow(d,440.)+4.*smoothstep(.9991,.9994,d))*(1.-dark);
   gl_FragColor=vec4(col,1.);
@@ -51,9 +51,10 @@ function atmosphere() {
       k.add(
         'crown',
         [Math.sin(angle) * 88 + j * 2.2, height + Math.sin(j * 0.45) * 3, Math.cos(angle) * 88],
-        [12, 4 + k.rand() * 4, 8],
-        '#fffdf6'
+        [8 + k.rand()*4, 3 + k.rand() * 6, 8],
+        j%2?'#fffdf6':'#fff5e6'
       )
+      k.add('crown',[Math.sin(angle)*88+j*2.3,height-1.9,Math.cos(angle)*88],[10,2+k.rand(),7],j%2?'#ffdebf':'#ffd4b6')
     }
   }
   k.build()
@@ -169,7 +170,7 @@ export function CampusSky({ kit, mode, calm }: { kit: CampusKit; mode: LightingM
           depthWrite={false}
         />
       </mesh>
-      <fog attach="fog" args={['#c8e2f6', 62, 165]} />
+      <fog attach="fog" args={['#c8e2f6', 36, 143]} />
       <primitive object={sky.target} />
       <hemisphereLight ref={hemi} groundColor="#b6996c" />
       <directionalLight

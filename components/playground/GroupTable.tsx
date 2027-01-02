@@ -1,25 +1,84 @@
 'use client'
-
-import { finish } from './campusMaterials'
+import { useMemo, useEffect } from 'react'
+import { CampusKit, wood, cream, steel, gold } from './campusKit'
 import { SceneLabel } from './SceneLabel'
 import { chairPose, slots } from '@/lib/playground/collision'
 import type { CampusGroup } from '@/lib/playground/types'
-import { Block, Orb } from './PetCompanion'
+import type { LightingMode } from './PlaygroundClient'
 
-export function GroupTable({ group }: { group: CampusGroup }) {
-  return <><group position={slots[group.slot]}>
-    <mesh position={[0, .95, 0]} material={finish('oak')} castShadow receiveShadow><cylinderGeometry args={[1.08, 1.08, .14, 32]} /></mesh>
-    <Block position={[0, .44, 0]} size={[.33, .9, .33]} color="#694e47" />
-    <Orb position={[0, 1.04, 0]} scale={[.34, .11, .34]} color="#6d6c56" />
-    <mesh position-y={1.19}><cylinderGeometry args={[.115, .137, .26, 8]} /><meshStandardMaterial color="#efd99f" emissive="#dba35e" emissiveIntensity={.45} /></mesh>
-    <Orb position={[0, 1.34, 0]} scale={[.31, .10, .31]} color="#6d6c56" />
-    {[-1, 1].map(side => <group key={side} position={[side * .56, 1.027, side * .28]} rotation-y={side * .23}><Block position={[0, 0, 0]} size={[.40, .048, .31]} color={side === 1 ? '#738baf' : '#8a9b6f'} />{[-1,1].map(page => <group key={page} rotation-z={page*.085}><Block position={[page*.094, .024, .006]} size={[.18, .03, .284]} color="#fff4de" /></group>)}<Block position={[.01, .046, .12]} size={[.27, .018, .024]} color="#f5af3a" /></group>)}
-    <SceneLabel position={[0, 2.45, 0]} text={group.name} detail={`• ${group.members.length}/${group.seats}`} kind="table" />
-  </group>{Array.from({ length: group.seats }, (_, seat) => {
-    const pose = chairPose(group, seat)
-    return <group key={seat} position={[pose.position[0], 0, pose.position[2]]} rotation-y={pose.rotationY}>
-      <Block position={[0, .40, 0]} size={[.61, .13, .59]} color="#c79662" /><Block position={[0, .68, -.24]} size={[.62, .43, .11]} color="#8ebaa1" />
-      {[-1, 1].flatMap(x => [-1, 1].map(z => <Block key={`${x}${z}`} position={[x * .23, .18, z * .22]} size={[.07, .35, .07]} color="#695045" />))}
-    </group>
-  })}</>
+function furniture(slot: number, seats: number) {
+  const k = new CampusKit(),
+    [cx, , cz] = slots[slot]
+  k.at(cx, cz, 0, () => {
+    k.ao(0, 0, 3.6, 3.6)
+    k.add('disk', [0, 0.91, 0], [2.31, 0.12, 2.31], wood, 'oak')
+    k.add('taper', [0, 0.99, 0], [2.3, 0.05, 2.3], gold, 'oak')
+    k.add('disk', [0, 1.002, 0], [2.24, 0.045, 2.24], '#f8c887', 'oak')
+    for (let i = -3; i <= 3; i++) {
+      const z = i * 0.308
+      k.box(0, 1.025, z, 2 * Math.sqrt(1.25 - z * z), 0.003, 0.011, '#754029', 'plain')
+    }
+    for (const x of [-1, 1]) {
+      for (const z of [-1, 1]) {
+        k.box(0.53 * x, 0.45, z * 0.53, 0.14, 0.89, 0.14, wood)
+        k.ao(0.53 * x, z * 0.53, 0.54, 0.54)
+      }
+      k.box(0.53 * x, 0.3, 0, 0.11, 0.1, 1.1, wood)
+      k.at(0.55 * x, 0.32 * x, x * 0.4, () => {
+        k.box(0, 1.046, 0, 0.52, 0.036, 0.36, x === 1 ? '#5599a5' : '#da7239', 'plain')
+        for (const s of [-1, 1]) k.box(0.125 * s, 1.074, 0, 0.233, 0.03, 0.34, cream, 'plain')
+        for (let j = -3; j <= 3; j++) k.add('hoop', [0, 1.09, j * 0.043], [0.066, 0.066, 0.066], steel, 'iron')
+      })
+    }
+    k.post(0, 1.075, 0, 0.34, 0.085, steel)
+    k.post(0, 1.265, 0, 0.25, 0.3, cream, 'glow')
+    k.add('cone', [0, 1.47, 0], [0.46, 0.16, 0.46], steel, 'iron')
+    k.light(0, 1.27, 0, 1.35)
+    k.post(-0.24, 1.24, 0.69, 0.18, 0.43, '#59a69a')
+    k.post(-0.24, 1.48, 0.69, 0.14, 0.06, steel)
+    k.post(0.22, 1.15, -0.69, 0.21, 0.24, gold)
+    for (let i = 0; i < 5; i++)
+      k.line(
+        [0.22, 1.12, -0.69],
+        [0.11 + i * 0.05, 1.43 + (i % 2) * 0.06, -0.69],
+        0.035,
+        ['#ff6969', gold, '#60b4be'][i % 3],
+        'plain'
+      )
+  })
+  for (let i = 0; i < seats; i++) {
+    const p = chairPose({ slot, seats }, i)
+    k.at(p.position[0], p.position[2], p.rotationY, () => {
+      k.box(0, 0.402, 0, 0.79, 0.11, 0.78, wood)
+      k.add('bevel', [0, 0.49, 0.02], [0.75, 0.096, 0.68], '#7da999', 'plain')
+      for (const x of [-1, 1])
+        for (const z of [-1, 1]) {
+          k.box(x * 0.32, 0.204, z * 0.3, 0.075, 0.4, 0.075, wood)
+          k.ao(x * 0.32, z * 0.3, 0.34, 0.34)
+        }
+      for (let j = -2; j <= 2; j++) k.box(j * 0.158, 0.784, -0.46, 0.093, 0.77, 0.072, '#cd925e')
+      k.box(0, 1.15, -0.46, 0.86, 0.128, 0.102, wood)
+    })
+  }
+  return k.build()
+}
+export function GroupTable({ group, lighting }: { group: CampusGroup; lighting: LightingMode }) {
+  const kit = useMemo(() => furniture(group.slot, group.seats), [group.slot, group.seats])
+  useEffect(() => () => kit.dispose(), [kit])
+  const hour = (new Date().getUTCHours() + 5.5) % 24
+  kit.halo.opacity = lighting === 'Morning' || (lighting === 'Auto IST' && hour >= 6 && hour < 17) ? 0.24 : 0.92
+  kit.mats.glow.emissiveIntensity = kit.halo.opacity * 2
+  return (
+    <>
+      <primitive object={kit.root} />
+      <group position={slots[group.slot]}>
+        <SceneLabel
+          position={[0, 2.65, 0]}
+          text={group.name}
+          detail={`• ${group.members.length}/${group.seats}`}
+          kind="table"
+        />
+      </group>
+    </>
+  )
 }

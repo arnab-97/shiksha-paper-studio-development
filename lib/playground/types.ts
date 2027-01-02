@@ -32,7 +32,11 @@ export function savedCompanion(buddy: unknown, nickname: unknown): Companion {
   const name = typeof nickname === 'string' ? nickname.trim().slice(0, buddyNicknameLimit) : ''
   return { petType: id, petNickname: name || buddies[id].name }
 }
+export type Zone = 'courtyard' | 'game_zone'
 export type Player = Profile & {
+  zone?: Zone
+  vx?: number
+  vz?: number
   position: Point
   rotationY: number
   animState: Motion

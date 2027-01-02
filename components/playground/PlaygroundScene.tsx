@@ -10,6 +10,7 @@ import { clearAt, surfaceHeight } from '@/lib/playground/collision'
 import { controls, usePlaygroundStore, worldFrame } from '@/lib/playground/store'
 import { type Profile } from '@/lib/playground/types'
 import type { LightingMode } from './PlaygroundClient'
+import {GameZoneInterior} from './GameZoneInterior'
 import { Campus } from './Campus'
 import { GroupTable } from './GroupTable'
 import { StudentAvatar } from './StudentAvatar'
@@ -47,20 +48,22 @@ function Drive({ calm }: { calm: boolean }) {
         local.emote=null
         const dx = (x * Math.cos(state.angle) + z * Math.sin(state.angle)) / Math.max(1, magnitude), dz = (z * Math.cos(state.angle) - x * Math.sin(state.angle)) / Math.max(1, magnitude)
         const speed = (running ? 6.7 : 4.1) * dt
-        if (clearAt(p[0] + dx * speed, p[2], groups)) p[0] += dx * speed
-        if (clearAt(p[0], p[2] + dz * speed, groups)) p[2] += dz * speed
+        if (clearAt(p[0] + dx * speed, p[2], groups,local.zone)) p[0] += dx * speed
+        if (clearAt(p[0], p[2] + dz * speed, groups,local.zone)) p[2] += dz * speed
         local.rotationY = Math.atan2(dx, dz); local.animState = running ? 'run' : 'walk'
       } else if (local.animState !== 'wave') local.animState = 'idle'
       if (controls.jump && !controls.blocked && !controls.chatFocus && p[1] <= .01) state.ySpeed = 6.2
       controls.jump = false
       if (p[1] > 0 || state.ySpeed > 0) { p[1] = Math.max(0, p[1] + state.ySpeed * dt); state.ySpeed -= 17.5 * dt; if (p[1] > 0) local.animState = 'jump' }
     }
-    const horizontal = Math.cos(state.pitch) * state.zoom
+    const inside=local.zone==='game_zone'
+    const horizontal = Math.cos(state.pitch) * (inside?Math.min(state.zoom,7.5):state.zoom)
     const bob = !calm && !controls.blocked && !controls.chatFocus && magnitude > .1 ? Math.sin(t * (running ? 13 : 8)) * (running ? .09 : .055) : 0
     const elevation = surfaceHeight(p[0], p[2])
     state.dest.set(p[0] + Math.sin(state.angle) * horizontal + .72 * Math.cos(state.angle), 1.45 + elevation + p[1] * (calm ? .18 : .72) + Math.sin(state.pitch) * state.zoom + bob, p[2] + Math.cos(state.angle) * horizontal - .72 * Math.sin(state.angle))
     state.aim.lerp(state.aimTarget.set(p[0] - Math.sin(state.angle) * 3.45, 3.4 + elevation + p[1] * (calm ? .12 : .4), p[2] - Math.cos(state.angle) * 3.45), 1 - Math.exp(-9 * dt))
-    if (!state.initialized) {
+    if(inside){state.dest.y=Math.min(7.6,state.dest.y);state.aimTarget.y=1.85;state.aim.y=1.85}
+    if (!state.initialized || view.position.distanceTo(state.dest)>15) {
       view.position.copy(state.dest)
       state.aim.copy(state.aimTarget)
       state.initialized = true
@@ -72,7 +75,7 @@ function Drive({ calm }: { calm: boolean }) {
     view.position.lerp(state.dest, 1 - Math.exp(-7 * dt)); view.lookAt(state.aim); view.updateMatrixWorld()
     if (ring.current) { ring.current.position.set(p[0], .093, p[2]); ring.current.visible = controls.chatFocus }
     worldFrame.send?.(local)
-  })
+  },-2)
   return <mesh ref={ring} rotation-x={-Math.PI / 2} visible={false}><ringGeometry args={[7.93, 8, 64]} /><meshBasicMaterial color="#b2f5d5" transparent opacity={.64} depthWrite={false} /></mesh>
 }
 
@@ -99,12 +102,14 @@ function Crowd({ calm, seasonal }: { calm: boolean; seasonal: boolean }) {
 
 function Contents({ profile, calm, seasonal, lighting, crowd }: { lighting: LightingMode; crowd: boolean; profile: Profile; calm: boolean; seasonal: boolean }) {
   const players = usePlaygroundStore(s => s.world.players), groups = usePlaygroundStore(s => s.world.groups)
+  const zone=usePlaygroundStore(s=>s.zone)
   return <>
-    <Drive calm={calm} /><SeatHighlights groups={groups} /><Campus calm={calm} lighting={lighting} />
+    <Drive calm={calm} /><SeatHighlights groups={groups} />{zone==='game_zone'?<GameZoneInterior calm={calm}/>:<><Campus calm={calm} lighting={lighting} />
     {process.env.NODE_ENV === 'development' && crowd && <Crowd calm={calm} seasonal={seasonal} />}
-    {groups.map(group => <GroupTable key={group.id} group={group} />)}
-    <StudentAvatar profile={profile} local calm={calm} seasonal={seasonal} />
-    {players.filter(player => player.userId !== profile.userId).map(player => <StudentAvatar key={player.userId} profile={player} calm={calm} seasonal={seasonal} />)}
+    {groups.map(group => <GroupTable key={group.id} group={group} lighting={lighting} />)}
+    </>}
+    <StudentAvatar key={zone} profile={profile} local calm={calm} seasonal={seasonal} />
+    {players.filter(player => player.userId !== profile.userId && (player.zone??'courtyard')===zone).map(player => <StudentAvatar key={player.userId} profile={player} calm={calm} seasonal={seasonal} />)}
   </>
 }
 

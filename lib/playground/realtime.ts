@@ -17,7 +17,7 @@ export async function confirmedDeparture(
   peerId: string
 ) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   if (!url || !key || observer === peerId) return false
   const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
   try {

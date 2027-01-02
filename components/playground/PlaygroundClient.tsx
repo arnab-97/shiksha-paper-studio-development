@@ -14,7 +14,7 @@ import {
   SupabasePlaygroundProvider,
   type PlaygroundConnection,
 } from '@/lib/playground/provider'
-import { controls, setWorld, usePlaygroundStore, worldFrame } from '@/lib/playground/store'
+import { controls, renderRemotes, setWorld, usePlaygroundStore, worldFrame } from '@/lib/playground/store'
 import {
   distance,
   emptySnapshot,
@@ -241,6 +241,29 @@ function Session({
   const [cabinet, setCabinet] = useState(-2),
     [fade, setFade] = useState(false)
   const zone = usePlaygroundStore((s) => s.zone)
+  useEffect(() => {
+    if (!fallback) return
+    let frame: number, last = performance.now()
+    const step = (now: number) => {
+      renderRemotes((now - last) / 1000)
+      last = now
+      frame = requestAnimationFrame(step)
+    }
+    frame = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(frame)
+  }, [fallback])
+  useEffect(() => {
+    const p = worldFrame.local
+    if (!p || p.seatId || panel !== 'games') return
+    p.animState = 'interact'
+    worldFrame.send?.(p)
+    return () => {
+      if (p.animState === 'interact') {
+        p.animState = 'idle'
+        worldFrame.send?.(p)
+      }
+    }
+  }, [panel])
   const travel = useCallback(() => {
     if (!connected || fade) return
     setPanel(null)

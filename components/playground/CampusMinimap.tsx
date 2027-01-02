@@ -58,9 +58,12 @@ export function CampusMinimap() {
       context.beginPath(); context.moveTo(0, 1.95); context.lineTo(1.35, -1.35); context.lineTo(0, -.65); context.lineTo(-1.35, -1.35); context.closePath()
       context.strokeStyle = '#243432'; context.lineWidth = .56; context.fillStyle = '#c9ffdf'; context.fill(); context.stroke()
     }
-    draw(ctx)
-    const timer = window.setInterval(() => draw(ctx), 110)
-    return () => window.clearInterval(timer)
+    const paint = () => draw(ctx)
+    worldFrame.drawMinimap = paint
+    paint()
+    return () => {
+      if (worldFrame.drawMinimap === paint) worldFrame.drawMinimap = undefined
+    }
   }, [])
   const inside=usePlaygroundStore(s=>s.zone==='game_zone')
   return <div className="pg-minimap">

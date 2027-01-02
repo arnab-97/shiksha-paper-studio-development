@@ -33,8 +33,7 @@ function profile(p: Player): Profile {
 test('profile gender aliases are normalized and style input stays cosmetic', () => {
   for (const key of ['f', 'Girl', ' woman ', 'FEMALE']) assert.equal(normalizeGender(key), 'female')
   for (const key of ['m', 'BOY', ' Man ', 'Male']) assert.equal(normalizeGender(key), 'male')
-  for (const key of [null, undefined, 'unspecified', 'nonbinary', 'neutral', false])
-    assert.equal(normalizeGender(key), 'neutral')
+  for (const key of [null, undefined, 'unspecified', 'nonbinary', 'neutral', false]) assert.equal(normalizeGender(key), 'neutral')
   assert.deepEqual(styleFor('male', { gender: 'girl', accent: -1, haircut: 10, bow: true }), styleFor('male'))
 })
 test('the seat registry covers every bench and ten six-person tables without duplicate IDs or positions', () => {
@@ -121,9 +120,7 @@ test('approval from afar never reserves a chair, and kick and disband release se
     a = student('a'),
     b = student('b')
   w.players = [a, b]
-  w.groups = [
-    { ...structuredClone(table), members: [{ id: 'b', name: 'b', seat: null }], requests: [{ id: 'a', name: 'a' }] },
-  ]
+  w.groups = [{ ...structuredClone(table), members: [{ id: 'b', name: 'b', seat: null }], requests: [{ id: 'a', name: 'a' }] }]
   mutate(w, profile(b), w.players, { kind: 'approveGroup', target: 'a', groupId: 'team' }, now, () => '', true)
   assert.equal(w.groups[0].members[1].seat, null)
   for (const p of [a, b]) {
@@ -282,7 +279,7 @@ test('motion broadcasts follow the 14 Hz clock, transitions are immediate and id
   p.emote = 'Wave'
   room.update(p)
   assert.equal(count(), 17)
-  ms += 2999
+  ms += 2499
   room.update(p)
   assert.equal(count(), 17)
   ms++
@@ -374,7 +371,25 @@ test('zone changes retain the same channel and roster, and compact frames never 
   assert.ok(!('position' in (ch.state.a[0] as object)))
   const count = publications
   const payload = ch.sent.filter((e) => e.event === 'player_move').at(-1)!.payload as object
-  assert.deepEqual(Object.keys(payload), ['id', 'zN', 'x', 'y', 'z', 'vx', 'vz', 'r', 'a', 's', 'e'])
+  const wire = JSON.parse(JSON.stringify(payload))
+  assert.deepEqual(Object.keys(wire).sort(), [
+    'activity',
+    'playerId',
+    'rotY',
+    'seq',
+    'session',
+    'ts',
+    'vx',
+    'vy',
+    'vz',
+    'x',
+    'y',
+    'z',
+    'zone',
+  ])
+  assert.equal(wire.zone, 'game_zone')
+  assert.equal(wire.playerId, a.userId)
+  assert.equal(wire.activity, 'idle')
   other.handlers.get('broadcastplayer_move')!({ payload })
   assert.equal(publications, count)
   assert.equal(frames.at(-1)?.zone, 'game_zone')
@@ -382,4 +397,112 @@ test('zone changes retain the same channel and roster, and compact frames never 
   assert.equal(guest.project(world).contacts[0].online, true)
   await host.dispose()
   await guest.dispose()
+})
+
+test('a silent peer is marked offline at 12 s and restored only by a fresh packet from the same session', async (t) => {
+  let ms = 1000
+  t.mock.method(performance, 'now', () => ms)
+  const a = student('a'),
+    b = student('b'),
+    channel = new FakeChannel()
+  const frames: Player[] = [],
+    departures: string[] = []
+  const room = new CampusRoom(
+    a,
+    'a1',
+    () => {},
+    () => {},
+    (p) => frames.push(p),
+    () => {},
+    (id) => departures.push(id)
+  )
+  const world = {
+    ...emptySnapshot,
+    players: [a, b],
+    contacts: [{ id: 'b', name: 'B', muted: false, online: true, relationship: 'friend' as const }],
+  }
+  room.project(world)
+  channel.state.b = [{ ...b, session: 'b1', seq: 1 }]
+  room.attach(channel as unknown as RealtimeChannel)
+  await Promise.resolve()
+  const receive = channel.handlers.get('broadcastplayer_move')!
+  const frame = {
+    playerId: 'b',
+    session: 'b1',
+    ts: 9,
+    seq: 2,
+    activity: 'walk',
+    zone: 'courtyard',
+    x: 2,
+    y: 0,
+    z: 2,
+    rotY: 0.5,
+    vx: 2,
+    vy: 0,
+    vz: 2,
+  }
+  receive({ payload: frame })
+  ms += 11999
+  room.tick()
+  assert.equal(room.project(world).players.length, 2)
+  ms++
+  room.tick()
+  channel.sync()
+  await Promise.resolve()
+  assert.equal(room.project(world).contacts[0].online, false)
+  assert.equal(room.project(world).players.length, 1)
+  assert.deepEqual(departures, [])
+  for (const packet of [
+    frame,
+    { ...frame, playerId: 'a', session: 'a1', seq: 42 },
+    { ...frame, session: 'old', seq: 43 },
+    { ...frame, seq: 3, x: NaN },
+  ])
+    receive({ payload: packet })
+  assert.equal(frames.length, 1)
+  assert.equal(room.project(world).players.length, 1)
+  receive({ payload: { ...frame, seq: 3, activity: 'jump', vy: 4.1, y: 0.5 } })
+  assert.equal(room.project(world).contacts[0].online, true)
+  assert.equal(frames.at(-1)?.animState, 'jump')
+  assert.equal(frames.at(-1)?.vy, 4.1)
+  await room.dispose()
+})
+
+test('idle turns are sent promptly and resume requests one current snapshot without replaying hidden movement', async (t) => {
+  let ms = 100
+  t.mock.method(performance, 'now', () => ms)
+  const a = student('a'),
+    ch = new FakeChannel()
+  const room = new CampusRoom(
+    a,
+    'session',
+    () => {},
+    () => {},
+    () => {},
+    () => {}
+  )
+  room.attach(ch as unknown as RealtimeChannel)
+  await Promise.resolve()
+  room.update(a)
+  ch.sent = []
+  ms += 75
+  a.rotationY = 1.2
+  room.update(a)
+  assert.equal(ch.sent.length, 1)
+  assert.equal((ch.sent[0].payload as { rotY: number }).rotY, 1.2)
+  room.pause()
+  ch.sent = []
+  for (let i = 0; i < 30; i++) {
+    ms += 100
+    a.position[0] = i
+    room.update(a)
+    room.tick()
+  }
+  assert.equal(ch.sent.length, 0)
+  room.recover()
+  const sent = ch.sent.filter((m) => m.event === 'player_move')
+  assert.equal(sent.length, 1)
+  assert.equal((sent[0].payload as { x: number }).x, 29)
+  assert.equal(ch.sent.at(-1)?.event, 'request_snapshot')
+  await room.dispose()
 })

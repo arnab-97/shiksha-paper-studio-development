@@ -22,7 +22,7 @@ export function normalizeGender(input: unknown): Gender {
   }
 }
 export type Point = [number, number, number]
-export type Motion = 'idle' | 'walk' | 'run' | 'jump' | 'sit' | 'wave'
+export type Motion = 'idle' | 'walk' | 'run' | 'jump' | 'sit' | 'wave' | 'interact'
 export type Companion = { petType: BuddyId | null; petNickname: string | null }
 export type Profile = { userId: string; displayName: string; gender: Gender; level: number; stylePrefs?: StylePrefs } & Companion
 
@@ -35,8 +35,11 @@ export function savedCompanion(buddy: unknown, nickname: unknown): Companion {
 export type Zone = 'courtyard' | 'game_zone'
 export type Player = Profile & {
   zone?: Zone
+  ts?: number
   vx?: number
+  vy?: number
   vz?: number
+  speed?: number
   position: Point
   rotationY: number
   animState: Motion

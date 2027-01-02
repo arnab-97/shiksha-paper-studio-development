@@ -7,7 +7,7 @@ import { isNewYearSeason } from '@/app/student/new-year-season'
 import { useCampusMotion } from './useCampusMotion'
 import { SeatHighlights } from './SeatHighlights'
 import { clearAt, surfaceHeight } from '@/lib/playground/collision'
-import { controls, usePlaygroundStore, worldFrame } from '@/lib/playground/store'
+import { controls, renderRemotes, usePlaygroundStore, worldFrame } from '@/lib/playground/store'
 import { type Profile } from '@/lib/playground/types'
 import type { LightingMode } from './PlaygroundClient'
 import {GameZoneInterior} from './GameZoneInterior'
@@ -51,7 +51,7 @@ function Drive({ calm }: { calm: boolean }) {
         if (clearAt(p[0] + dx * speed, p[2], groups,local.zone)) p[0] += dx * speed
         if (clearAt(p[0], p[2] + dz * speed, groups,local.zone)) p[2] += dz * speed
         local.rotationY = Math.atan2(dx, dz); local.animState = running ? 'run' : 'walk'
-      } else if (local.animState !== 'wave') local.animState = 'idle'
+      } else if (local.animState !== 'wave' && local.animState !== 'interact') local.animState = 'idle'
       if (controls.jump && !controls.blocked && !controls.chatFocus && p[1] <= .01) state.ySpeed = 6.2
       controls.jump = false
       if (p[1] > 0 || state.ySpeed > 0) { p[1] = Math.max(0, p[1] + state.ySpeed * dt); state.ySpeed -= 17.5 * dt; if (p[1] > 0) local.animState = 'jump' }
@@ -75,6 +75,7 @@ function Drive({ calm }: { calm: boolean }) {
     view.position.lerp(state.dest, 1 - Math.exp(-7 * dt)); view.lookAt(state.aim); view.updateMatrixWorld()
     if (ring.current) { ring.current.position.set(p[0], .093, p[2]); ring.current.visible = controls.chatFocus }
     worldFrame.send?.(local)
+    renderRemotes(delta)
   },-2)
   return <mesh ref={ring} rotation-x={-Math.PI / 2} visible={false}><ringGeometry args={[7.93, 8, 64]} /><meshBasicMaterial color="#b2f5d5" transparent opacity={.64} depthWrite={false} /></mesh>
 }

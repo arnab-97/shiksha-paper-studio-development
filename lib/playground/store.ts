@@ -1,4 +1,4 @@
-import { buffers, recordMotion } from './motion'
+import { advanceMotion, buffers, recordMotion } from './motion'
 import { create } from 'zustand'
 import { occupancy, type Occupancy } from './seats'
 import { emptySnapshot, type Player, type Snapshot } from './types'
@@ -15,8 +15,19 @@ export const worldFrame: {
   local: Player | null
   seats: Occupancy
   remotes: Map<string, Player>
+  drawMinimap?: () => void
   send: ((player: Player) => void) | null
 } = { local: null, seats: new Map(), remotes: new Map(), send: null }
+
+export function receiveRemote(player: Player) {
+  if (player.userId === worldFrame.local?.userId) return
+  if (recordMotion(player) || !worldFrame.remotes.has(player.userId)) worldFrame.remotes.set(player.userId, player)
+}
+export function renderRemotes(delta: number) {
+  const now = performance.now()
+  for (const [id, p] of worldFrame.remotes) worldFrame.remotes.set(id, advanceMotion(p, now, delta))
+  worldFrame.drawMinimap?.()
+}
 
 export function setWorld(world: Snapshot, selfId?: string) {
   worldFrame.seats = occupancy(world.players)
@@ -24,8 +35,7 @@ export function setWorld(world: Snapshot, selfId?: string) {
   for (const player of world.players) {
     if (player.userId === selfId) continue
     present.add(player.userId)
-    if (!player.arrival) recordMotion(player)
-    worldFrame.remotes.set(player.userId, player)
+    receiveRemote(player)
   }
   for (const id of worldFrame.remotes.keys())
     if (!present.has(id)) {

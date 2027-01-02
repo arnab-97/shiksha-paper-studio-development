@@ -1,5 +1,4 @@
 'use client'
-import { pose } from '@/lib/playground/motion'
 
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
@@ -302,7 +301,7 @@ export function StudentAvatar({ profile, local = false, calm, seasonal, preview 
   const marked = usePlaygroundStore((s) => s.marker === userId)
   useFrame(({ clock }, delta) => {
     const remote = worldFrame.remotes.get(userId)
-    const actor = preview ?? (local ? worldFrame.local : remote && pose(remote))
+    const actor = preview ?? (local ? worldFrame.local : remote)
     if (!actor) return
     const dt = Math.min(0.08, delta),
       ease = 1 - Math.exp(-dt * 13),
@@ -330,12 +329,13 @@ export function StudentAvatar({ profile, local = false, calm, seasonal, preview 
     st.height = root.position.y
     root.position.y += ground
     shadow.current.position.set(root.position.x, ground + 0.009, root.position.z)
-    const speed = Math.min(7, Math.hypot(root.position.x - px, root.position.z - pz) / Math.max(0.001, dt))
-    st.speed += ((sit || jump ? 0 : speed) - st.speed) * ease
+    const speed = actor.speed ?? Math.min(7, Math.hypot(root.position.x - px, root.position.z - pz) / Math.max(0.001, dt))
+    const gait = mode === 'run' ? Math.min(7, speed * 1.08) : mode === 'walk' ? Math.min(4.5, speed) : 0
+    st.speed += ((sit || jump ? 0 : gait) - st.speed) * ease
     st.phase += dt * st.speed * 2.05
     const stride = Math.min(1, st.speed / 6.3),
       swing = Math.sin(st.phase) * stride
-    if (sit) root.quaternion.copy(st.facing)
+    if (!local && !preview) root.quaternion.copy(st.facing)
     else root.quaternion.slerp(st.facing, ease)
     for (const knee of knees.current) knee.scale.y = sit && !resting ? (actor.seatedGroupId ? 1.16 : 1.39) : 1
     const dance = emote === 'Dance',
@@ -391,7 +391,7 @@ export function StudentAvatar({ profile, local = false, calm, seasonal, preview 
     for (let i = 0; i < 2; i++) {
       const s = sides[i],
         step = swing * s,
-        wave = (emote === 'Wave' || mode === 'wave') && i === 1
+        wave = (emote === 'Wave' || mode === 'wave' || (mode === 'interact' && !emote)) && i === 1
       const damp = (joint: T.Group, a: number) => {
         joint.rotation.x += (a - joint.rotation.x) * ease
       }

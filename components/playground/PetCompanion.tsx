@@ -1,5 +1,4 @@
 'use client'
-import {pose} from '@/lib/playground/motion'
 import {radial} from './campusMaterials'
 
 import { useFrame } from '@react-three/fiber'
@@ -40,14 +39,14 @@ export function PetCompanion({ pet, nickname, id, local, calm, seasonal }: { pet
   const { coat, soft, accent } = buddies[pet]
   useFrame(({ clock }, delta) => {
     const remote=worldFrame.remotes.get(id)
-    const player = local ? worldFrame.local : remote&&pose(remote)
+    const player = local ? worldFrame.local : remote
     const root = model.current, rig = body.current
     if (!root || !rig || !player) return
     const dt = Math.min(delta, .05), t = clock.elapsedTime, yaw = player.rotationY
     const run = player.animState === 'run', seated = player.animState === 'sit'
     const moving = run || player.animState === 'walk' || player.animState === 'jump'
     const smooth = 1 - Math.exp(-9 * dt), ease = calm ? .44 : 1
-    motion.current = MathUtils.lerp(motion.current, Number(moving), smooth)
+    motion.current = MathUtils.lerp(motion.current, moving ? Math.min(1, (player.speed ?? 4) / 3.5) : 0, smooth)
     const amount = motion.current, rest = 1 - amount
     phase.current += dt * (run ? 18 : 11)
     const stride = phase.current, hop = (rabbit ? Math.max(0, Math.sin(stride)) : Math.abs(Math.sin(stride))) * amount

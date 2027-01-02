@@ -8,9 +8,30 @@ export const arcadeBus = {
   receive: null as null | ((id: string, data: unknown) => void),
 }
 let removal = Promise.resolve()
-export type Ticket = { topic: string; token: string }
+export type Ticket = NonNullable<ReturnType<typeof import('./realtime').playgroundChannel>>
 type Packet = Player & { seq: number; session: string }
-const motions = ['idle', 'walk', 'run', 'jump', 'sit', 'wave']
+const motions = ['idle', 'walk', 'run', 'jump', 'sit', 'wave', 'interact']
+type Movement = {
+  playerId: string
+  session: string
+  ts: number
+  seq: number
+  zone: NonNullable<Player['zone']>
+  x: number
+  y: number
+  z: number
+  rotY: number
+  vx: number
+  vy: number
+  vz: number
+  activity: Exclude<Player['animState'], 'wave'>
+  emote?: Player['emote']
+  emoteAt?: number
+  seatId?: string
+  seatedGroupId?: string
+  seatVersion?: number
+  claimedAt?: number
+}
 
 // Broadcast is visual only. The signed-in world remains authoritative for the
 // roster, names, membership, seat assignments, proximity checks and game actions.
@@ -37,6 +58,8 @@ function packet(raw: unknown, id: string, name: string): Packet | null {
     userId: id,
     displayName: name,
     zone: p.zone === 'game_zone' ? 'game_zone' : 'courtyard',
+    ts: Number.isFinite(p.ts) ? p.ts : undefined,
+    vy: Number.isFinite(p.vy) ? p.vy : 0,
     vx: Number.isFinite(p.vx) ? p.vx : 0,
     vz: Number.isFinite(p.vz) ? p.vz : 0,
     session: p.session,
@@ -70,7 +93,8 @@ export class CampusRoom {
   private generation = 0
   private retry?: ReturnType<typeof setTimeout>
   private seq = 0
-  private lastYaw = 0
+  private silent = new Set<string>()
+  private paused = false
   private previous?: Packet
   private lastFrame = 0
   private opening = false
@@ -88,22 +112,30 @@ export class CampusRoom {
     const round = (n: number) => Math.round(n * 1000) / 1000
     const velocity = (i: number) =>
       moving && old ? round(Math.max(-6.7, Math.min(6.7, (p.position[i] - old.position[i]) / dt))) : 0
-    this.send('player_move', {
-      id: p.userId,
-      zN: p.zone,
+    const frame: Movement = {
+      playerId: p.userId,
+      session: p.session,
+      seq: p.seq,
+      ts: p.updatedAt,
+      zone: p.zone ?? 'courtyard',
       x: round(x),
       y: round(y),
       z: round(z),
+      rotY: round(p.rotationY),
       vx: velocity(0),
+      vy: velocity(1),
       vz: velocity(2),
-      r: round(p.rotationY),
-      a: motions.indexOf(p.animState),
-      s: p.seq,
-      e: p.emote ? emotes.indexOf(p.emote) + 1 : 0,
-    })
+      activity: p.animState === 'wave' || (p.emote && p.animState === 'idle') ? 'interact' : p.animState,
+      emote: p.emote ?? undefined,
+      emoteAt: p.emote ? p.emoteAt : undefined,
+      seatId: p.seatId ?? undefined,
+      seatedGroupId: p.seatedGroupId ?? undefined,
+      seatVersion: p.seatVersion,
+      claimedAt: p.seatId ? p.claimedAt : undefined,
+    }
+    this.send('player_move', frame)
     this.lastFrame = now
     this.previous = p
-    this.lastYaw = p.rotationY
   }
   private nextMove = 0
   private lastSent = 0
@@ -157,10 +189,14 @@ export class CampusRoom {
     }
     const players = world.players.filter((p) => p.userId === this.self.userId)
     for (const [id, peer] of this.peers)
-      if (this.names.has(id)) {
+      if (this.names.has(id) && !this.silent.has(id)) {
         players.push(this.visual(peer))
       }
-    return { ...world, players, contacts: world.contacts.map((c) => ({ ...c, online: this.peers.has(c.id) })) }
+    return {
+      ...world,
+      players,
+      contacts: world.contacts.map((c) => ({ ...c, online: this.peers.has(c.id) && !this.silent.has(c.id) })),
+    }
   }
 
   private current(): Packet {
@@ -218,18 +254,40 @@ export class CampusRoom {
   private track(state: Packet) {
     const ch = this.channel
     if (!ch || !this.joined) return
-    const { position, rotationY, animState, emote, emoteAt, updatedAt, ...metadata } = state
+    // Keep live transforms off Presence. The joining client requests a fresh frame after sync.
+    const {
+      userId,
+      session,
+      seq,
+      zone,
+      gender,
+      stylePrefs,
+      level,
+      petType,
+      petNickname,
+      seatId,
+      seatVersion,
+      claimedAt,
+      seatedGroupId,
+    } = state
     void ch
-      .track(metadata)
+      .track({
+        userId,
+        session,
+        seq,
+        zone,
+        gender,
+        stylePrefs,
+        level,
+        petType,
+        petNickname,
+        seatId,
+        seatVersion,
+        claimedAt,
+        seatedGroupId,
+      })
       .then((status) => {
         if (status !== 'ok') this.failed(ch)
-        else if (
-          this.channel === ch &&
-          this.joined &&
-          state.zone === this.self.zone &&
-          !['walk', 'run', 'jump'].includes(this.self.animState)
-        )
-          this.snapshot(false)
       })
       .catch(() => this.failed(ch))
   }
@@ -240,36 +298,33 @@ export class CampusRoom {
       this.lastSeat = state.seatId ?? null
       this.lastAppearance = this.appearance(state)
     }
-    this.broadcast(state)
+    this.broadcast(request ? { ...state, seq: ++this.seq } : state)
     if (request) {
       this.send('request_snapshot', { userId: this.self.userId })
     }
   }
   private appearance(p: Player) {
-    return [
-      p.zone ?? 'courtyard',
-      p.gender,
-      p.petType,
-      p.petNickname,
-      p.level,
-      JSON.stringify(p.stylePrefs),
-      p.seatVersion,
-    ].join('|')
+    return [p.zone ?? 'courtyard', p.gender, p.petType, p.petNickname, p.level, JSON.stringify(p.stylePrefs), p.seatVersion].join(
+      '|'
+    )
   }
   update(player: Player) {
     this.self = player
-    if (!this.live) return
+    if (!this.live || this.paused) return
     const now = performance.now()
     const appearance = this.appearance(player)
     const seat = player.seatId ?? null
     const state = [player.animState, player.emote, player.emoteAt, seat, player.claimedAt].join('|')
-    const moving = ['walk', 'run', 'jump'].includes(player.animState)
+    const prev = this.previous
+    const moving =
+      ['walk', 'run', 'jump'].includes(player.animState) ||
+      !prev ||
+      player.position.some((n, i) => Math.abs(n - prev.position[i]) > 0.001) ||
+      Math.abs(player.rotationY - prev.rotationY) > 0.001
     if (
       appearance === this.lastAppearance &&
       state === this.lastState &&
-      (moving
-        ? now < this.nextMove && Math.cos(player.rotationY - this.lastYaw) >= Math.cos((25 * Math.PI) / 180)
-        : now - this.lastSent < 3000)
+      (moving ? now < this.nextMove : now - this.lastSent < 2500)
     )
       return
     const p = this.current()
@@ -277,8 +332,9 @@ export class CampusRoom {
       if (this.lastSeat) this.send('seat_release', { ...p, releasedSeatId: this.lastSeat })
       if (seat) this.send('seat_claim', p)
     }
-    if (this.lastSeat !== seat || appearance !== this.lastAppearance) this.track(p)
-    this.broadcast({ ...p, seq: ++this.seq })
+    const tracking = this.lastSeat !== seat || appearance !== this.lastAppearance
+    if (tracking) this.track(p)
+    this.broadcast(tracking ? { ...p, seq: ++this.seq } : p)
     const interval = 1000 / 14
     this.nextMove =
       (moving && state === this.lastState && now >= this.nextMove && now - this.nextMove < interval ? this.nextMove : now) +
@@ -300,18 +356,30 @@ export class CampusRoom {
       const latest = entries.at(-1)
       const prev = this.peers.get(id)
       const base = prev?.session === latest?.session ? prev : this.committed.get(id)
+      if (prev && latest && prev.session === latest.session && prev.seq >= latest.seq) {
+        // A style update can arrive after a newer motion frame. Preserve the latest pose.
+        const gender = normalizeGender(latest.gender)
+        next.set(id, {
+          ...prev,
+          gender,
+          stylePrefs: styleFor(gender, latest.stylePrefs),
+          level: Number.isSafeInteger(latest.level) ? latest.level : prev.level,
+          ...savedCompanion(latest.petType, latest.petNickname),
+        })
+        continue
+      }
       const p = packet(
         {
           position: base?.position ?? [0, 0, 10],
           rotationY: base?.rotationY ?? 0,
-          animState: latest?.seatId ? 'sit' : 'idle',
+          animState: latest?.seatId ? 'sit' : base?.animState === 'sit' ? 'idle' : (base?.animState ?? 'idle'),
           ...latest,
         },
         id,
         name
       )
       if (!p) continue
-      next.set(id, prev && prev.session === p.session && prev.seq >= p.seq ? prev : p)
+      next.set(id, p)
     }
     const first = !this.active
     const gained = [...next.keys()].some((id) => !this.peers.has(id))
@@ -321,60 +389,61 @@ export class CampusRoom {
       if (first) for (const id of this.initialSeats) if (!next.has(id)) this.departure?.(id)
       for (const [id, p] of this.peers) if (!next.has(id)) this.departure?.(id, p.session)
     }
+    for (const id of this.silent) if (next.get(id)?.arrival !== this.peers.get(id)?.arrival) this.silent.delete(id)
     this.peers = next
     this.active = true
     this.attempt = 0
     this.transport(true)
     this.changed()
-    if (gained && !first) this.snapshot(false)
+    if (first) this.send('request_snapshot', { userId: this.self.userId })
+    else if (gained && !this.paused) this.snapshot(false)
     for (const id of this.proofs.keys()) if (!next.has(id)) this.proofs.delete(id)
   }
   private receive(raw: unknown, motionOnly = false) {
-    if (motionOnly && raw && typeof raw === 'object' && 'id' in raw) {
-      const m = raw as {
-          id: string
-          zN: string
-          x: number
-          y: number
-          z: number
-          vx: number
-          vz: number
-          r: number
-          a: number
-          s: number
-          e: number
-        },
-        prev = this.peers.get(m.id)
+    if (this.paused) return
+    if (motionOnly && raw && typeof raw === 'object' && 'playerId' in raw) {
+      const m = raw as Movement
+      const prev = this.peers.get(m.playerId)
       if (
         !prev ||
-        ![m.x, m.y, m.z, m.vx, m.vz, m.r, m.a, m.s, m.e].every(Number.isFinite) ||
-        m.zN !== prev.zone ||
-        (m.a === 4) !== !!prev.seatId
+        m.playerId === this.self.userId ||
+        prev.session !== m.session ||
+        ![m.ts, m.vx, m.vy, m.vz, m.rotY].every(Number.isFinite) ||
+        (m.zone !== 'courtyard' && m.zone !== 'game_zone') ||
+        (m.activity === 'sit') !== !!m.seatId ||
+        (m.seatVersion ?? 0) < (prev.seatVersion ?? 0)
       )
         return
-      const emote = emotes[m.e - 1] ?? null
       raw = {
         ...prev,
+        ts: m.ts,
+        seq: m.seq,
         position: [m.x, m.y, m.z],
-        rotationY: m.r,
+        rotationY: m.rotY,
+        zone: m.zone,
+        animState: m.activity,
         vx: m.vx,
+        vy: m.vy,
         vz: m.vz,
-        animState: motions[m.a],
-        seq: m.s,
-        emote,
-        emoteAt: emote === prev.emote ? prev.emoteAt : Date.now(),
+        seatId: m.seatId ?? null,
+        claimedAt: m.claimedAt,
+        seatVersion: m.seatVersion,
+        seatedGroupId: m.seatedGroupId ?? null,
+        emote: m.emote ?? null,
+        emoteAt: m.emote === prev.emote && m.emoteAt === prev.emoteAt ? prev.emoteAt : (m.emoteAt ?? Date.now()),
       }
     }
     const id = (raw as Partial<Packet> | null)?.userId
-    if (!id) return
+    if (!id || id === this.self.userId) return
     const prev = this.peers.get(id)
     if (!prev) return // only Presence may add a student
     const p = packet(raw, id, prev.displayName)
     if (!p || prev.session !== p.session || p.seq <= prev.seq) return
     this.peers.set(id, p)
     this.motion(this.visual(p))
-    if (motionOnly) return
     if (
+      this.silent.delete(id) ||
+      p.zone !== prev.zone ||
       p.seatId !== prev.seatId ||
       p.seatVersion !== prev.seatVersion ||
       p.gender !== prev.gender ||
@@ -397,9 +466,36 @@ export class CampusRoom {
       Math.min(15000, 1000 * 2 ** Math.min(5, this.attempt++))
     )
   }
+  // Timeout only the visual roster. Seat release still requires a verified Presence leave.
+  tick(now = performance.now()) {
+    if (this.paused || this.disposed) return
+    let changed = false
+    for (const [id, p] of this.peers) {
+      if (!this.silent.has(id) && now - (p.arrival ?? now) >= 12000) {
+        this.silent.add(id)
+        changed = true
+      }
+    }
+    if (changed) this.changed()
+    if (now - this.lastSent >= 2500) this.update(this.self)
+  }
+  pause() {
+    if (this.paused) return
+    this.paused = true
+    if (this.joined && !this.self.seatId) {
+      const stopped = this.current()
+      stopped.animState = 'idle'
+      stopped.position[1] = 0
+      this.broadcast(stopped)
+    }
+  }
   recover() {
     if (this.disposed) return
-    if (!this.joined && this.ticket && !this.opening) this.failed(this.channel)
+    this.paused = false
+    this.previous = undefined
+    this.nextMove = 0
+    if (this.joined) this.snapshot(true)
+    else if (this.ticket && !this.opening) void this.connect(this.ticket, true)
   }
   async connect(ticket: Ticket, force = false) {
     if (this.disposed) return
@@ -413,10 +509,7 @@ export class CampusRoom {
     try {
       await removal
       if (this.disposed) return
-      if (!force && previous?.topic === ticket.topic && (this.channel || this.retry)) {
-        await this.client?.realtime.setAuth(ticket.token)
-        return
-      }
+      if (!force && previous?.topic === ticket.topic && (this.channel || this.retry)) return
       const generation = ++this.generation
       clearTimeout(this.retry)
       this.retry = undefined
@@ -427,13 +520,12 @@ export class CampusRoom {
       if (this.disposed || generation !== this.generation) return
       const client = (this.client ??= createClient(url, key, {
         realtime: { heartbeatIntervalMs: 15000, timeout: 20000 },
-        accessToken: async () => this.ticket?.token ?? null,
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       }))
-      await client.realtime.setAuth(ticket.token)
       if (this.disposed || generation !== this.generation) return
       this.attach(
         client.channel(ticket.topic, {
-          config: { private: true, presence: { key: this.self.userId }, broadcast: { self: false, ack: false } },
+          config: { private: false, presence: { key: this.self.userId }, broadcast: { self: false, ack: false } },
         })
       )
     } catch {
@@ -460,17 +552,12 @@ export class CampusRoom {
         if (ch === this.channel && this.peers.has(payload?.id)) arcadeBus.receive?.(payload.id, payload.data)
       })
       .on('broadcast', { event: 'location' }, ({ payload }) => {
-        if (
-          ch === this.channel &&
-          this.peers.has(payload?.id) &&
-          typeof payload.value === 'string' &&
-          payload.value.length < 384
-        )
+        if (ch === this.channel && this.peers.has(payload?.id) && typeof payload.value === 'string' && payload.value.length < 384)
           this.proofs.set(payload.id, payload.value)
       })
       .on('broadcast', { event: 'changed' }, () => this.refresh())
       .on('broadcast', { event: 'request_snapshot' }, () => {
-        if (this.channel === ch) this.snapshot(false)
+        if (!this.paused && this.channel === ch) this.snapshot(false)
       })
     for (const event of ['player_move', 'seat_claim', 'seat_release']) {
       ch.on('broadcast', { event }, ({ payload }) => {
@@ -497,6 +584,7 @@ export class CampusRoom {
     this.channel = undefined
     if (arcadeBus.send === this.game) arcadeBus.send = null
     this.peers.clear()
+    this.silent.clear()
     removal = removal
       .then(async () => {
         if (ch) await this.client?.removeChannel(ch)

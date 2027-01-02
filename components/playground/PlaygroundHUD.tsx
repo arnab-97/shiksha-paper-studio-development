@@ -105,7 +105,7 @@ export function PlaygroundHUD({ stylePrefs, changeStyle, emote, lighting, setLig
   const unread = usePlaygroundStore(s => s.world.messages.filter(message => message.senderId !== profile.userId && message.sentAt > chatReadAt).length)
   const friendsAlerts = invites + contacts.filter(person => person.relationship === 'incoming').length
   const friendsOnline = contacts.filter(person => person.relationship === 'friend' && person.online).length
-  const status = connection.state === 'connected' ? (demo ? 'Demo' : 'Live') : connection.state === 'error' ? 'Offline' : 'Reconnecting…'
+  const status = connection.state === 'connected' ? (demo ? 'Demo' : connection.transport === 'realtime' ? 'Live' : 'Connecting') : connection.state === 'error' ? 'Offline' : 'Reconnecting…'
   useEffect(() => { if (panel === 'chat') return () => setChatReadAt(Date.now()) }, [panel])
   const inside=usePlaygroundStore(s=>s.zone==='game_zone')
 
@@ -115,7 +115,7 @@ export function PlaygroundHUD({ stylePrefs, changeStyle, emote, lighting, setLig
       <div className="pg-courtyard-chip pg-overlay-chip">
         <span className="pg-scene-name"><Compass size={15} aria-hidden="true" /> {inside?'Game Zone':'The Courtyard'}</span>
         <span className="pg-online" data-connected={connection.state === 'connected'} data-state={connection.state} title={connection.state === 'error' ? connection.message : status} role="status">
-          <i className="pg-live-dot" aria-hidden="true" />{status}{connection.state === 'connected' && ` • ${online} online`}
+          <i className="pg-live-dot" aria-hidden="true" />{status}{connection.state === 'connected' && (demo || connection.transport === 'realtime') && ` • ${online} online`}
         </span>
         <span className="pg-online"><Users size={13} /> <span className="pg-full-copy">Friends:</span> {friendsOnline}</span>
         {profile.petType && profile.petNickname && <span className="pg-buddy-chip" title={`${buddies[profile.petType].animal} · Saved Study Desk buddy`}><span aria-hidden="true">{{ fox: '🦊', owl: '🦉', rabbit: '🐇', otter: '🦦', puppy: '🐶' }[profile.petType]}</span><span className="sr-only">Buddy: </span><span>{profile.petNickname}</span></span>}

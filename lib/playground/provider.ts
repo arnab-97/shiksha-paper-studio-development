@@ -1,7 +1,6 @@
 import { createClient as authClient } from '@/lib/supabase/client'
-import { recordMotion } from './motion'
 import { CampusRoom, type Ticket } from './campusRoom'
-import { worldFrame } from './store'
+import { receiveRemote, worldFrame } from './store'
 import { botMove, playMatch } from './games'
 import { distance, playerFromProfile, type Action, type Gate, type Player, type Profile, type Snapshot } from './types'
 import { maintain, mutate, newWorld, snapshot } from './world'
@@ -9,7 +8,7 @@ import { slots } from './collision'
 
 export type PlaygroundConnection =
   { state: 'connecting' } | { state: 'connected'; transport: 'realtime' | 'heartbeat' } | { state: 'error'; message: string }
-type Join = { kind: 'joinWorld'; sessionId: string }
+type Join = { kind: 'joinWorld' | 'heartbeat'; sessionId: string }
 type WorldResponse = { error?: string; gate?: Gate; snapshot?: Snapshot; revision?: number; channel?: Ticket | null }
 
 export interface PlaygroundRealtimeProvider {
@@ -37,6 +36,7 @@ export class SupabasePlaygroundProvider implements PlaygroundRealtimeProvider {
   private room: CampusRoom | null = null
   private snapshot?: Snapshot
   private sessionId = ''
+  private renewSessionAt = 0
   private recheckAt = 0
   private ready = false
   private subscribed = false
@@ -102,6 +102,10 @@ export class SupabasePlaygroundProvider implements PlaygroundRealtimeProvider {
     })) as (WorldResponse & { proof?: string }) | null
     controller.signal.throwIfAborted()
     if (res.status === 401 || res.status === 403) this.locked?.(data?.gate)
+    if (res.status === 409 && body?.kind === 'heartbeat') {
+      this.recheckAt = 0
+      return
+    }
     if (!res.ok || !data?.snapshot || typeof data.revision !== 'number') {
       const error = new Error(
         `${data?.error ?? 'The courtyard endpoint returned an unexpected response.'} [HTTP ${res.status}]`
@@ -124,6 +128,7 @@ export class SupabasePlaygroundProvider implements PlaygroundRealtimeProvider {
         !local.seatId &&
         location.zone === (local.zone ?? 'courtyard') &&
         location.zone === (self.zone ?? 'courtyard') &&
+        distance(local.position, location.position) < 0.1 &&
         distance(location.position, self.position) > 1
       )
         local.position = [...self.position]
@@ -134,6 +139,7 @@ export class SupabasePlaygroundProvider implements PlaygroundRealtimeProvider {
       this.snapshot = data.snapshot
       this.publish()
     }
+    if (body?.kind === 'joinWorld' || body?.kind === 'heartbeat') this.renewSessionAt = Date.now() + 8000
     if (body?.kind === 'joinWorld') {
       this.ready = true
       this.recheckAt = Date.now() + (data.channel ? 450_000 : 60_000)
@@ -143,10 +149,7 @@ export class SupabasePlaygroundProvider implements PlaygroundRealtimeProvider {
           this.sessionId,
           () => this.refresh?.(),
           () => this.publish(),
-          (peer) => {
-            recordMotion(peer)
-            worldFrame.remotes.set(peer.userId, peer)
-          },
+          receiveRemote,
           (active) => {
             if (controller.signal.aborted || this.subscribed === active) return
             if (!active) this.recheckAt = 0
@@ -203,8 +206,12 @@ export class SupabasePlaygroundProvider implements PlaygroundRealtimeProvider {
         reading = true
         lastRead = Date.now()
         const renew = lastRead >= this.recheckAt
-        const read = renew ? this.queue.then(() => this.request(controller, join)) : this.request(controller)
-        if (renew) this.queue = read.catch(() => {})
+        // The room expires sessions after 20s. Read-only proximity checks do not renew that lease.
+        const renewal: Join | undefined = renew
+          ? join
+          : lastRead >= this.renewSessionAt ? { kind: 'heartbeat', sessionId: this.sessionId } : undefined
+        const read = renewal ? this.queue.then(() => this.request(controller, renewal)) : this.request(controller)
+        if (renewal) this.queue = read.catch(() => {})
         void read
           .catch((error) => fail(error, renew ? 'join' : 'heartbeat'))
           .finally(() => {
@@ -215,14 +222,18 @@ export class SupabasePlaygroundProvider implements PlaygroundRealtimeProvider {
       if (delay > 0) deferred = window.setTimeout(run, delay)
       else run()
     }
-    const timer = window.setInterval(this.refresh, 950)
+    // Signed location receipts serve chat and membership checks, never animation.
+    const timer = window.setInterval(this.refresh, 1500)
+    const heartbeat = window.setInterval(() => this.room?.tick(), 500)
     const auth = authClient().auth.onAuthStateChange((event) => {
-      // The private playground_listener JWT is minted by joinWorld, not Supabase Auth.
       if (event === 'TOKEN_REFRESHED' && !controller.signal.aborted) this.refreshProfile()
     })
     const recover = (event: Event) => {
-      if (document.hidden) return
-      this.room?.recover()
+      if (document.hidden) {
+        this.room?.pause()
+        return
+      }
+      if (event.type !== 'focus') this.room?.recover()
       if (event.type === 'pageshow' || event.type === 'online') this.refreshProfile()
       else this.refresh?.()
     }
@@ -251,6 +262,7 @@ export class SupabasePlaygroundProvider implements PlaygroundRealtimeProvider {
       window.removeEventListener('pagehide', leave)
       document.removeEventListener('visibilitychange', recover)
       this.stop = undefined
+      window.clearInterval(heartbeat)
       window.clearInterval(timer)
       window.clearTimeout(deferred)
       controller.abort()
@@ -261,7 +273,7 @@ export class SupabasePlaygroundProvider implements PlaygroundRealtimeProvider {
   }
 
   move(player: Player) {
-    this.room?.update(player)
+    if (!document.hidden) this.room?.update(player)
   }
 
   action(action: Action) {

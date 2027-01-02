@@ -2,46 +2,42 @@ import 'server-only'
 import { createClient } from '@supabase/supabase-js'
 import { createHmac } from 'node:crypto'
 
-export function playgroundChannel(studentId: string, topic: unknown) {
+// The deployed listener role only reads revision broadcasts. Never put students
+// from different classes on a shared, predictable public topic.
+export function playgroundChannel(topic: unknown) {
   const secret = process.env.SUPABASE_JWT_SECRET
   if (!secret || typeof topic !== 'string' || !/^playground:[a-f0-9-]{36}$/.test(topic)) return null
-  const now = Math.floor(Date.now() / 1000)
-  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
-  const claims = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ aud: 'authenticated', sub: studentId, role: 'playground_listener', iat: now, exp: now + 540 })}`
-  const signature = createHmac('sha256', secret).update(claims).digest('base64url')
-  return { topic, token: `${claims}.${signature}` }
+  const room = createHmac('sha256', secret).update('courtyard-live:' + topic).digest('base64url')
+  return { topic: `playground:courtyard:main:${room}` }
 }
 
-// A browser reporting a leave must never be able to evict a classmate.
-// Observe the same private room once, without tracking a server-side player.
 export async function confirmedDeparture(
   ticket: NonNullable<ReturnType<typeof playgroundChannel>>,
   observer: string,
   peerId: string
 ) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   if (!url || !key || observer === peerId) return false
-  const client = createClient(url, key, { accessToken: async () => ticket.token })
+  const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
   try {
-    await client.realtime.setAuth(ticket.token)
-    const channel = client.channel(ticket.topic, { config: { private: true } })
+    const channel = client.channel(ticket.topic)
     return await new Promise<boolean>((resolve) => {
       const timeout = setTimeout(() => resolve(false), 3000)
-      channel
-        .on('presence', { event: 'sync' }, () => {
-          const roster = channel.presenceState()
+      channel.on('presence', { event: 'sync' }, () => {
+        const roster = channel.presenceState()
+        clearTimeout(timeout)
+        resolve(Boolean(roster[observer]?.length) && !roster[peerId]?.length)
+      }).subscribe((status, err) => {
+        if (status !== 'SUBSCRIBED') {
+          console.error('[playground/observer]', status, err, err?.message)
           clearTimeout(timeout)
-          resolve(Boolean(roster[observer]?.length) && !roster[peerId]?.length)
-        })
-        .subscribe((status) => {
-          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-            clearTimeout(timeout)
-            resolve(false)
-          }
-        })
+          resolve(false)
+        }
+      })
     })
-  } catch {
+  } catch (error) {
+    console.error('[playground/observer]', error)
     return false
   } finally {
     await client.removeAllChannels()

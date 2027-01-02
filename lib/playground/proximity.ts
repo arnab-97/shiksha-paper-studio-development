@@ -6,6 +6,7 @@ import { unlocated, type World } from './world.ts'
 
 const receipt = z.string().max(384)
 export const contextSchema = z.object({
+  activeSession: z.uuid().optional(),
   location: z
     .object({
       position: z.tuple([z.number(), z.number().min(0).max(1.5), z.number()]),

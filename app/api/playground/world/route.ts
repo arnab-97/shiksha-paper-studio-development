@@ -26,6 +26,7 @@ const stylePrefs = z.strictObject({
 import { contextSchema, locate } from '@/lib/playground/proximity'
 const schema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('check') }),
+  z.strictObject({ kind: z.literal('heartbeat'), sessionId: id }),
   z.strictObject({
     kind: z.literal('move'),
     position: z.tuple([
@@ -152,6 +153,11 @@ async function handle(
       const world = (entry.state && Array.isArray(entry.state.players) ? entry.state : newWorld()) as World
       const now = Date.now()
       maintain(world, now)
+      const active = world.players.find((p) => p.userId === actor.id)
+      if (context.activeSession && active?.sessionId !== context.activeSession)
+        return reply({ error: 'Courtyard session expired.', expired: true }, 409)
+      if (action?.kind === 'leaveWorld' && active?.sessionId !== action.sessionId)
+        return reply({ left: true })
       if (action?.kind === 'confirmLeave') {
         const peer = world.players.find((p) => p.userId === action.peerId)
         if (
@@ -169,7 +175,7 @@ async function handle(
             .eq('owner_id', actor.ownerId)
             .eq('class_level', actor.classLevel)
             .maybeSingle()
-          const ticket = room && playgroundChannel(actor.id, 'playground:' + room.channel_id)
+          const ticket = room && playgroundChannel('playground:' + room.channel_id)
           if (ticket) verified = await confirmedDeparture(ticket, actor.id, action.peerId)
         }
         if (!verified || !peer || peer.sessionId !== departedSession)
@@ -255,7 +261,7 @@ async function handle(
           proof: positions.proof(),
           revision: Number(entry.revision) + 1,
           snapshot: snapshot(world, roster, actor.id, now),
-          ...(action ? {} : { channel: playgroundChannel(actor.id, result.data) }),
+          ...(action ? {} : { channel: playgroundChannel(result.data) }),
         })
     }
     return reply({ error: 'The courtyard is busy. Try again in a moment.' }, 409)
@@ -292,6 +298,7 @@ export async function POST(request: Request) {
   if (!parsed || parsed.input.kind === 'move') return reply({ error: 'Invalid courtyard action.' }, 400)
   const { input, context } = parsed
   if (input.kind === 'check') return handle(null, false, undefined, context)
+  if (input.kind === 'heartbeat') return handle(null, true, undefined, { ...context, activeSession: input.sessionId })
   return handle(
     input.kind === 'joinWorld' ? null : input,
     true,

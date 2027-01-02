@@ -927,6 +927,10 @@
   color: var(--pg-ink);
   line-height: 1.4;
 }
+@keyframes pg-reconnecting { to { opacity: .4; } }
+@media (prefers-reduced-motion: no-preference) {
+  .pg-online[data-state="connecting"] .pg-live-dot { animation: pg-reconnecting .8s ease-in-out infinite alternate; }
+}
 .pg-online[data-connected="false"] .pg-live-dot {
   background: var(--pg-warn);
   box-shadow: 0 0 7px color-mix(in srgb, var(--pg-warn), transparent 55%);
